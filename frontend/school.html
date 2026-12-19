@@ -25,12 +25,15 @@
         LETS Solution
       </div>
       <p class="super-tag" id="school-tag">School admin</p>
+      <button class="rail-toggle" type="button" id="rail-toggle" aria-expanded="false" aria-controls="rail-panel">Menu</button>
     </div>
-    <nav aria-label="Filter by role">
-      <ul id="role-list" class="school-list"></ul>
-    </nav>
-    <div class="rail-bottom">
-      <a class="signout" href="index.html" id="signout">Sign out</a>
+    <div class="rail-panel" id="rail-panel">
+      <nav aria-label="Filter by role">
+        <ul id="role-list" class="school-list"></ul>
+      </nav>
+      <div class="rail-bottom">
+        <a class="signout" href="index.html" id="signout">Sign out</a>
+      </div>
     </div>
   </aside>
 
@@ -118,6 +121,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script type="module" src="js/rail.js"></script>
 <script type="module" src="js/school.js"></script>
 </body>
 </html>

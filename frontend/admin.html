@@ -25,13 +25,16 @@
         LETS Solution
       </div>
       <p class="super-tag">Super admin</p>
+      <button class="rail-toggle" type="button" id="rail-toggle" aria-expanded="false" aria-controls="rail-panel">Menu</button>
     </div>
-    <nav aria-label="Schools">
-      <ul id="school-list" class="school-list"></ul>
-    </nav>
-    <div class="rail-bottom">
-      <button class="btn btn-rail" type="button" id="add-school">Add school</button>
-      <a class="signout" href="index.html" id="signout">Sign out</a>
+    <div class="rail-panel" id="rail-panel">
+      <nav aria-label="Schools">
+        <ul id="school-list" class="school-list"></ul>
+      </nav>
+      <div class="rail-bottom">
+        <button class="btn btn-rail" type="button" id="add-school">Add school</button>
+        <a class="signout" href="index.html" id="signout">Sign out</a>
+      </div>
     </div>
   </aside>
 
@@ -138,6 +141,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script type="module" src="js/rail.js"></script>
 <script type="module" src="js/admin.js"></script>
 </body>
 </html>
