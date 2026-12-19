@@ -1,0 +1,45 @@
+import { API_BASE } from "./config.js";
+
+export class ApiError extends Error {
+  constructor(status, body) {
+    super(messageFrom(body) || "Something went wrong. Try again.");
+    this.status = status;
+    this.body = body;
+  }
+}
+
+// DRF returns {detail} or {field: [messages]}; show the first message either way.
+function messageFrom(body) {
+  if (!body || typeof body !== "object") return "";
+  if (typeof body.detail === "string") return body.detail;
+  const first = Object.values(body).flat()[0];
+  return typeof first === "string" ? first : "";
+}
+
+const cookie = (name) => document.cookie.split("; ").find((c) => c.startsWith(name + "="))?.split("=")[1] ?? "";
+
+async function csrfToken() {
+  if (!cookie("csrftoken")) await fetch(`${API_BASE}/auth/csrf/`, { credentials: "same-origin" });
+  return cookie("csrftoken");
+}
+
+async function send(method, path, body) {
+  const headers = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET") headers["X-CSRFToken"] = await csrfToken();
+  return fetch(API_BASE + path, { method, headers, credentials: "same-origin", body: body === undefined ? undefined : JSON.stringify(body) });
+}
+
+let refreshing = null;
+const refresh = () => (refreshing ??= send("POST", "/auth/refresh/").finally(() => { refreshing = null; }));
+
+// Tokens live in HttpOnly cookies the browser attaches itself. On 401 the access token has expired: refresh once, retry once.
+export async function api(method, path, body) {
+  let res = await send(method, path, body);
+  if (res.status === 401 && !path.startsWith("/auth/")) {
+    if ((await refresh()).ok) res = await send(method, path, body);
+  }
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data;
+}

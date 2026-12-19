@@ -1,0 +1,83 @@
+from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
+from django.contrib.auth.models import PermissionsMixin
+from django.db import models
+from django.db.models import Q
+from django.db.models.functions import Lower
+
+from schools.models import School
+
+
+class UserManager(BaseUserManager):
+    use_in_migrations = True
+
+    def get_by_natural_key(self, email):
+        return self.get(email__iexact=email)
+
+    def create_user(self, email, password=None, **extra):
+        user = self.model(email=email.strip().lower(), **extra)
+        user.set_password(password)  # None stores an unusable password
+        user.save(using=self._db)
+        return user
+
+    def create_superuser(self, email, password, **extra):
+        extra.setdefault("is_superuser", True)
+        extra.setdefault("status", User.Status.ACTIVE)
+        return self.create_user(email, password, **extra)
+
+
+class User(AbstractBaseUser, PermissionsMixin):
+    """Email login. The role is the user's Django Group; super admins have is_superuser and no school."""
+
+    class Status(models.TextChoices):
+        ACTIVE = "Active"
+        INVITED = "Invited"
+        SUSPENDED = "Suspended"
+
+    email = models.EmailField(max_length=254, unique=True)
+    name = models.CharField(max_length=150)
+    school = models.ForeignKey(School, null=True, blank=True, on_delete=models.PROTECT, related_name="users")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.INVITED)
+
+    objects = UserManager()
+    USERNAME_FIELD = "email"
+    REQUIRED_FIELDS = ["name"]
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(Lower("email"), name="unique_user_email_ci"),
+            models.CheckConstraint(
+                condition=Q(is_superuser=True, school__isnull=True) | Q(is_superuser=False, school__isnull=False),
+                name="superuser_has_no_school_others_have_one",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.email = self.email.strip().lower()  # emails are stored lower-case so lookups are never ambiguous
+        super().save(*args, **kwargs)
+
+    @property
+    def is_active(self):
+        """A suspended user, or anyone at a suspended school, cannot log in."""
+        if self.status == self.Status.SUSPENDED:
+            return False
+        return self.school is None or self.school.status == School.Status.ACTIVE
+
+    @property
+    def is_staff(self):
+        return self.is_superuser
+
+    @property
+    def role(self):
+        return next((g.name for g in self.groups.all()), "")
+
+    def __str__(self):
+        return self.email
+
+
+class AuditEvent(models.Model):
+    actor = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name="+")
+    text = models.CharField(max_length=300)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]

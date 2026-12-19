@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LETS Solution — School Accounting System</title>
+<meta name="description" content="LETS School Accounting System records tuition fees, uniforms and every other student payment, and keeps each family's balance up to date.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+<section class="hero">
+  <img class="scene" src="img/hero-globe.webp" alt="" fetchpriority="high">
+  <header class="site-header">
+    <div class="brand">
+      <svg viewBox="0 0 36 36" aria-hidden="true">
+        <rect x="9" y="12" width="22" height="20" rx="3" fill="#ffcfd8"/>
+        <rect x="5" y="8" width="22" height="20" rx="3" fill="#ffefa0"/>
+        <rect x="1" y="4" width="22" height="20" rx="3" fill="#fff"/>
+      </svg>
+      LETS Solution
+    </div>
+    <nav aria-label="Main">
+      <a href="#try">Try it</a>
+      <a href="#covers">What it covers</a>
+      <button class="btn btn-ghost" type="button" data-open-login>Get Started</button>
+    </nav>
+  </header>
+
+  <div class="hero-copy">
+    <p class="trust">
+      <span class="avatars" aria-hidden="true"><i>AM</i><i>JR</i><i>SK</i></span>
+      Made for school owners, registrars and bookkeepers
+    </p>
+    <h1>Every school fee, accounted for</h1>
+    <p class="lede">Record tuition, uniforms, books and every other student payment once. Receipts, balances owed and reports update together.</p>
+    <button class="btn btn-light" type="button" data-open-login>Get Started</button>
+  </div>
+</section>
+
+<main>
+  <section class="try" id="try">
+    <div class="wrap">
+      <div class="try-copy">
+        <h2>Record a payment and watch it balance</h2>
+        <p>Enter the tuition fee and the uniform amount. The entry, the parent’s receipt and the posted list all update together.</p>
+      </div>
+      <div class="stack pre" id="stack">
+        <section class="slip" data-copy="entry" data-pos="0" aria-label="Journal entry">
+          <form class="slip-body" id="sale" novalidate>
+            <div class="slip-head">
+              <h2>Record a payment</h2>
+              <span class="slip-no">Receipt <span class="inv-no">1042</span></span>
+            </div>
+            <div class="fields">
+              <label class="wide">Student
+                <input id="student" type="text" autocomplete="off" value="Maria Santos">
+              </label>
+              <label>Tuition fee
+                <input id="tuition" type="number" inputmode="decimal" min="0" step="0.01" value="1200">
+              </label>
+              <label>Uniform
+                <input id="uniform" type="number" inputmode="decimal" min="0" step="0.01" value="85">
+              </label>
+            </div>
+            <table>
+              <caption>Journal entry for this payment</caption>
+              <thead><tr><th scope="col">Account</th><th scope="col">Debit</th><th scope="col">Credit</th></tr></thead>
+              <tbody>
+                <tr><td>Cash</td><td id="d-cash"></td><td></td></tr>
+                <tr><td>Tuition fees</td><td></td><td id="c-tuition"></td></tr>
+                <tr><td>Uniform sales</td><td></td><td id="c-uniform"></td></tr>
+              </tbody>
+              <tfoot><tr><td>Total</td><td id="t-debit"></td><td id="t-credit"></td></tr></tfoot>
+            </table>
+            <p class="result" id="result" role="status"></p>
+            <button class="btn btn-post" type="submit" id="post">Post payment</button>
+            <div class="stamp" id="stamp" aria-hidden="true">Posted</div>
+          </form>
+          <button class="tab" type="button" data-show="entry">Journal entry</button>
+        </section>
+
+        <section class="slip" data-copy="customer" data-pos="1" aria-label="Parent copy">
+          <div class="slip-body">
+            <div class="slip-head">
+              <h2>Receipt</h2>
+              <span class="slip-no">Receipt <span class="inv-no">1042</span></span>
+            </div>
+            <dl class="invoice">
+              <div><dt>Student</dt><dd id="i-student"></dd></div>
+              <div><dt>Tuition fee</dt><dd id="i-tuition"></dd></div>
+              <div><dt>Uniform</dt><dd id="i-uniform"></dd></div>
+              <div class="due"><dt>Total paid</dt><dd id="i-total"></dd></div>
+            </dl>
+          </div>
+          <button class="tab" type="button" data-show="customer">Parent copy</button>
+        </section>
+
+        <section class="slip" data-copy="accounts" data-pos="2" aria-label="Accounts copy">
+          <div class="slip-body">
+            <div class="slip-head">
+              <h2>Posted payments</h2>
+              <span class="slip-no" id="posted-count">0 posted</span>
+            </div>
+            <p class="empty" id="ledger-empty">No payments posted yet. On the first slip, enter a payment and select Post payment.</p>
+            <table id="ledger" hidden>
+              <caption>Posted payments</caption>
+              <thead><tr><th scope="col">Receipt</th><th scope="col">Debit</th><th scope="col">Credit</th></tr></thead>
+              <tbody id="ledger-rows"></tbody>
+              <tfoot><tr><td>Total</td><td id="l-debit"></td><td id="l-credit"></td></tr></tfoot>
+            </table>
+          </div>
+          <button class="tab" type="button" data-show="accounts" id="accounts-tab">Accounts copy</button>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <section class="covers" id="covers">
+    <div class="wrap">
+      <h2>What the School Accounting System covers</h2>
+      <ul>
+        <li><details><summary><h3>General ledger</h3><p>Post each payment to your chart of accounts. Unbalanced entries cannot be saved.</p></summary><ul class="more"><li>Rename and add accounts to fit your business.</li><li>Entries lock when you close a term.</li><li>Every change shows who made it and when.</li></ul></details></li>
+        <li><details><summary><h3>Fees and receipts</h3><p>Set tuition and uniform fees, issue receipts, and see which families still owe a balance.</p></summary><ul class="more"><li>Receipts are numbered for you.</li><li>Overdue balances are listed first.</li><li>Each payment is matched to the fee it settles.</li></ul></details></li>
+        <li><details><summary><h3>Reports</h3><p>Collections by fee type and month, plus the trial balance, ready when the term closes.</p></summary><ul class="more"><li>Collections for any term.</li><li>Outstanding balances by class.</li><li>A trial balance that always nets to zero.</li></ul></details></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">© 2026 LETS Solution</div></footer>
+
+<dialog id="login" aria-labelledby="login-title">
+  <div class="login-head">
+    <h2 id="login-title">Log in</h2>
+    <p>to LETS School Accounting System</p>
+    <button class="close" type="button" aria-label="Close log in form" data-close-login>&times;</button>
+  </div>
+  <form id="login-form">
+    <label>Email
+      <input id="email" type="email" name="email" autocomplete="username" required autofocus>
+    </label>
+    <label>Password
+      <input id="password" type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <label class="check"><input id="show-pw" type="checkbox"> Show password</label>
+    <p class="status" id="login-status" role="status"></p>
+    <button class="btn" type="submit">Log in</button>
+  </form>
+</dialog>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
