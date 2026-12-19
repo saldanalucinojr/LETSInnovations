@@ -78,11 +78,17 @@ class LoginTests(ApiTestCase):
         r = self.client.post(self.url, {"email": "admin@a.example", "password": PASSWORD}, format="json")
         self.assertEqual(r.status_code, 401)
 
-    def test_login_is_rate_limited(self):
-        for _ in range(5):
-            self.client.post(self.url, {"email": "root@letsolution.example", "password": "bad"}, format="json")
-        r = self.client.post(self.url, {"email": "root@letsolution.example", "password": "bad"}, format="json")
+    def test_login_is_rate_limited_and_a_forged_forwarded_header_does_not_help(self):
+        body = {"email": "root@letsolution.example", "password": "bad"}
+        for i in range(20):
+            self.client.post(self.url, body, format="json", HTTP_X_FORWARDED_FOR=f"9.9.9.{i}")
+        r = self.client.post(self.url, body, format="json", HTTP_X_FORWARDED_FOR="8.8.8.8")
         self.assertEqual(r.status_code, 429)
+
+    def test_a_school_office_can_log_in_several_people_in_a_minute(self):
+        for _ in range(8):
+            r = self.client.post(self.url, {"email": "admin@a.example", "password": PASSWORD}, format="json")
+            self.assertEqual(r.status_code, 200)
 
     def test_csrf_is_enforced_on_login(self):
         strict = APIClient(enforce_csrf_checks=True)

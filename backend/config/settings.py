@@ -90,7 +90,10 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
-    "DEFAULT_THROTTLE_RATES": {"login": "5/min", "password": "10/min", "signup": "5/hour"},
+    "DEFAULT_THROTTLE_RATES": {"login": "20/min", "password": "10/min", "signup": "5/hour"},
+    # How many proxies sit in front of Django. 0 trusts only the connecting address; X-Forwarded-For is then ignored,
+    # so a caller cannot dodge the throttles by inventing it. Set 1 behind Render, Railway or a single load balancer.
+    "NUM_PROXIES": env.int("NUM_PROXIES", default=0),
 }
 
 SPECTACULAR_SETTINGS = {
