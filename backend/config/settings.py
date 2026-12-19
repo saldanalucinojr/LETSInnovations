@@ -22,6 +22,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
     "schools",
     "accounts",
+    "cashier",
 ]
 
 MIDDLEWARE = [
@@ -51,7 +52,8 @@ PASSWORD_RESET_TIMEOUT = 3 * 24 * 3600
 FRONTEND_URL = env("FRONTEND_URL", default="")
 
 LANGUAGE_CODE = "en-us"
-TIME_ZONE = "UTC"
+# "Today" on the cashier dashboard follows this zone. Set it to the school's local zone, e.g. Asia/Manila.
+TIME_ZONE = env("TIME_ZONE", default="UTC")
 USE_TZ = True
 
 # Auth cookies. The browser never lets page scripts read the tokens (HttpOnly).

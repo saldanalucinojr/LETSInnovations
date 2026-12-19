@@ -104,7 +104,7 @@ $("login-form").addEventListener("submit", async (e) => {
   status.textContent = "Signing in…";
   try {
     const me = await api("POST", "/auth/login/", { email: $("email").value.trim(), password: $("password").value });
-    location.href = me.is_super_admin ? "admin.html" : "school.html";
+    location.href = me.is_super_admin ? "admin.html" : me.role === "Cashier" ? "cashier.html" : "school.html";
   } catch (err) {
     status.style.color = "#b3261e";
     status.textContent = err instanceof ApiError ? err.message : "Could not reach the server. Check your connection and try again.";

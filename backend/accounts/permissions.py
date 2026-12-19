@@ -28,3 +28,20 @@ class IsSchoolAdmin(BasePermission):
             and user.school_id
             and user.groups.filter(name=roles.SCHOOL_ADMIN).exists()
         )
+
+
+class IsCashier(BasePermission):
+    """An active Cashier who belongs to a school. Every cashier query is then filtered by that school."""
+
+    message = "Only a cashier can do this."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and user.is_active
+            and not user.is_superuser
+            and user.school_id
+            and user.groups.filter(name=roles.CASHIER).exists()
+        )

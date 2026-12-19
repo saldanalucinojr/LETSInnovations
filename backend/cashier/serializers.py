@@ -1,0 +1,72 @@
+from decimal import Decimal
+
+from rest_framework import serializers
+
+from . import selectors
+from .models import Payment, PaymentLine, Student
+
+
+class StudentSerializer(serializers.ModelSerializer):
+    total_paid = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True, default="0.00")
+
+    class Meta:
+        model = Student
+        fields = ["id", "student_no", "name", "grade", "guardian_name", "guardian_phone", "status", "total_paid"]
+
+
+class StudentWriteSerializer(serializers.Serializer):
+    student_no = serializers.CharField(max_length=32)
+    name = serializers.CharField(max_length=150)
+    grade = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    guardian_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    guardian_phone = serializers.CharField(max_length=40, required=False, allow_blank=True)
+    status = serializers.ChoiceField(choices=Student.Status.choices, required=False)
+
+    def validate_student_no(self, value):
+        value = value.strip()
+        if selectors.student_no_taken(self.context["school_id"], value, exclude_id=self.context.get("student_id")):
+            raise serializers.ValidationError("Another student in this school already has this number.")
+        return value
+
+
+class PaymentLineSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PaymentLine
+        fields = ["category", "description", "amount"]
+
+
+class PaymentSerializer(serializers.ModelSerializer):
+    receipt = serializers.CharField(read_only=True)
+    student_id = serializers.IntegerField(read_only=True)
+    student_name = serializers.CharField(source="student.name", read_only=True)
+    student_no = serializers.CharField(source="student.student_no", read_only=True)
+    received_by = serializers.CharField(source="received_by.name", read_only=True, default="")
+    items = PaymentLineSerializer(source="lines", many=True, read_only=True)
+
+    class Meta:
+        model = Payment
+        fields = ["id", "receipt", "student_id", "student_name", "student_no", "items", "amount", "method", "note",
+                  "status", "received_by", "created_at", "void_reason"]
+
+
+class PaymentItemWriteSerializer(serializers.Serializer):
+    category = serializers.ChoiceField(choices=Payment.Category.choices)
+    description = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    amount = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal("0.01"))
+
+
+class PaymentWriteSerializer(serializers.Serializer):
+    student = serializers.IntegerField()
+    items = PaymentItemWriteSerializer(many=True, allow_empty=False, max_length=20)
+    method = serializers.ChoiceField(choices=Payment.Method.choices, default=Payment.Method.CASH)
+    note = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+
+    def validate_student(self, value):
+        student = selectors.find_active_student(self.context["school_id"], value)
+        if student is None:
+            raise serializers.ValidationError("Choose an active student from this school.")
+        return student
+
+
+class VoidSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=200)

@@ -1,0 +1,217 @@
+from decimal import Decimal
+
+from rest_framework.test import APIClient
+
+from accounts import tests as base
+from cashier.models import Payment, PaymentLine, Student
+
+
+
+class CashierTestCase(base.ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.cashier_a = base.make_user("cash@a.example", self.school_a, "Cashier")
+        self.cashier_b = base.make_user("cash@b.example", self.school_b, "Cashier")
+        self.stu_a = Student.objects.create(school=self.school_a, student_no="A-001", name="Ana Cruz", grade="Grade 3")
+        self.stu_b = Student.objects.create(school=self.school_b, student_no="B-001", name="Ben Diaz")
+        base.sign_in_as(self.client, self.cashier_a)
+
+    def pay(self, student=None, category="Tuition fee", amount="1500.50", items=None, **kw):
+        items = items if items is not None else [{"category": category, "amount": amount}]
+        return self.client.post("/api/v1/cashier/payments/", {"student": (student or self.stu_a).pk, "items": items, "method": "Cash", **kw}, format="json")
+
+    def make_payment(self, school, student, user, receipt_no, category="Books", amount=5):
+        payment = Payment.objects.create(school=school, student=student, receipt_no=receipt_no, amount=amount, received_by=user)
+        PaymentLine.objects.create(payment=payment, category=category, amount=amount)
+        return payment
+
+
+class AccessTests(CashierTestCase):
+    urls = ["/api/v1/cashier/summary/", "/api/v1/cashier/students/", "/api/v1/cashier/payments/"]
+
+    def test_anonymous_rejected(self):
+        for url in self.urls:
+            self.assertEqual(APIClient().get(url).status_code, 401, url)
+
+    def test_only_cashiers_can_use_it(self):
+        for user in (self.admin_a, self.super_admin, base.make_user("reg@a.example", self.school_a, "Registrar")):
+            client = APIClient()
+            base.sign_in_as(client, user)
+            for url in self.urls:
+                self.assertEqual(client.get(url).status_code, 403, (user.email, url))
+
+    def test_cashier_cannot_use_admin_apis(self):
+        for url in ("/api/v1/school/users/", "/api/v1/users/", "/api/v1/schools/"):
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+
+    def test_cashier_logs_in_and_first_login_activates(self):
+        invited = base.make_user("new.cash@a.example", self.school_a, "Cashier", status="Invited")
+        r = APIClient().post("/api/v1/auth/login/", {"email": "new.cash@a.example", "password": base.PASSWORD}, format="json")
+        self.assertEqual((r.status_code, r.json()["role"]), (200, "Cashier"))
+        invited.refresh_from_db()
+        self.assertEqual(invited.status, "Active")
+
+
+class TenantIsolationTests(CashierTestCase):
+    def test_lists_only_own_school(self):
+        self.assertEqual([s["student_no"] for s in self.client.get("/api/v1/cashier/students/").json()], ["A-001"])
+        self.pay()
+        base_b = self.make_payment(self.school_b, self.stu_b, self.cashier_b, 1)
+        ids = [p["id"] for p in self.client.get("/api/v1/cashier/payments/").json()]
+        self.assertNotIn(base_b.pk, ids)
+        self.assertEqual(len(ids), 1)
+
+    def test_cannot_take_payment_for_another_schools_student(self):
+        r = self.pay(student=self.stu_b)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("student", r.json())
+        self.assertFalse(Payment.objects.filter(student=self.stu_b).exists())
+
+    def test_cannot_edit_or_void_another_schools_records(self):
+        other = self.make_payment(self.school_b, self.stu_b, self.cashier_b, 1)
+        self.assertEqual(self.client.patch(f"/api/v1/cashier/students/{self.stu_b.pk}/", {"name": "Hacked"}, format="json").status_code, 404)
+        self.assertEqual(self.client.post(f"/api/v1/cashier/payments/{other.pk}/void/", {"reason": "x"}, format="json").status_code, 404)
+        other.refresh_from_db()
+        self.assertEqual(other.status, "Posted")
+
+    def test_filtering_payments_by_another_schools_student_returns_nothing(self):
+        self.make_payment(self.school_b, self.stu_b, self.cashier_b, 1)
+        self.assertEqual(self.client.get(f"/api/v1/cashier/payments/?student={self.stu_b.pk}").json(), [])
+
+    def test_new_student_always_lands_in_own_school(self):
+        r = self.client.post("/api/v1/cashier/students/", {"student_no": "A-002", "name": "Cy", "school": self.school_b.pk}, format="json")
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(Student.objects.get(pk=r.json()["id"]).school_id, self.school_a.pk)
+
+    def test_same_student_number_may_exist_in_two_schools(self):
+        r = APIClient()
+        base.sign_in_as(r, self.cashier_b)
+        self.assertEqual(r.post("/api/v1/cashier/students/", {"student_no": "A-001", "name": "Dee"}, format="json").status_code, 201)
+
+    def test_summary_counts_only_own_school(self):
+        self.pay()
+        self.make_payment(self.school_b, self.stu_b, self.cashier_b, 1, amount=999)
+        body = self.client.get("/api/v1/cashier/summary/").json()
+        self.assertEqual((body["school"], Decimal(body["today"]["total"]), body["today"]["count"]), ("School A", Decimal("1500.50"), 1))
+
+
+class StudentTests(CashierTestCase):
+    def test_create_edit_and_duplicate_number(self):
+        r = self.client.post("/api/v1/cashier/students/", {"student_no": " A-002 ", "name": "Cy Lim", "grade": "Grade 5", "guardian_phone": "0917"}, format="json")
+        self.assertEqual((r.status_code, r.json()["student_no"], r.json()["total_paid"]), (201, "A-002", "0.00"))
+        dup = self.client.post("/api/v1/cashier/students/", {"student_no": "a-001", "name": "Dup"}, format="json")
+        self.assertEqual(dup.status_code, 400)
+        self.assertIn("student_no", dup.json())
+        sid = r.json()["id"]
+        self.assertEqual(self.client.patch(f"/api/v1/cashier/students/{sid}/", {"student_no": "A-002", "grade": "Grade 6"}, format="json").json()["grade"], "Grade 6")
+        self.assertEqual(self.client.patch(f"/api/v1/cashier/students/{sid}/", {"student_no": "A-001"}, format="json").status_code, 400)
+
+    def test_search_and_total_paid(self):
+        self.pay()
+        self.pay(amount="10.00", category="Uniform")
+        rows = self.client.get("/api/v1/cashier/students/?q=cruz").json()
+        self.assertEqual((len(rows), rows[0]["total_paid"]), (1, "1510.50"))
+        self.assertEqual(self.client.get("/api/v1/cashier/students/?q=zzz").json(), [])
+
+    def test_inactive_student_cannot_pay(self):
+        self.client.patch(f"/api/v1/cashier/students/{self.stu_a.pk}/", {"status": "Inactive"}, format="json")
+        self.assertEqual(self.pay().status_code, 400)
+
+
+class PaymentTests(CashierTestCase):
+    def test_post_payment_numbers_receipts_per_school(self):
+        first, second = self.pay().json(), self.pay().json()
+        self.assertEqual((first["receipt"], second["receipt"]), ("R-000001", "R-000002"))
+        self.assertEqual((first["status"], first["received_by"], first["student_name"]), ("Posted", "cash", "Ana Cruz"))
+        other = APIClient()
+        base.sign_in_as(other, self.cashier_b)
+        self.assertEqual(other.post("/api/v1/cashier/payments/", {"student": self.stu_b.pk, "items": [{"category": "Books", "amount": "5"}]}, format="json").json()["receipt"], "R-000001")
+
+    def test_rejects_bad_amounts_categories_and_methods(self):
+        for bad in ({"amount": "0"}, {"amount": "-5"}, {"amount": "abc"}, {"amount": "1.234"}, {"amount": "99999999999"},
+                    {"category": "Gift"}, {"method": "Barter"}, {"items": []}, {"items": [{"category": "Books"}]},
+                    {"items": [{"category": "Books", "amount": "1"}] * 21}):
+            r = self.pay(**bad)
+            self.assertEqual(r.status_code, 400, bad)
+        self.assertEqual(Payment.objects.count(), 0)
+
+    def test_every_category_works(self):
+        for c in Payment.Category.values:
+            self.assertEqual(self.pay(category=c).status_code, 201, c)
+
+    def test_void_keeps_the_record_and_leaves_the_total(self):
+        pid = self.pay().json()["id"]
+        r = self.client.post(f"/api/v1/cashier/payments/{pid}/void/", {"reason": "Wrong student"}, format="json")
+        self.assertEqual((r.status_code, r.json()["status"], r.json()["void_reason"]), (200, "Voided", "Wrong student"))
+        payment = Payment.objects.get(pk=pid)
+        self.assertEqual((payment.voided_by_id, payment.voided_at is not None), (self.cashier_a.pk, True))
+        self.assertEqual(self.client.get("/api/v1/cashier/students/").json()[0]["total_paid"], "0.00")
+        self.assertEqual(self.client.get("/api/v1/cashier/summary/").json()["today"]["count"], 0)
+        again = self.client.post(f"/api/v1/cashier/payments/{pid}/void/", {"reason": "Again"}, format="json")
+        self.assertEqual(again.status_code, 400)
+
+    def test_void_needs_a_reason_and_shows_in_school_activity(self):
+        pid = self.pay().json()["id"]
+        self.assertEqual(self.client.post(f"/api/v1/cashier/payments/{pid}/void/", {}, format="json").status_code, 400)
+        self.client.post(f"/api/v1/cashier/payments/{pid}/void/", {"reason": "Typo"}, format="json")
+        admin = APIClient()
+        base.sign_in_as(admin, self.admin_a)
+        self.assertIn("Receipt R-000001 for Ana Cruz was voided: Typo", [e["text"] for e in admin.get("/api/v1/school/activity/").json()])
+
+    def test_filters(self):
+        self.pay(category="Books")
+        self.pay(category="Uniform")
+        self.assertEqual([p["items"][0]["category"] for p in self.client.get("/api/v1/cashier/payments/?category=Books").json()], ["Books"])
+        self.assertEqual(len(self.client.get(f"/api/v1/cashier/payments/?student={self.stu_a.pk}").json()), 2)
+
+    def test_summary_by_category(self):
+        self.pay(category="Books", amount="20.00")
+        cats = {c["category"]: c for c in self.client.get("/api/v1/cashier/summary/").json()["today"]["by_category"]}
+        self.assertEqual((cats["Books"]["total"], cats["Books"]["count"], cats["Uniform"]["count"]), ("20.00", 1, 0))
+
+    def test_writes_need_csrf(self):
+        strict = APIClient(enforce_csrf_checks=True)
+        base.sign_in_as(strict, self.cashier_a)
+        self.assertEqual(strict.post("/api/v1/cashier/payments/", {"student": self.stu_a.pk, "items": [{"category": "Books", "amount": "5"}]}, format="json").status_code, 403)
+
+
+class MultiItemTests(CashierTestCase):
+    ITEMS = [
+        {"category": "Tuition fee", "amount": "6250.00"},
+        {"category": "Uniform", "description": "PE shirt", "amount": "850.50"},
+        {"category": "Books", "amount": "1800.00"},
+    ]
+
+    def test_one_receipt_holds_several_items_and_a_total(self):
+        r = self.pay(items=self.ITEMS)
+        self.assertEqual(r.status_code, 201, r.content)
+        body = r.json()
+        self.assertEqual((body["receipt"], body["amount"], len(body["items"])), ("R-000001", "8900.50", 3))
+        self.assertEqual([(i["category"], i["description"], i["amount"]) for i in body["items"]][1], ("Uniform", "PE shirt", "850.50"))
+        self.assertEqual(Payment.objects.count(), 1)
+        self.assertEqual(PaymentLine.objects.count(), 3)
+
+    def test_total_paid_and_today_summary_use_every_line(self):
+        self.pay(items=self.ITEMS)
+        self.assertEqual(self.client.get("/api/v1/cashier/students/").json()[0]["total_paid"], "8900.50")
+        today = self.client.get("/api/v1/cashier/summary/").json()["today"]
+        cats = {c["category"]: c for c in today["by_category"]}
+        self.assertEqual((today["total"], today["count"], cats["Uniform"]["total"], cats["Other"]["count"]), ("8900.50", 1, "850.50", 0))
+
+    def test_same_category_twice_is_allowed_and_totals_add_up(self):
+        r = self.pay(items=[{"category": "Uniform", "description": "PE shirt", "amount": "400"}, {"category": "Uniform", "description": "School skirt", "amount": "600"}])
+        self.assertEqual(r.json()["amount"], "1000.00")
+
+    def test_a_bad_item_rejects_the_whole_receipt_and_burns_no_receipt_number(self):
+        bad = self.pay(items=[{"category": "Books", "amount": "10"}, {"category": "Books", "amount": "0"}])
+        self.assertEqual(bad.status_code, 400)
+        self.assertEqual(Payment.objects.count(), 0)
+        self.assertEqual(self.pay().json()["receipt"], "R-000001")
+
+    def test_void_takes_out_the_whole_receipt_and_category_filter_finds_it(self):
+        pid = self.pay(items=self.ITEMS).json()["id"]
+        self.assertEqual(len(self.client.get("/api/v1/cashier/payments/?category=Uniform").json()), 1)
+        self.assertEqual(self.client.get("/api/v1/cashier/payments/?category=Other").json(), [])
+        self.client.post(f"/api/v1/cashier/payments/{pid}/void/", {"reason": "Wrong student"}, format="json")
+        self.assertEqual(self.client.get("/api/v1/cashier/summary/").json()["today"]["total"], "0.00")
+        self.assertEqual(self.client.get("/api/v1/cashier/students/").json()[0]["total_paid"], "0.00")

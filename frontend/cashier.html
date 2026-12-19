@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cashier — LETS Solution</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/admin.css">
+<link rel="stylesheet" href="css/cashier.css">
+</head>
+<body hidden>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="shell">
+  <aside class="rail">
+    <div class="rail-top">
+      <div class="brand">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <rect x="9" y="12" width="22" height="20" rx="3" fill="#ffcfd8"/>
+          <rect x="5" y="8" width="22" height="20" rx="3" fill="#ffefa0"/>
+          <rect x="1" y="4" width="22" height="20" rx="3" fill="#fff"/>
+        </svg>
+        LETS Solution
+      </div>
+      <p class="super-tag">Cashier</p>
+      <button class="rail-toggle" type="button" id="rail-toggle" aria-expanded="false" aria-controls="rail-panel">Menu</button>
+    </div>
+    <div class="rail-panel" id="rail-panel">
+      <nav aria-label="Cashier sections">
+        <ul id="view-list" class="school-list"></ul>
+      </nav>
+      <div class="rail-bottom">
+        <a class="signout" href="index.html" id="signout">Sign out</a>
+      </div>
+    </div>
+  </aside>
+
+  <main id="main">
+    <p class="demo-note" id="load-error" role="alert" hidden></p>
+
+    <header class="page-head">
+      <div>
+        <h1 id="title"></h1>
+        <p id="subtitle" class="subtitle"></p>
+      </div>
+      <div class="head-actions" id="head-actions"></div>
+    </header>
+
+    <!-- Take a payment -->
+    <section id="view-pay" class="view" aria-labelledby="title">
+      <div class="pay-grid">
+        <form class="slip" id="pay-form" novalidate>
+          <div class="field" id="student-field">
+            <label for="stu-q">Student</label>
+            <div id="stu-picked" class="picked" hidden>
+              <div><strong id="stu-picked-name"></strong><span id="stu-picked-meta"></span></div>
+              <button class="btn btn-outline btn-sm" type="button" id="stu-change">Change</button>
+            </div>
+            <div id="stu-search">
+              <input id="stu-q" type="search" placeholder="Type a name or student number" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="stu-results" aria-autocomplete="list">
+              <ul id="stu-results" class="results" role="listbox" aria-label="Matching students" hidden></ul>
+              <button class="link-btn" type="button" id="new-student-inline">Student not listed? Add a new student</button>
+            </div>
+          </div>
+
+          <fieldset class="field">
+            <legend>What is the payment for?</legend>
+            <div class="chips" id="categories"></div>
+          </fieldset>
+
+          <div class="add-row">
+            <div class="field">
+              <label for="desc">Details (optional)</label>
+              <input id="desc" maxlength="100" autocomplete="off" placeholder="For example: PE shirt">
+            </div>
+            <div class="field">
+              <label for="amount">Amount</label>
+              <input id="amount" class="amount" inputmode="decimal" autocomplete="off" placeholder="0.00">
+            </div>
+            <button class="btn btn-outline" type="button" id="add-item">Add to receipt</button>
+          </div>
+
+          <div class="items" id="items-box">
+            <table class="items-table">
+              <caption class="sr">Items on this receipt</caption>
+              <thead><tr><th scope="col">Item</th><th scope="col" class="num">Amount</th><th scope="col"><span class="sr">Remove</span></th></tr></thead>
+              <tbody id="items-rows"></tbody>
+              <tfoot><tr><th scope="row">Total</th><td class="num" id="items-total">0.00</td><td></td></tr></tfoot>
+            </table>
+            <p class="items-empty" id="items-empty">Items you add appear here, with a total.</p>
+          </div>
+
+          <div class="field">
+            <label for="method">Paid by</label>
+            <select id="method"></select>
+          </div>
+
+          <div class="field">
+            <label for="note">Note for the whole receipt (optional)</label>
+            <input id="note" maxlength="200" autocomplete="off" placeholder="For example: paid by the aunt">
+          </div>
+
+          <p class="form-error" id="pay-error" role="alert"></p>
+          <button class="btn btn-big" type="submit" id="pay-submit">Post payment</button>
+        </form>
+
+        <div class="side">
+          <section class="today" aria-labelledby="today-h">
+            <h2 id="today-h">Collected today</h2>
+            <p class="today-total" id="today-total">0.00</p>
+            <p class="today-count" id="today-count"></p>
+            <ul id="today-cats" class="cats"></ul>
+          </section>
+          <section class="latest" aria-labelledby="latest-h">
+            <h2 id="latest-h">Latest receipts</h2>
+            <ol id="latest"></ol>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- Payments -->
+    <section id="view-payments" class="view" hidden>
+      <form class="toolbar" id="pay-filters" role="search" aria-label="Filter payments">
+        <label class="search">Search receipts
+          <input id="pf-q" type="search" placeholder="Student, number or receipt" autocomplete="off">
+        </label>
+        <label>For
+          <select id="pf-cat"><option value="">Everything</option></select>
+        </label>
+        <label>Status
+          <select id="pf-status"><option value="">All</option><option>Posted</option><option>Voided</option></select>
+        </label>
+      </form>
+      <div class="table-wrap">
+        <table id="pay-table" class="single">
+          <caption class="sr">Payments</caption>
+          <thead><tr>
+            <th scope="col">Receipt</th><th scope="col">Student</th><th scope="col">For</th><th scope="col" class="num">Amount</th>
+            <th scope="col">Paid by</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col"><span class="sr">Actions</span></th>
+          </tr></thead>
+          <tbody id="pay-rows"></tbody>
+        </table>
+        <div id="pay-empty" class="empty" hidden><p id="pay-empty-text"></p></div>
+      </div>
+    </section>
+
+    <!-- Students -->
+    <section id="view-students" class="view" hidden>
+      <form class="toolbar toolbar-2" id="stu-filters" role="search" aria-label="Filter students">
+        <label class="search">Search students
+          <input id="sf-q" type="search" placeholder="Name, number or guardian" autocomplete="off">
+        </label>
+        <label>Status
+          <select id="sf-status"><option value="">All</option><option>Active</option><option>Inactive</option></select>
+        </label>
+      </form>
+      <div class="table-wrap">
+        <table id="stu-table" class="single">
+          <caption class="sr">Students</caption>
+          <thead><tr>
+            <th scope="col">Student</th><th scope="col">Grade</th><th scope="col">Guardian</th>
+            <th scope="col" class="num">Total paid</th><th scope="col">Status</th><th scope="col"><span class="sr">Actions</span></th>
+          </tr></thead>
+          <tbody id="stu-rows"></tbody>
+        </table>
+        <div id="stu-empty" class="empty" hidden><p id="stu-empty-text"></p></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="student-dialog" aria-labelledby="student-title">
+  <form id="student-form" novalidate>
+    <h2 id="student-title">Add student</h2>
+    <label>Student number <input id="st-no" required autocomplete="off" maxlength="32"></label>
+    <label>Full name <input id="st-name" required autocomplete="off" maxlength="150"></label>
+    <label>Grade or section <input id="st-grade" autocomplete="off" maxlength="50" placeholder="Grade 7"></label>
+    <label>Guardian name <input id="st-guardian" autocomplete="off" maxlength="150"></label>
+    <label>Guardian phone <input id="st-phone" type="tel" autocomplete="off" maxlength="40"></label>
+    <label id="st-status-wrap" hidden>Status
+      <select id="st-status"><option>Active</option><option>Inactive</option></select>
+    </label>
+    <p class="form-error" id="student-error" role="alert"></p>
+    <div class="dlg-actions">
+      <button class="btn btn-outline" type="button" data-close>Cancel</button>
+      <button class="btn" type="submit" id="student-submit">Add student</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="void-dialog" aria-labelledby="void-title">
+  <form id="void-form" novalidate>
+    <h2 id="void-title"></h2>
+    <p>The receipt stays in the list marked Voided, and its amount is taken out of the totals. This cannot be undone.</p>
+    <label>Reason <input id="void-reason" required maxlength="200" autocomplete="off" placeholder="For example: posted to the wrong student"></label>
+    <p class="form-error" id="void-error" role="alert"></p>
+    <div class="dlg-actions">
+      <button class="btn btn-outline" type="button" data-close>Keep receipt</button>
+      <button class="btn btn-danger" type="submit">Void receipt</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="receipt-dialog" aria-labelledby="receipt-title">
+  <div class="receipt" id="receipt">
+    <p class="receipt-school" id="r-school"></p>
+    <h2 id="receipt-title"></h2>
+    <p class="receipt-status" id="r-status" hidden></p>
+    <dl id="r-lines"></dl>
+    <p class="receipt-total" id="r-amount"></p>
+    <p class="receipt-foot">Thank you. Please keep this receipt.</p>
+  </div>
+  <div class="dlg-actions receipt-actions">
+    <button class="btn btn-outline" type="button" data-close>Done</button>
+    <button class="btn" type="button" id="r-print">Print receipt</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="js/rail.js"></script>
+<script type="module" src="js/cashier.js"></script>
+</body>
+</html>

@@ -62,9 +62,9 @@ class LoginTests(ApiTestCase):
         self.assertEqual(r.status_code, 401)
         self.assertEqual(r.json()["detail"], "Email or password is wrong.")
 
-    def test_cashier_with_correct_password_is_refused_with_no_session(self):
-        make_user("cash@a.example", self.school_a, "Cashier")
-        r = self.client.post(self.url, {"email": "cash@a.example", "password": PASSWORD}, format="json")
+    def test_registrar_with_correct_password_is_refused_with_no_session(self):
+        make_user("reg@a.example", self.school_a, "Registrar")
+        r = self.client.post(self.url, {"email": "reg@a.example", "password": PASSWORD}, format="json")
         self.assertEqual(r.status_code, 403)
         self.assertIn("cannot open a dashboard", r.json()["detail"])
         self.assertNotIn("lets_access", r.cookies)
@@ -110,7 +110,7 @@ class SessionTests(ApiTestCase):
         self.assertEqual(replay.post("/api/v1/auth/refresh/").status_code, 401)
 
     def test_user_without_a_dashboard_cannot_refresh_into_a_session(self):
-        sign_in_as(self.client, make_user("cash@a.example", self.school_a, "Cashier"))
+        sign_in_as(self.client, make_user("reg@a.example", self.school_a, "Registrar"))
         self.assertEqual(self.client.post("/api/v1/auth/refresh/").status_code, 401)
 
     def test_authenticated_writes_need_a_csrf_token(self):

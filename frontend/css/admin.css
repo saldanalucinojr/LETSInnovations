@@ -131,7 +131,7 @@ dialog p { margin: 0; }
 
 /* narrow window or phone: the sidebar collapses behind a Menu button */
 @media (max-width: 900px) {
-  .shell { grid-template-columns: minmax(0, 1fr); }
+  .shell { grid-template-columns: minmax(0, 1fr); align-content: start; }
   .rail { position: sticky; z-index: 20; height: auto; max-height: 100svh; }
   .rail-top { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .7rem 1rem; }
   .super-tag { margin: 0 0 0 auto; }

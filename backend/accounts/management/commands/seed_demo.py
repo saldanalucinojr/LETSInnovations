@@ -8,6 +8,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import AuditEvent, User
+from cashier.models import Student
+from cashier.services import post_payment
 from accounts.roles import ROLE_NAMES
 from schools.models import School
 
@@ -78,12 +80,14 @@ class Command(BaseCommand):
                 admin.save(update_fields=["password"])
 
         school_admin_password = None
-        school_admins = User.objects.filter(groups__name="School admin", is_superuser=False)
+        school_admins = User.objects.filter(groups__name__in=["School admin", "Cashier"], is_superuser=False)
         if opts["reset_password"] or any(not u.has_usable_password() for u in school_admins):
             school_admin_password = secrets.token_urlsafe(14)
             for u in school_admins:
                 u.set_password(school_admin_password)
                 u.save(update_fields=["password"])
+
+        self.seed_cashier_data(schools)
 
         AuditEvent.objects.filter(school__isnull=True).delete()  # older sample events had no school
         if not AuditEvent.objects.exists():
@@ -97,8 +101,45 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(f"{len(schools)} schools and {len(USERS)} school users ready."))
         if school_admin_password:
-            self.stdout.write(f"School admins (all four share it, dev only): password (shown once): {school_admin_password}")
+            self.stdout.write(f"School admins and cashiers (all share it, dev only): password (shown once): {school_admin_password}")
         if password:
             self.stdout.write(f"Super admin: {SUPER_ADMIN_EMAIL}\nPassword (shown once): {password}")
         else:
             self.stdout.write(f"Super admin {SUPER_ADMIN_EMAIL} already exists. Use --reset-password for a new password.")
+
+    def seed_cashier_data(self, schools):
+        samples = {
+            "Greenfield Academy": [
+                ("GA-1001", "Ana Cruz", "Grade 3", "Maria Cruz", "0917 555 0101"),
+                ("GA-1002", "Ben Diaz", "Grade 5", "Carlo Diaz", "0917 555 0102"),
+                ("GA-1003", "Chloe Tan", "Grade 7", "Jenny Tan", "0917 555 0103"),
+                ("GA-1004", "Dylan Reyes", "Grade 7", "Rosa Reyes", "0917 555 0104"),
+                ("GA-1005", "Ella Santos", "Grade 9", "Ramon Santos", "0917 555 0105"),
+                ("GA-1006", "Finn Garcia", "Grade 10", "Lita Garcia", "0917 555 0106"),
+            ],
+            "St. Mary’s School": [
+                ("SM-2001", "Grace Lim", "Grade 2", "Peter Lim", "0918 555 0201"),
+                ("SM-2002", "Hugo Ramos", "Grade 4", "Ines Ramos", "0918 555 0202"),
+                ("SM-2003", "Iris Navarro", "Grade 6", "Leo Navarro", "0918 555 0203"),
+            ],
+        }
+        payments = {
+            "Greenfield Academy": [("GA-1001", "Tuition fee", "12500.00", "Cash"), ("GA-1001", "Uniform", "1800.00", "Cash"),
+                                   ("GA-1002", "Tuition fee", "12500.00", "Bank transfer"), ("GA-1003", "Books", "3200.50", "Card"),
+                                   ("GA-1004", "ID card", "250.00", "Cash"), ("GA-1005", "Tuition fee", "6250.00", "Mobile money")],
+            "St. Mary’s School": [("SM-2001", "Tuition fee", "9000.00", "Cash"), ("SM-2002", "Books", "2100.00", "Cash")],
+        }
+        for school_name, rows in samples.items():
+            school = schools[school_name]
+            if Student.objects.filter(school=school).exists():
+                continue
+            students = {no: Student.objects.create(school=school, student_no=no, name=n, grade=g, guardian_name=gn, guardian_phone=ph) for no, n, g, gn, ph in rows}
+            cashier = User.objects.filter(school=school, groups__name="Cashier", status="Active").first()
+            for no, category, amount, method in payments[school_name]:
+                post_payment(actor=cashier, student=students[no], items=[{"category": category, "amount": amount}], method=method)
+            if school_name == "Greenfield Academy":  # one student paying for several things on one receipt
+                post_payment(actor=cashier, student=students["GA-1006"], method="Cash", items=[
+                    {"category": "Tuition fee", "amount": "6250.00"},
+                    {"category": "Uniform", "description": "PE shirt and shorts", "amount": "850.00"},
+                    {"category": "Books", "description": "Grade 10 set", "amount": "1800.00"},
+                ])

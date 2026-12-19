@@ -201,6 +201,7 @@ $("signout").addEventListener("click", async (e) => {
   try {
     me = await api("GET", "/auth/me/");
     if (me.is_super_admin) return location.replace("admin.html");
+    if (me.role === "Cashier") return location.replace("cashier.html");
     if (me.role !== "School admin") throw new ApiError(403, null);
     await loadAll();
   } catch (e) {

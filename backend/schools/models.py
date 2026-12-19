@@ -16,6 +16,7 @@ class School(models.Model):
     name = models.CharField(max_length=150)
     plan = models.CharField(max_length=20, choices=Plan.choices, default=Plan.TRIAL)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
+    last_receipt_no = models.PositiveIntegerField(default=0)  # per-school receipt counter, bumped under a row lock
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

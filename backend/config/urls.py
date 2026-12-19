@@ -8,6 +8,7 @@ urlpatterns = [
     path("api/v1/schema/", SpectacularAPIView.as_view(permission_classes=[IsSuperAdmin]), name="schema"),
     path("api/v1/", include("accounts.urls")),
     path("api/v1/", include("schools.urls")),
+    path("api/v1/", include("cashier.urls")),
 ]
 
 if settings.DEBUG:
