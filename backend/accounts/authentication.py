@@ -4,6 +4,9 @@ from rest_framework.authentication import CSRFCheck
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 
+ALLOWED_BEFORE_PASSWORD_CHANGE = {"/api/v1/auth/me/", "/api/v1/auth/password/change/", "/api/v1/auth/csrf/"}
+
+
 class CookieJWTAuthentication(JWTAuthentication):
     """Read the access token from an HttpOnly cookie. Cookies are sent automatically by the browser,
     so every authenticated request must also pass Django's CSRF check (the same rule SessionAuthentication uses)."""
@@ -15,6 +18,12 @@ class CookieJWTAuthentication(JWTAuthentication):
         validated = self.get_validated_token(raw)
         user = self.get_user(validated)
         self._enforce_csrf(request)
+        # Until the user replaces the password an admin made up, the only things they can do are read who they are,
+        # set a new password, and log out.
+        if user.must_change_password and request.path not in ALLOWED_BEFORE_PASSWORD_CHANGE:
+            raise exceptions.PermissionDenied(
+                {"detail": "Choose your own password before you continue.", "code": "password_change_required"}
+            )
         return user, validated
 
     @staticmethod

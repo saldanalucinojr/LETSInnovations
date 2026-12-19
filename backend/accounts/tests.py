@@ -116,7 +116,7 @@ class SessionTests(ApiTestCase):
     def test_authenticated_writes_need_a_csrf_token(self):
         strict = APIClient(enforce_csrf_checks=True)
         sign_in_as(strict, self.super_admin)
-        r = strict.post("/api/v1/schools/", {"name": "Z", "plan": "Trial", "admin_email": "z@z.example"}, format="json")
+        r = strict.post("/api/v1/schools/", {"name": "Z", "plan": "Trial", "email": "z@z.example"}, format="json")
         self.assertEqual(r.status_code, 403)
 
 
@@ -171,41 +171,43 @@ class DashboardApiTests(ApiTestCase):
         self.assertEqual(r.status_code, 201)
         body = r.json()
         self.assertEqual((body["status"], body["role"], body["email"]), ("Invited", "School admin", "new@a.example"))
-        self.assertFalse(User.objects.get(pk=body["id"]).has_usable_password())
-        self.assertEqual(self.client.get("/api/v1/activity/").json()[0]["text"], "New Person was invited to School A as School admin")
+        user = User.objects.get(pk=body["id"])
+        self.assertTrue(user.must_change_password)
+        self.assertTrue(user.check_password(body["temporary_password"]))
+        self.assertEqual(len(body["temporary_password"]), 12)
+        self.assertEqual(self.client.get("/api/v1/activity/").json()[0]["text"], "New Person was added to School A as School admin")
+        self.assertNotIn("temporary_password", self.client.get("/api/v1/users/").json()[0])
 
-    def test_school_admin_can_be_created_with_a_username_and_password_and_log_in_at_once(self):
+    def test_school_admin_can_be_created_with_a_username(self):
         base = {"name": "Pat", "school": self.school_a.pk, "role": "School admin"}
-        r = self.client.post("/api/v1/users/", {**base, "email": "Pat.Admin", "password": "Tr0ub4dor-and-3"}, format="json")
+        r = self.client.post("/api/v1/users/", {**base, "email": "Pat.Admin"}, format="json")
         self.assertEqual(r.status_code, 201)
-        self.assertEqual((r.json()["email"], r.json()["status"]), ("pat.admin", "Active"))
+        self.assertEqual(r.json()["email"], "pat.admin")
         fresh = APIClient()
-        self.assertEqual(fresh.post("/api/v1/auth/login/", {"email": "PAT.admin", "password": "Tr0ub4dor-and-3"}, format="json").status_code, 200)
-
-    def test_password_given_on_create_must_be_strong_and_names_must_be_valid(self):
-        base = {"name": "Pat", "school": self.school_a.pk, "role": "School admin", "email": "pat2"}
-        self.assertIn("password", self.client.post("/api/v1/users/", {**base, "password": "short"}, format="json").json())
+        login = fresh.post("/api/v1/auth/login/", {"email": "PAT.admin", "password": r.json()["temporary_password"]}, format="json")
+        self.assertEqual(login.status_code, 200)
+        self.assertTrue(login.json()["must_change_password"])
         self.assertIn("email", self.client.post("/api/v1/users/", {**base, "email": "a b"}, format="json").json())
-        self.assertFalse(User.objects.filter(email="pat2").exists())
 
-    def test_super_admin_resets_a_password_and_old_sessions_end(self):
+    def test_super_admin_reset_gives_a_new_random_password_and_ends_sessions(self):
         victim = self.admin_a
         client = APIClient()
         client.post("/api/v1/auth/login/", {"email": victim.email, "password": PASSWORD}, format="json")
         refresh_cookie = client.cookies["lets_refresh"].value
-        r = self.client.post(f"/api/v1/users/{victim.pk}/password/", {"password": "N3w-Passw0rd-Here"}, format="json")
-        self.assertEqual(r.status_code, 204)
+        r = self.client.post(f"/api/v1/users/{victim.pk}/password/")
+        self.assertEqual(r.status_code, 200)
+        temp = r.json()["temporary_password"]
         other = APIClient()
         self.assertEqual(other.post("/api/v1/auth/login/", {"email": victim.email, "password": PASSWORD}, format="json").status_code, 401)
-        self.assertEqual(other.post("/api/v1/auth/login/", {"email": victim.email, "password": "N3w-Passw0rd-Here"}, format="json").status_code, 200)
+        login = other.post("/api/v1/auth/login/", {"email": victim.email, "password": temp}, format="json")
+        self.assertEqual((login.status_code, login.json()["must_change_password"]), (200, True))
         client.cookies["lets_refresh"] = refresh_cookie
         self.assertEqual(client.post("/api/v1/auth/refresh/").status_code, 401)
-        self.assertIn("password", self.client.post(f"/api/v1/users/{victim.pk}/password/", {"password": "123"}, format="json").json())
 
     def test_password_reset_is_super_admin_only_and_never_for_super_admins(self):
-        self.assertEqual(self.client.post(f"/api/v1/users/{self.super_admin.pk}/password/", {"password": "N3w-Passw0rd-Here"}, format="json").status_code, 404)
+        self.assertEqual(self.client.post(f"/api/v1/users/{self.super_admin.pk}/password/").status_code, 404)
         sign_in_as(self.client, self.admin_a)
-        self.assertEqual(self.client.post(f"/api/v1/users/{self.user_b.pk}/password/", {"password": "N3w-Passw0rd-Here"}, format="json").status_code, 403)
+        self.assertEqual(self.client.post(f"/api/v1/users/{self.user_b.pk}/password/").status_code, 403)
 
     def test_super_admin_can_only_create_school_admins(self):
         r = self.client.post("/api/v1/users/", {"name": "X", "email": "x@a.example", "school": self.school_a.pk, "role": "Cashier"}, format="json")
@@ -239,14 +241,18 @@ class DashboardApiTests(ApiTestCase):
         self.assertEqual(self.client.delete(f"/api/v1/users/{self.user_b.pk}/").status_code, 204)
         self.assertFalse(User.objects.filter(pk=self.user_b.pk).exists())
 
-    def test_create_school_also_invites_its_admin(self):
-        r = self.client.post("/api/v1/schools/", {"name": "School C", "plan": "Trial", "admin_email": "boss@c.example"}, format="json")
+    def test_create_school_makes_no_login_and_the_admin_is_added_after(self):
+        before = User.objects.count()
+        r = self.client.post("/api/v1/schools/", {"name": "School C", "plan": "Trial", "email": "Office@C.example"}, format="json")
         self.assertEqual(r.status_code, 201)
-        admin = User.objects.get(email="boss@c.example")
-        self.assertEqual((admin.school_id, admin.role, admin.status), (r.json()["id"], "School admin", "Invited"))
+        self.assertEqual((r.json()["name"], r.json()["email"]), ("School C", "office@c.example"))
+        self.assertEqual(User.objects.count(), before)
+        self.assertEqual(self.client.post("/api/v1/schools/", {"name": "School D", "plan": "Trial"}, format="json").status_code, 400)
+        made = self.client.post("/api/v1/users/", {"name": "Boss", "email": "boss", "school": r.json()["id"], "role": "School admin"}, format="json")
+        self.assertEqual((made.status_code, made.json()["school"]), (201, r.json()["id"]))
 
     def test_school_name_is_unique_ignoring_case(self):
-        r = self.client.post("/api/v1/schools/", {"name": "school a", "plan": "Trial", "admin_email": "q@q.example"}, format="json")
+        r = self.client.post("/api/v1/schools/", {"name": "school a", "plan": "Trial", "email": "q@q.example"}, format="json")
         self.assertEqual(r.status_code, 400)
 
     def test_suspending_a_school_blocks_its_users_and_reactivating_restores_them(self):
@@ -303,6 +309,7 @@ class SchoolAdminApiTests(ApiTestCase):
         )
         self.assertEqual(r.status_code, 201)
         self.assertEqual(r.json()["school"], self.school_a.pk)
+        self.assertEqual(len(r.json()["temporary_password"]), 12)
 
     def test_cannot_move_a_user_to_another_school(self):
         r = self.client.patch(f"/api/v1/school/users/{self.cash_a.pk}/", {"school": self.school_b.pk}, format="json")
@@ -357,84 +364,37 @@ class SchoolAdminApiTests(ApiTestCase):
         self.assertEqual(self.client.get("/api/v1/school/users/").status_code, 401)
 
 
-class PasswordSetupTests(ApiTestCase):
+class FirstLoginPasswordChangeTests(ApiTestCase):
     def setUp(self):
         super().setUp()
-        self.invited = User.objects.create_user("new@a.example", None, name="New Hire", school=self.school_a, status=User.Status.INVITED)
-        self.invited.groups.set([Group.objects.get(name="School admin")])
-        self.cash_b = make_user("cash@b.example", self.school_b, "Cashier")
-
-    def link_parts(self, client, user_id, prefix="/api/v1/school/users"):
-        r = client.post(f"{prefix}/{user_id}/setup-link/")
-        self.assertEqual(r.status_code, 200, r.content)
-        fragment = r.json()["url"].split("#")[1]
-        return dict(p.split("=") for p in fragment.split("&"))
-
-    def test_full_flow_set_password_then_log_in(self):
-        sign_in_as(self.client, self.admin_a)
-        parts = self.link_parts(self.client, self.invited.pk)
-        anon = APIClient()
-        r = anon.post("/api/v1/auth/password/setup/", {**parts, "password": "a-Strong-pass-77"}, format="json")
-        self.assertEqual(r.status_code, 204)
-        login = anon.post("/api/v1/auth/login/", {"email": "new@a.example", "password": "a-Strong-pass-77"}, format="json")
-        self.assertEqual(login.status_code, 200)
-
-    def test_link_works_once(self):
-        sign_in_as(self.client, self.admin_a)
-        parts = self.link_parts(self.client, self.invited.pk)
-        anon = APIClient()
-        self.assertEqual(anon.post("/api/v1/auth/password/setup/", {**parts, "password": "a-Strong-pass-77"}, format="json").status_code, 204)
-        again = anon.post("/api/v1/auth/password/setup/", {**parts, "password": "another-Strong-88"}, format="json")
-        self.assertEqual(again.status_code, 400)
-
-    def test_weak_password_is_refused_and_link_stays_usable(self):
-        sign_in_as(self.client, self.admin_a)
-        parts = self.link_parts(self.client, self.invited.pk)
-        anon = APIClient()
-        weak = anon.post("/api/v1/auth/password/setup/", {**parts, "password": "short"}, format="json")
-        self.assertEqual(weak.status_code, 400)
-        self.assertIn("password", weak.json())
-        self.assertEqual(anon.post("/api/v1/auth/password/setup/", {**parts, "password": "a-Strong-pass-77"}, format="json").status_code, 204)
-
-    def test_tampered_token_and_unknown_uid_are_refused(self):
-        sign_in_as(self.client, self.admin_a)
-        parts = self.link_parts(self.client, self.invited.pk)
-        anon = APIClient()
-        for bad in ({**parts, "token": "abc-123"}, {**parts, "uid": "ZZ"}):
-            r = anon.post("/api/v1/auth/password/setup/", {**bad, "password": "a-Strong-pass-77"}, format="json")
-            self.assertEqual(r.status_code, 400)
-
-    def test_link_dies_when_user_is_suspended(self):
-        sign_in_as(self.client, self.admin_a)
-        parts = self.link_parts(self.client, self.invited.pk)
-        self.invited.status = User.Status.SUSPENDED
-        self.invited.save()
-        r = APIClient().post("/api/v1/auth/password/setup/", {**parts, "password": "a-Strong-pass-77"}, format="json")
-        self.assertEqual(r.status_code, 400)
-
-    def test_no_link_for_a_user_who_already_has_a_working_account(self):
-        sign_in_as(self.client, self.admin_a)
-        peer = make_user("peer@a.example", self.school_a, "Cashier")
-        self.assertEqual(self.client.post(f"/api/v1/school/users/{peer.pk}/setup-link/").status_code, 400)
-
-    def test_school_admin_cannot_make_a_link_for_another_school(self):
-        sign_in_as(self.client, self.admin_a)
-        self.cash_b.status = User.Status.INVITED
-        self.cash_b.save()
-        self.assertEqual(self.client.post(f"/api/v1/school/users/{self.cash_b.pk}/setup-link/").status_code, 404)
-
-    def test_super_admin_can_make_a_link_and_other_roles_cannot(self):
         sign_in_as(self.client, self.super_admin)
-        self.link_parts(self.client, self.invited.pk, prefix="/api/v1/users")
-        cashier = APIClient()
-        sign_in_as(cashier, make_user("cash@a.example", self.school_a, "Cashier"))
-        self.assertEqual(cashier.post(f"/api/v1/school/users/{self.invited.pk}/setup-link/").status_code, 403)
-        self.assertEqual(APIClient().post(f"/api/v1/users/{self.invited.pk}/setup-link/").status_code, 401)
+        made = self.client.post("/api/v1/users/", {"name": "Pat", "email": "pat", "school": self.school_a.pk, "role": "School admin"}, format="json").json()
+        self.temp = made["temporary_password"]
+        self.user = APIClient()
+        self.user.post("/api/v1/auth/login/", {"email": "pat", "password": self.temp}, format="json")
 
-    def test_setup_requires_csrf_and_is_rate_limited(self):
-        strict = APIClient(enforce_csrf_checks=True)
-        self.assertEqual(strict.post("/api/v1/auth/password/setup/", {"uid": "a", "token": "b", "password": "x"}, format="json").status_code, 403)
-        anon = APIClient()
-        for _ in range(10):
-            anon.post("/api/v1/auth/password/setup/", {"uid": "a", "token": "b", "password": "x"}, format="json")
-        self.assertEqual(anon.post("/api/v1/auth/password/setup/", {"uid": "a", "token": "b", "password": "x"}, format="json").status_code, 429)
+    def test_nothing_works_until_the_password_is_changed(self):
+        self.assertEqual(self.user.get("/api/v1/auth/me/").json()["must_change_password"], True)
+        r = self.user.get("/api/v1/school/")
+        self.assertEqual((r.status_code, r.json()["code"]), (403, "password_change_required"))
+        self.assertEqual(User.objects.get(email="pat").status, "Invited")
+
+    def test_changing_it_unlocks_the_account_and_activates_the_user(self):
+        r = self.user.post("/api/v1/auth/password/change/", {"password": "My-Own-Pass-77"}, format="json")
+        self.assertEqual((r.status_code, r.json()["must_change_password"]), (200, False))
+        self.assertEqual(self.user.get("/api/v1/school/").status_code, 200)
+        pat = User.objects.get(email="pat")
+        self.assertEqual((pat.status, pat.must_change_password), ("Active", False))
+        again = APIClient()
+        self.assertEqual(again.post("/api/v1/auth/login/", {"email": "pat", "password": self.temp}, format="json").status_code, 401)
+        self.assertEqual(again.post("/api/v1/auth/login/", {"email": "pat", "password": "My-Own-Pass-77"}, format="json").status_code, 200)
+
+    def test_weak_or_unchanged_password_is_refused(self):
+        for bad in ("short", "password123", self.temp):
+            r = self.user.post("/api/v1/auth/password/change/", {"password": bad}, format="json")
+            self.assertEqual(r.status_code, 400, bad)
+            self.assertIn("password", r.json())
+        self.assertTrue(User.objects.get(email="pat").must_change_password)
+
+    def test_change_needs_a_session(self):
+        self.assertEqual(APIClient().post("/api/v1/auth/password/change/", {"password": "My-Own-Pass-77"}, format="json").status_code, 401)

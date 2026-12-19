@@ -37,6 +37,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     name = models.CharField(max_length=150)
     school = models.ForeignKey(School, null=True, blank=True, on_delete=models.PROTECT, related_name="users")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.INVITED)
+    must_change_password = models.BooleanField(default=False)  # true while the user still has a password an admin made up
 
     objects = UserManager()
     USERNAME_FIELD = "email"

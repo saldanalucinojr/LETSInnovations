@@ -1,7 +1,5 @@
 import re
 
-from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from schools import selectors as school_selectors
@@ -30,15 +28,7 @@ class LoginIdField(serializers.CharField):
         return value
 
 
-def check_password_strength(value, user=None):
-    try:
-        validate_password(value, user)
-    except DjangoValidationError as e:
-        raise serializers.ValidationError(list(e.messages))
-    return value
-
-
-class PasswordResetSerializer(serializers.Serializer):
+class PasswordChangeSerializer(serializers.Serializer):
     password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
 
 
@@ -54,7 +44,7 @@ class MeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "email", "name", "is_super_admin", "role", "school"]
+        fields = ["id", "email", "name", "is_super_admin", "role", "school", "must_change_password"]
 
 
 class SchoolUserSerializer(serializers.ModelSerializer):
@@ -75,10 +65,6 @@ class SchoolUserWriteSerializer(serializers.Serializer):
     school = serializers.IntegerField()
     role = serializers.CharField()
     status = serializers.ChoiceField(choices=[User.Status.ACTIVE, User.Status.SUSPENDED], required=False)
-    password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True, required=False, allow_blank=True)
-
-    def validate_password(self, value):
-        return check_password_strength(value) if value else ""
 
     def validate_email(self, value):
         if selectors.email_taken(value, exclude_id=self.context.get("user_id")):
@@ -126,9 +112,3 @@ class OwnSchoolUserWriteSerializer(serializers.Serializer):
         if self.context.get("creating") and value == SCHOOL_ADMIN:
             raise serializers.ValidationError("Only the super admin adds school admins. Choose a staff role.")
         return value
-
-
-class PasswordSetupSerializer(serializers.Serializer):
-    uid = serializers.CharField(max_length=64)
-    token = serializers.CharField(max_length=128)
-    password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)

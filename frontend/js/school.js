@@ -1,6 +1,7 @@
 // School admin dashboard. The API only ever returns this school's data; this page never sends a school id.
 import { api, ApiError } from "./api.js";
-import { showSetupLink } from "./setup-link.js";
+import { lockDialog } from "./dialogs.js";
+import { showCredentials } from "./credentials.js";
 import { pie, statCards } from "./charts.js";
 
 const ROLES = ["School admin", "Accountant", "Registrar", "Cashier"];
@@ -92,7 +93,6 @@ function renderTable() {
       el("td", { "data-label": "Last active" }, ago(u.last)),
       el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${u.name}`, onclick: () => openUserDialog(u) }, "Edit"),
-        u.status === "Invited" ? el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Setup link for ${u.name}`, onclick: () => showSetupLink(`/school/users/${u.id}/setup-link/`, u, toast) }, "Setup link") : "",
         el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: self, title: self ? "You cannot suspend yourself" : null,
           "aria-label": `${u.status === "Suspended" ? "Reactivate" : "Suspend"} ${u.name}`, onclick: () => toggleUser(u) }, u.status === "Suspended" ? "Reactivate" : "Suspend"),
         el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: self, title: self ? "You cannot remove yourself" : null,
@@ -111,11 +111,7 @@ function renderLog() {
 function render() { renderRail(); renderHead(); renderStats(); renderTable(); renderLog(); }
 
 /* ---------- dialogs ---------- */
-function bindDialog(d) {
-  d.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => d.close()));
-  d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
-}
-["user-dialog", "confirm-dialog"].forEach((id) => bindDialog($(id)));
+["user-dialog", "confirm-dialog"].forEach((id) => lockDialog($(id)));
 
 function ask(title, text, ok) {
   return new Promise((resolve) => {
@@ -166,7 +162,7 @@ $("user-form").addEventListener("submit", async (e) => {
   const email = $("u-email").value.trim();
   const err = $("user-error");
   if (!name) { err.textContent = "Enter the user’s full name."; $("u-name").focus(); return; }
-  if (!$("u-email").checkValidity() || !email) { err.textContent = "Enter a valid email address, like name@school.example."; $("u-email").focus(); return; }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(email)) { err.textContent = "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."; $("u-email").focus(); return; }
   const body = { name, email };
   if (!$("u-role").disabled) body.role = $("u-role").value;
   let created;
@@ -176,8 +172,8 @@ $("user-form").addEventListener("submit", async (e) => {
   }, (m) => { err.textContent = m; });
   if (!ok) return;
   $("user-dialog").close();
-  toast(editingId ? `Saved changes to ${name}` : `Added ${name}. Status is Invited.`);
-  if (created) showSetupLink(`/school/users/${created.id}/setup-link/`, created, toast);
+  toast(editingId ? `Saved changes to ${name}` : `Added ${name}`);
+  if (created) showCredentials({ title: `Log in details for ${name}`, user: created, password: created.temporary_password });
 });
 $("add-user").addEventListener("click", () => openUserDialog(null));
 

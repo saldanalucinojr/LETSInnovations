@@ -127,11 +127,7 @@
     <h2 id="user-title">Add school admin</h2>
     <label>Full name <input id="u-name" required autocomplete="off"></label>
     <label>Email or username <input id="u-email" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-    <label>School <select id="u-school" required></select></label>
-    <label id="u-pw-label">Password (optional)
-      <input id="u-password" type="password" autocomplete="new-password" minlength="10">
-      <small class="hint">Leave blank to make a setup link instead. With a password, they can log in right away.</small>
-    </label>
+    <label>School <select id="u-school" required></select><small class="hint" id="u-school-hint" hidden>This school admin is added to the school you have open.</small></label>
     <label id="u-role-label">Role <select id="u-role" required></select></label>
     <p class="form-error" id="user-error" role="alert"></p>
     <div class="dlg-actions">
@@ -145,7 +141,9 @@
   <form id="school-form" novalidate>
     <h2 id="school-title">Add school</h2>
     <label>School name <input id="s-name" required autocomplete="off"></label>
-    <label>School admin email <input id="s-admin" type="email" required autocomplete="off"></label>
+    <label>School email <input id="s-email" type="email" required autocomplete="off" autocapitalize="none" spellcheck="false">
+      <small class="hint">The school’s contact address. It is not a log in.</small>
+    </label>
     <label>Plan
       <select id="s-plan"><option>Trial</option><option>Standard</option></select>
     </label>
@@ -155,22 +153,14 @@
       <button class="btn" type="submit">Add school</button>
     </div>
   </form>
-</dialog>
-
-<dialog id="reset-dialog" aria-labelledby="reset-title">
-  <form id="reset-form" novalidate>
-    <h2 id="reset-title">Reset password</h2>
-    <p id="reset-who"></p>
-    <label>New password
-      <input id="reset-password" type="password" autocomplete="new-password" minlength="10" required>
-    </label>
-    <label class="check"><input id="reset-show" type="checkbox"> Show password</label>
-    <p class="form-error" id="reset-error" role="alert"></p>
+  <div id="school-done" class="school-done" hidden>
+    <h2>School added</h2>
+    <p id="school-done-text"></p>
     <div class="dlg-actions">
-      <button class="btn btn-outline" type="button" data-close>Cancel</button>
-      <button class="btn" type="submit">Save password</button>
+      <button class="btn btn-outline" type="button" data-close>Close</button>
+      <button class="btn" type="button" id="school-done-admin">Add school admin</button>
     </div>
-  </form>
+  </div>
 </dialog>
 
 <dialog id="confirm-dialog" aria-labelledby="confirm-title">

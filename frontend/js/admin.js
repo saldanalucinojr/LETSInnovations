@@ -1,6 +1,7 @@
 // Super admin dashboard. All data comes from /api/v1/; the API decides who may see it, this page only shows what it is given.
 import { api, ApiError } from "./api.js";
-import { showSetupLink } from "./setup-link.js";
+import { lockDialog } from "./dialogs.js";
+import { showCredentials } from "./credentials.js";
 import { bars, pie, statCards } from "./charts.js";
 
 const ROLES = ["School admin", "Accountant", "Registrar", "Cashier"];
@@ -74,7 +75,7 @@ function renderHead() {
   $("title").textContent = s ? s.name : "All schools";
   if (s) {
     const admin = state.users.find((u) => u.schoolId === s.id && u.role === "School admin");
-    $("subtitle").textContent = `${s.plan} plan. ${admin ? `School admin: ${admin.email}.` : "No school admin yet."} ${s.status === "Suspended" ? "Suspended: no one from this school can log in." : ""}`.trim();
+    $("subtitle").textContent = `${s.plan} plan.${s.email ? ` ${s.email}.` : ""} ${admin ? `School admin: ${admin.email}.` : "No school admin yet."} ${s.status === "Suspended" ? "Suspended: no one from this school can log in." : ""}`.trim();
   } else {
     $("subtitle").textContent = "Every school and every user on the Accounting System.";
   }
@@ -125,8 +126,7 @@ function renderTable() {
       el("td", { "data-label": "Last active" }, ago(u.last)),
       el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${u.name}`, onclick: () => openUserDialog(u) }, "Edit"),
-        u.status === "Invited" ? el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Setup link for ${u.name}`, onclick: () => showSetupLink(`/users/${u.id}/setup-link/`, u, toast) }, "Setup link") : "",
-        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Reset password for ${u.name}`, onclick: () => openReset(u) }, "Password"),
+        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Reset password for ${u.name}`, onclick: () => resetPassword(u) }, "Reset password"),
         el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: lockedBySchool, title: lockedBySchool ? "Reactivate the school first" : null,
           "aria-label": `${u.status === "Suspended" ? "Reactivate" : "Suspend"} ${u.name}`, onclick: () => toggleUser(u) }, u.status === "Suspended" ? "Reactivate" : "Suspend"),
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Remove ${u.name}`, onclick: () => removeUser(u) }, "Remove"))));
@@ -144,11 +144,7 @@ function renderLog() {
 function render() { renderRail(); renderHead(); renderStats(); renderCharts(); renderTable(); renderLog(); }
 
 /* ---------- dialogs ---------- */
-function bindDialog(d) {
-  d.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => d.close()));
-  d.addEventListener("click", (e) => { if (e.target === d) d.close(); }); // backdrop click
-}
-["user-dialog", "school-dialog", "confirm-dialog", "reset-dialog"].forEach((id) => bindDialog($(id)));
+["user-dialog", "school-dialog", "confirm-dialog"].forEach((id) => lockDialog($(id)));
 
 function ask(title, text, ok) {
   return new Promise((resolve) => {
@@ -169,13 +165,15 @@ function openUserDialog(user) {
   $("user-title").textContent = user ? "Edit user" : "Add school admin";
   $("user-submit").textContent = user ? "Save changes" : "Add school admin";
   $("u-role-label").hidden = !user; // a new user here is always a school admin
-  $("u-pw-label").hidden = !!user;
-  $("u-password").value = "";
   $("u-school").replaceChildren(...state.schools.map((s) => el("option", { value: s.id }, s.name)));
   $("u-role").replaceChildren(...ROLES.map((r) => el("option", {}, r)));
   $("u-name").value = user ? user.name : "";
   $("u-email").value = user ? user.email : "";
   $("u-school").value = String(user ? user.schoolId : selected === "all" ? state.schools[0].id : selected);
+  // Opened from a school's own page, a new school admin goes to that school only.
+  const locked = !user && selected !== "all";
+  $("u-school").disabled = locked;
+  $("u-school-hint").hidden = !locked;
   $("u-role").value = user ? user.role : "School admin";
   $("user-error").textContent = "";
   $("user-dialog").showModal();
@@ -206,8 +204,6 @@ $("user-form").addEventListener("submit", async (e) => {
   if (!name) { err.textContent = "Enter the user’s full name."; $("u-name").focus(); return; }
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(email)) { err.textContent = "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."; $("u-email").focus(); return; }
   const body = { name, email, school: schoolId, role };
-  const password = editingId ? "" : $("u-password").value;
-  if (password) body.password = password;
   let created;
   const ok = await commit(async () => {
     if (editingId) await api("PATCH", `/users/${editingId}/`, body);
@@ -215,30 +211,35 @@ $("user-form").addEventListener("submit", async (e) => {
   }, (m) => { err.textContent = m; });
   if (!ok) return;
   $("user-dialog").close();
-  toast(editingId ? `Saved changes to ${name}` : password ? `Added ${name}. They can log in now.` : `Added ${name}. Status is Invited.`);
-  if (created && !password) showSetupLink(`/users/${created.id}/setup-link/`, created, toast);
+  toast(editingId ? `Saved changes to ${name}` : `Added ${name}`);
+  if (created) showCredentials({ title: `Log in details for ${name}`, user: created, password: created.temporary_password });
 });
 
 $("add-school").addEventListener("click", () => {
-  $("s-name").value = ""; $("s-admin").value = ""; $("s-plan").value = "Trial"; $("school-error").textContent = "";
+  $("s-name").value = ""; $("s-email").value = ""; $("s-plan").value = "Trial"; $("school-error").textContent = "";
+  $("school-form").hidden = false; $("school-done").hidden = true;
   $("school-dialog").showModal();
   $("s-name").focus();
 });
 $("school-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const name = $("s-name").value.trim();
-  const email = $("s-admin").value.trim();
+  const email = $("s-email").value.trim();
   const err = $("school-error");
   if (!name) { err.textContent = "Enter the school’s name."; $("s-name").focus(); return; }
-  if (!$("s-admin").checkValidity() || !email) { err.textContent = "Enter a valid email for the school admin."; $("s-admin").focus(); return; }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = "Enter the school’s email address, like office@school.example."; $("s-email").focus(); return; }
   let created;
-  const ok = await commit(async () => { created = await api("POST", "/schools/", { name, plan: $("s-plan").value, admin_email: email }); }, (m) => { err.textContent = m; });
+  const ok = await commit(async () => { created = await api("POST", "/schools/", { name, plan: $("s-plan").value, email }); }, (m) => { err.textContent = m; });
   if (!ok) return;
   selected = created.id;
-  $("school-dialog").close();
   render();
-  toast(`Added ${name}. The school admin is marked Invited.`);
+  // The dialog stays open until the user closes it: it now offers the next step.
+  $("school-form").hidden = true;
+  $("school-done").hidden = false;
+  $("school-done-text").textContent = `${name} is ready. It has no log ins yet. Add its school admin next.`;
+  $("school-done-admin").focus();
 });
+$("school-done-admin").addEventListener("click", () => { $("school-dialog").close(); openUserDialog(null); });
 
 /* ---------- actions ---------- */
 const actionFailed = (m) => toast(m);
@@ -297,24 +298,9 @@ $("signout").addEventListener("click", async (e) => {
 
 
 /* ---------- reset password ---------- */
-let resetting = null;
-function openReset(u) {
-  resetting = u;
-  $("reset-who").textContent = `Set a new password for ${u.name} (${u.email}). They are signed out everywhere.`;
-  $("reset-password").value = "";
-  $("reset-password").type = "password";
-  $("reset-show").checked = false;
-  $("reset-error").textContent = "";
-  $("reset-dialog").showModal();
-  $("reset-password").focus();
+async function resetPassword(u) {
+  if (!(await ask(`Reset password for ${u.name}?`, `${u.name} is signed out everywhere. You get a new random password to send them, and they choose their own at their next log in.`, "Reset password"))) return;
+  let password;
+  if (await commit(async () => { ({ temporary_password: password } = await api("POST", `/users/${u.id}/password/`)); }, actionFailed))
+    showCredentials({ title: `New password for ${u.name}`, user: u, password });
 }
-$("reset-show").addEventListener("change", (e) => { $("reset-password").type = e.target.checked ? "text" : "password"; });
-$("reset-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const password = $("reset-password").value;
-  if (password.length < 10) { $("reset-error").textContent = "Use at least 10 characters."; $("reset-password").focus(); return; }
-  const ok = await commit(() => api("POST", `/users/${resetting.id}/password/`, { password }), (m) => { $("reset-error").textContent = m; });
-  if (!ok) return;
-  $("reset-dialog").close();
-  toast(`Password reset for ${resetting.name}`);
-});

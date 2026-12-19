@@ -1,17 +1,14 @@
 from django.db import transaction
 
 from accounts import services as account_services
-from accounts.roles import SCHOOL_ADMIN
 
 from .models import School
 
 
 @transaction.atomic
-def create_school(*, actor, name, plan, admin_email):
-    school = School.objects.create(name=name, plan=plan)
-    account_services.create_school_user(
-        actor=None, name=admin_email.split("@")[0], email=admin_email, school=school, role=SCHOOL_ADMIN
-    )
+def create_school(*, actor, name, plan, email):
+    """Only the school. Its school admin is added afterwards by the super admin."""
+    school = School.objects.create(name=name, plan=plan, email=email.strip().lower())
     account_services.record_event(actor, f"{school.name} was added on the {plan} plan", school)
     return school
 

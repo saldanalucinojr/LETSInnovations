@@ -1,5 +1,6 @@
 // Cashier dashboard. The API only ever returns this school's students and payments; this page never sends a school id.
 import { api, ApiError } from "./api.js";
+import { lockDialog } from "./dialogs.js";
 import { area, icon, pie, statCards } from "./charts.js";
 
 const CATEGORIES = ["Tuition fee", "Uniform", "Books", "ID card", "Other"];
@@ -360,11 +361,7 @@ $("student-form").addEventListener("submit", async (e) => {
 });
 
 /* ---------- shared ---------- */
-function bindDialog(d) {
-  d.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => d.close()));
-  d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
-}
-["student-dialog", "void-dialog", "receipt-dialog"].forEach((id) => bindDialog($(id)));
+["student-dialog", "void-dialog", "receipt-dialog"].forEach((id) => lockDialog($(id)));
 
 function render() { renderDash(); renderItems(); renderRail(); renderHead(); renderToday(); renderLatest(); renderCategories(); renderPicked(); renderPayments(); renderStudents(); }
 

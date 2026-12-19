@@ -141,3 +141,14 @@ tbody tr:hover { background: var(--card); }
 .btn-icon { width: 46px; min-width: 46px; padding: 0; display: inline-grid; place-items: center; border-radius: 50%; }
 
 .hint { display: block; margin-top: .2rem; color: var(--ink-soft); font-weight: 400; font-size: .85rem; line-height: 1.35; }
+
+.cred-pw { font-family: "Courier New", ui-monospace, monospace; font-size: 1.2rem; letter-spacing: .04em; }
+.cred-note { color: var(--ink-soft); }
+.setup-out { margin: 0; text-align: center; }
+.setup-card .check input { width: auto; min-height: 0; margin: 0; }
+.setup-out a { color: var(--blue-dark); }
+.setup-card .btn { justify-self: stretch; }
+
+.school-done { display: grid; gap: 1rem; padding: 1.5rem; }
+.school-done[hidden] { display: none; }
+dialog form[hidden] { display: none; }

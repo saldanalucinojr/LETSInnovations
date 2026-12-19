@@ -1,11 +1,10 @@
+import secrets
+
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import Group
 from django.contrib.auth.password_validation import validate_password
-from django.contrib.auth.tokens import default_token_generator
 from django.db import transaction
 from django.utils import timezone
-from django.utils.encoding import force_bytes
-from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
@@ -45,8 +44,8 @@ def login_dashboard_user(*, email, password):
     if not has_dashboard(user):
         raise NotAllowed
     user.last_login = timezone.now()
-    if user.status == User.Status.INVITED:
-        user.status = User.Status.ACTIVE  # first successful login accepts the invitation
+    if user.status == User.Status.INVITED and not user.must_change_password:
+        user.status = User.Status.ACTIVE
     user.save(update_fields=["last_login", "status"])
     return user
 
@@ -86,29 +85,62 @@ def _apply_status(user, status):
         user.status = User.Status.ACTIVE if user.last_login else User.Status.INVITED
 
 
-@transaction.atomic
-def create_school_user(*, actor, name, email, school, role, password=None):
-    """With a password the user can log in at once. Without one they are Invited and need a setup link."""
-    user = User.objects.create_user(
-        email=email, password=password or None, name=name, school=school,
-        status=User.Status.ACTIVE if password else User.Status.INVITED,
-    )
-    _set_role(user, role)
-    record_event(actor, f"{name} was added to {school.name} as {role}" if password else f"{name} was invited to {school.name} as {role}", school)
-    return user
+_PASSWORD_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"  # no 0/O, 1/l/I: easy to read out or type
 
 
-@transaction.atomic
-def reset_user_password(*, actor, user, password):
-    """Set a new password for a school user and sign them out everywhere. An invited user becomes active."""
-    validate_password(password, user)
-    user.set_password(password)
-    if user.status == User.Status.INVITED:
-        user.status = User.Status.ACTIVE
-    user.save(update_fields=["password", "status"])
+def make_temporary_password():
+    while True:
+        candidate = "".join(secrets.choice(_PASSWORD_CHARS) for _ in range(12))
+        if any(c.isupper() for c in candidate) and any(c.islower() for c in candidate) and any(c.isdigit() for c in candidate):
+            return candidate
+
+
+def revoke_all_sessions(user):
     for token in OutstandingToken.objects.filter(user=user):
         BlacklistedToken.objects.get_or_create(token=token)
+
+
+@transaction.atomic
+def create_school_user(*, actor, name, email, school, role):
+    """The new user gets a random password that the super admin or school admin passes on by hand.
+    They must replace it at their first log in. Returns (user, temporary_password): the only time it is visible."""
+    temporary = make_temporary_password()
+    user = User.objects.create_user(
+        email=email, password=temporary, name=name, school=school, status=User.Status.INVITED, must_change_password=True
+    )
+    _set_role(user, role)
+    record_event(actor, f"{name} was added to {school.name} as {role}", school)
+    return user, temporary
+
+
+@transaction.atomic
+def reset_user_password(*, actor, user):
+    """Give a school user a new random password, make them replace it at next log in, and end their sessions."""
+    temporary = make_temporary_password()
+    user.set_password(temporary)
+    user.must_change_password = True
+    user.save(update_fields=["password", "must_change_password"])
+    revoke_all_sessions(user)
     record_event(actor, f"The password for {user.name} was reset at {user.school.name}", user.school)
+    return temporary
+
+
+class SamePassword(Exception):
+    pass
+
+
+@transaction.atomic
+def change_own_password(*, user, password):
+    """Validate and save the user's own new password. Raises ValidationError (weak) or SamePassword."""
+    validate_password(password, user)
+    if user.check_password(password):
+        raise SamePassword
+    user.set_password(password)
+    user.must_change_password = False
+    if user.status == User.Status.INVITED:
+        user.status = User.Status.ACTIVE
+    user.save(update_fields=["password", "must_change_password", "status"])
+    revoke_all_sessions(user)
 
 
 @transaction.atomic
@@ -151,7 +183,7 @@ def _guard_self(actor, user, data=None):
 
 
 def create_user_in_own_school(*, actor, name, email, role):
-    return create_school_user(actor=actor, name=name, email=email, school=actor.school, role=role)
+    return create_school_user(actor=actor, name=name, email=email, school=actor.school, role=role)  # (user, temporary_password)
 
 
 def update_user_in_own_school(*, actor, user, data):
@@ -163,35 +195,3 @@ def update_user_in_own_school(*, actor, user, data):
 def delete_user_in_own_school(*, actor, user):
     _guard_self(actor, user)
     delete_school_user(actor=actor, user=user)
-
-
-# ---------- password setup for invited users ----------
-class NotInvited(Exception):
-    """Setup links exist only for invited users. An admin must never be able to take over a working account."""
-
-
-class InvalidSetupLink(Exception):
-    pass
-
-
-def create_setup_link(*, actor, user):
-    if user.status != User.Status.INVITED:
-        raise NotInvited
-    uid = urlsafe_base64_encode(force_bytes(user.pk))
-    token = default_token_generator.make_token(user)
-    record_event(actor, f"A password setup link was created for {user.name} at {user.school.name}", user.school)
-    return uid, token
-
-
-def set_password_from_link(*, uid, token, password):
-    """Raises InvalidSetupLink for any bad, expired or used link, and ValidationError for a weak password."""
-    try:
-        user = User.objects.select_related("school").get(pk=urlsafe_base64_decode(uid).decode())
-    except (User.DoesNotExist, ValueError, TypeError, OverflowError):
-        raise InvalidSetupLink
-    if user.status != User.Status.INVITED or not user.is_active or not default_token_generator.check_token(user, token):
-        raise InvalidSetupLink
-    validate_password(password, user)
-    user.set_password(password)
-    user.save(update_fields=["password"])
-    return user

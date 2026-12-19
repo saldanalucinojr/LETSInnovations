@@ -40,6 +40,7 @@ export async function api(method, path, body) {
     if ((await refresh()).ok) res = await send(method, path, body);
   }
   const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (res.status === 403 && data?.code === "password_change_required" && !location.pathname.endsWith("change-password.html")) location.replace("change-password.html");
   if (!res.ok) throw new ApiError(res.status, data);
   return data;
 }

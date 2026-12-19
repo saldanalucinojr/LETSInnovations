@@ -104,6 +104,7 @@ $("login-form").addEventListener("submit", async (e) => {
   status.textContent = "Signing in…";
   try {
     const me = await api("POST", "/auth/login/", { email: $("email").value.trim(), password: $("password").value });
+    if (me.must_change_password) { location.href = "change-password.html"; return; }
     location.href = me.is_super_admin ? "admin.html" : me.role === "Cashier" ? "cashier.html" : "school.html";
   } catch (err) {
     status.style.color = "#b3261e";
