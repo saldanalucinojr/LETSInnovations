@@ -1,6 +1,8 @@
 import secrets
+from datetime import timedelta
 
 from django.contrib.auth import authenticate
+from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import Group
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
@@ -11,7 +13,7 @@ from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, Ou
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from . import roles
-from .models import AuditEvent, User
+from .models import AuditEvent, SignupRequest, User
 
 
 class InvalidCredentials(Exception):
@@ -123,6 +125,62 @@ def reset_user_password(*, actor, user):
     revoke_all_sessions(user)
     record_event(actor, f"The password for {user.name} was reset at {user.school.name}", user.school)
     return temporary
+
+
+SIGNUP_DAYS = 7
+
+
+class EmailTaken(Exception):
+    pass
+
+
+class SchoolTaken(Exception):
+    pass
+
+
+def purge_stale_signups():
+    SignupRequest.objects.filter(created_at__lt=timezone.now() - timedelta(days=SIGNUP_DAYS)).delete()
+
+
+def request_signup(*, name, school_name, school_email, school_phone, email, password):
+    """Keep the request apart from the users. Only the hash of the password is stored."""
+    purge_stale_signups()
+    return SignupRequest.objects.create(
+        name=name, school_name=school_name, school_email=school_email, school_phone=school_phone, email=email, password=make_password(password)
+    )
+
+
+def signup_waiting(email, password):
+    """True when this log in name and password belong to a request nobody has answered yet."""
+    request = SignupRequest.objects.filter(email__iexact=email.strip()).first()
+    return bool(request) and check_password(password, request.password)
+
+
+@transaction.atomic
+def approve_signup(*, actor, signup):
+    """Make the school (Trial plan) and its school admin, then drop the request."""
+    from schools import services as school_services
+    from schools.models import School
+
+    if User.objects.filter(email__iexact=signup.email).exists():
+        raise EmailTaken
+    if School.objects.filter(name__iexact=signup.school_name).exists():
+        raise SchoolTaken
+    school = school_services.create_school(
+        actor=actor, name=signup.school_name, plan=School.Plan.TRIAL, email=signup.school_email, phone=signup.school_phone
+    )
+    user = User(email=signup.email, name=signup.name, school=school, status=User.Status.ACTIVE, password=signup.password)
+    user.save()
+    _set_role(user, roles.SCHOOL_ADMIN)
+    record_event(actor, f"{user.name} was approved as {roles.SCHOOL_ADMIN} of {school.name}", school)
+    signup.delete()
+    return user
+
+
+@transaction.atomic
+def deny_signup(*, actor, signup):
+    record_event(actor, f"The account request from {signup.name} for {signup.school_name} was denied")
+    signup.delete()
 
 
 class SamePassword(Exception):

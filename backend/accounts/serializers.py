@@ -1,11 +1,13 @@
 import re
 
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from schools import selectors as school_selectors
 
 from . import selectors
-from .models import AuditEvent, User
+from .models import AuditEvent, SignupRequest, User
 from .roles import SCHOOL_ADMIN
 
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -30,6 +32,48 @@ class LoginIdField(serializers.CharField):
 
 class PasswordChangeSerializer(serializers.Serializer):
     password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
+
+
+class SignupSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=150)
+    school_name = serializers.CharField(max_length=150)
+    school_email = serializers.EmailField(max_length=254)
+    school_phone = serializers.RegexField(
+        r"^\+?[0-9][0-9 ()-]{5,22}[0-9]$", max_length=30,
+        error_messages={"invalid": "Enter the school's phone number, like +63 912 345 6789."},
+    )
+    email = LoginIdField()
+    password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
+
+    def validate_school_name(self, value):
+        if school_selectors.school_name_taken(value):
+            raise serializers.ValidationError("This school already has an account. Ask its school admin to add you.")
+        if selectors.signup_school_taken(value):
+            raise serializers.ValidationError("An application for this school is already waiting for approval.")
+        return value
+
+    def validate_school_email(self, value):
+        return value.strip().lower()
+
+    def validate_email(self, value):
+        if selectors.email_taken(value) or selectors.signup_taken(value):
+            raise serializers.ValidationError("That email or username is already taken. Choose another.")
+        return value
+
+    def validate_password(self, value):
+        try:
+            validate_password(value)
+        except DjangoValidationError as e:
+            raise serializers.ValidationError(list(e.messages))
+        return value
+
+
+class SignupRequestSerializer(serializers.ModelSerializer):
+    similar_school = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = SignupRequest
+        fields = ["id", "name", "school_name", "school_email", "school_phone", "similar_school", "email", "created_at"]
 
 
 class LoginSerializer(serializers.Serializer):

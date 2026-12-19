@@ -90,12 +90,12 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
-    "DEFAULT_THROTTLE_RATES": {"login": "5/min", "password": "10/min"},
+    "DEFAULT_THROTTLE_RATES": {"login": "5/min", "password": "10/min", "signup": "5/hour"},
 }
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "LETS Solution API",
-    "DESCRIPTION": "School Accounting System. Super admin dashboard endpoints.",
+    "DESCRIPTION": "School Information System. Super admin dashboard endpoints.",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
 }

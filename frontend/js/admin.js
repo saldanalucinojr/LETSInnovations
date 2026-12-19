@@ -18,16 +18,17 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 
-let state = { schools: [], users: [], log: [] };
+let state = { schools: [], users: [], log: [], requests: [] };
 let selected = "all"; // "all" or a school id
 
 const toTime = (iso) => (iso ? Date.parse(iso) : null);
 async function loadAll() {
-  const [schools, users, log] = await Promise.all([api("GET", "/schools/"), api("GET", "/users/"), api("GET", "/activity/")]);
+  const [schools, users, log, requests] = await Promise.all([api("GET", "/schools/"), api("GET", "/users/"), api("GET", "/activity/"), api("GET", "/signup-requests/")]);
   state = {
     schools,
     users: users.map((u) => ({ ...u, schoolId: u.school, last: toTime(u.last_active) })),
     log: log.map((e) => ({ t: toTime(e.created_at), text: e.text })),
+    requests: requests.map((r) => ({ ...r, t: toTime(r.created_at) })),
   };
   if (selected !== "all" && !state.schools.some((s) => s.id === selected)) selected = "all";
 }
@@ -77,9 +78,9 @@ function renderHead() {
     const admin = state.users.find((u) => u.schoolId === s.id && u.role === "School admin");
     $("subtitle").textContent = `${s.plan} plan.${s.email ? ` ${s.email}.` : ""} ${admin ? `School admin: ${admin.email}.` : "No school admin yet."} ${s.status === "Suspended" ? "Suspended: no one from this school can log in." : ""}`.trim();
   } else {
-    $("subtitle").textContent = "Every school and every user on the Accounting System.";
+    $("subtitle").textContent = "Every school and every user on the School Information System.";
   }
-  $("toggle-school").hidden = !s;
+  $("toggle-school").hidden = $("change-plan").hidden = !s;
   if (s) $("toggle-school").textContent = s.status === "Suspended" ? "Reactivate school" : "Suspend school";
 }
 
@@ -141,10 +142,24 @@ function renderLog() {
   $("activity").replaceChildren(...state.log.slice(0, 6).map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, ago(e.t)))));
 }
 
-function render() { renderRail(); renderHead(); renderStats(); renderCharts(); renderTable(); renderLog(); }
+function renderRequests() {
+  const list = state.requests;
+  $("requests").hidden = !list.length;
+  $("req-note").textContent = `${plural(list.length, "application")} waiting`;
+  $("req-list").replaceChildren(...list.map((r) =>
+    el("li", { class: "req" },
+      el("div", { class: "req-who" }, el("strong", {}, r.school_name), el("span", {}, r.school_email), el("span", {}, r.school_phone)),
+      el("div", { class: "req-school" }, r.name, el("span", {}, r.email), r.similar_school ? el("span", { class: "tag" }, `Looks like ${r.similar_school}`) : ""),
+      el("time", {}, ago(r.t)),
+      el("div", { class: "row-actions" },
+        el("button", { class: "btn btn-sm", type: "button", "aria-label": `Approve ${r.school_name}`, onclick: () => approveRequest(r) }, "Approve"),
+        el("button", { class: "btn btn-sm btn-outline", type: "button", "aria-label": `Deny ${r.school_name}`, onclick: () => denyRequest(r) }, "Deny")))));
+}
+
+function render() { renderRequests(); renderRail(); renderHead(); renderStats(); renderCharts(); renderTable(); renderLog(); }
 
 /* ---------- dialogs ---------- */
-["user-dialog", "school-dialog", "confirm-dialog"].forEach((id) => lockDialog($(id)));
+["user-dialog", "school-dialog", "plan-dialog", "confirm-dialog"].forEach((id) => lockDialog($(id)));
 
 function ask(title, text, ok) {
   return new Promise((resolve) => {
@@ -252,6 +267,22 @@ async function removeUser(u) {
   if (!(await ask(`Remove ${u.name}?`, `${u.name} will lose access to ${school(u.schoolId).name}. This cannot be undone.`, "Remove user"))) return;
   if (await commit(() => api("DELETE", `/users/${u.id}/`), actionFailed)) toast(`${u.name} removed`);
 }
+$("change-plan").addEventListener("click", () => {
+  $("p-plan").value = school(selected).plan;
+  $("plan-error").textContent = "";
+  $("plan-title").textContent = `Change plan for ${school(selected).name}`;
+  $("plan-dialog").showModal();
+});
+$("plan-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const s = school(selected);
+  const plan = $("p-plan").value;
+  if (plan === s.plan) { $("plan-dialog").close(); return; }
+  if (await commit(() => api("PATCH", `/schools/${s.id}/`, { plan }), (m) => { $("plan-error").textContent = m; })) {
+    $("plan-dialog").close();
+    toast(`${s.name} is now on the ${plan} plan`);
+  }
+});
 $("toggle-school").addEventListener("click", async () => {
   const s = school(selected);
   const suspend = s.status === "Active";
@@ -303,4 +334,16 @@ async function resetPassword(u) {
   let password;
   if (await commit(async () => { ({ temporary_password: password } = await api("POST", `/users/${u.id}/password/`)); }, actionFailed))
     showCredentials({ title: `New password for ${u.name}`, user: u, password });
+}
+
+
+/* ---------- account requests ---------- */
+async function approveRequest(r) {
+  const similar = r.similar_school ? ` Its name looks like ${r.similar_school}, which is already a client.` : "";
+  if (!(await ask(`Approve ${r.school_name}?`, `${r.school_name} is added on the Trial plan, and ${r.name} becomes its School admin. They log in right away with the password they chose.${similar}`, "Approve"))) return;
+  if (await commit(() => api("POST", `/signup-requests/${r.id}/approve/`), actionFailed)) toast(`${r.school_name} approved.`);
+}
+async function denyRequest(r) {
+  if (!(await ask(`Deny ${r.school_name}?`, `The application is deleted. Nothing about ${r.school_name} or ${r.name} is kept, and they cannot log in.`, "Deny application"))) return;
+  if (await commit(() => api("DELETE", `/signup-requests/${r.id}/`), actionFailed)) toast("Application denied and deleted.");
 }

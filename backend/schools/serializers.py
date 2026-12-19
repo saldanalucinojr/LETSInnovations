@@ -7,7 +7,7 @@ from .models import School
 class SchoolSerializer(serializers.ModelSerializer):
     class Meta:
         model = School
-        fields = ["id", "name", "email", "plan", "status", "created_at"]
+        fields = ["id", "name", "email", "phone", "plan", "status", "created_at"]
 
 
 class SchoolCreateSerializer(serializers.Serializer):
@@ -21,5 +21,11 @@ class SchoolCreateSerializer(serializers.Serializer):
         return value
 
 
-class SchoolStatusSerializer(serializers.Serializer):
-    status = serializers.ChoiceField(choices=School.Status.choices)
+class SchoolUpdateSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=School.Status.choices, required=False)
+    plan = serializers.ChoiceField(choices=School.Plan.choices, required=False)
+
+    def validate(self, data):
+        if not data:
+            raise serializers.ValidationError("Send a status or a plan to change.")
+        return data

@@ -1,7 +1,11 @@
+import re
+
 from django.contrib.auth.models import Group
 from django.shortcuts import get_object_or_404
 
-from .models import AuditEvent, User
+from schools.models import School
+
+from .models import AuditEvent, SignupRequest, User
 
 
 def school_users():
@@ -20,6 +24,32 @@ def get_school_user_or_404(user_id):
 
 def email_taken(email, exclude_id=None):
     return User.objects.filter(email__iexact=email.strip()).exclude(pk=exclude_id).exists()
+
+
+def signup_taken(email):
+    return SignupRequest.objects.filter(email__iexact=email.strip()).exists()
+
+
+def signup_school_taken(name):
+    return SignupRequest.objects.filter(school_name__iexact=name.strip()).exists()
+
+
+def _plain(name):
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def pending_signups():
+    """Oldest first. similar_school names a client whose name looks the same apart from spacing or punctuation."""
+    requests = list(SignupRequest.objects.all())
+    clients = [(_plain(n), n) for n in School.objects.values_list("name", flat=True)]
+    for r in requests:
+        plain = _plain(r.school_name)
+        r.similar_school = next((n for p, n in clients if p == plain), "")
+    return requests
+
+
+def get_signup_or_404(pk):
+    return get_object_or_404(SignupRequest, pk=pk)
 
 
 def role_names():

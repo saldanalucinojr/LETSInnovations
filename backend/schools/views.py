@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 from accounts.permissions import IsSuperAdmin
 
 from . import selectors, services
-from .serializers import SchoolCreateSerializer, SchoolSerializer, SchoolStatusSerializer
+from .serializers import SchoolCreateSerializer, SchoolSerializer, SchoolUpdateSerializer
 
 
 class SchoolListCreateView(APIView):
@@ -27,12 +27,16 @@ class SchoolListCreateView(APIView):
 class SchoolDetailView(APIView):
     permission_classes = [IsSuperAdmin]
 
-    @extend_schema(request=SchoolStatusSerializer, responses=SchoolSerializer)
+    @extend_schema(request=SchoolUpdateSerializer, responses=SchoolSerializer)
     def patch(self, request, pk):
         school = selectors.find_school(pk)
         if school is None:
             return Response({"detail": "School not found."}, status=status.HTTP_404_NOT_FOUND)
-        serializer = SchoolStatusSerializer(data=request.data)
+        serializer = SchoolUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        services.set_school_status(actor=request.user, school=school, status=serializer.validated_data["status"])
+        data = serializer.validated_data
+        if "status" in data:
+            services.set_school_status(actor=request.user, school=school, status=data["status"])
+        if "plan" in data:
+            services.set_school_plan(actor=request.user, school=school, plan=data["plan"])
         return Response(SchoolSerializer(school).data)

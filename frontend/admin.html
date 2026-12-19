@@ -68,11 +68,17 @@
         <button class="btn btn-icon" type="button" id="add-user" aria-label="Add school admin" title="Add school admin">
           <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
         </button>
+        <button class="btn btn-outline" type="button" id="change-plan">Change plan</button>
         <button class="btn btn-outline" type="button" id="toggle-school">Suspend school</button>
       </div>
     </header>
 
     <dl class="stats" id="stats"></dl>
+
+    <section class="panel requests" id="requests" aria-labelledby="req-h" hidden>
+      <div class="panel-head"><h2 id="req-h">School applications</h2><span class="panel-note" id="req-note"></span></div>
+      <ul class="req-list" id="req-list"></ul>
+    </section>
 
     <div class="panels">
       <section class="panel" aria-labelledby="c1-h"><div class="panel-head"><h2 id="c1-h">Users by school</h2><span class="panel-note">All schools</span></div><div id="chart-main"></div></section>
@@ -161,6 +167,20 @@
       <button class="btn" type="button" id="school-done-admin">Add school admin</button>
     </div>
   </div>
+</dialog>
+
+<dialog id="plan-dialog" aria-labelledby="plan-title">
+  <form id="plan-form" novalidate>
+    <h2 id="plan-title">Change plan</h2>
+    <label>Plan
+      <select id="p-plan"><option>Trial</option><option>Standard</option></select>
+    </label>
+    <p class="form-error" id="plan-error" role="alert"></p>
+    <div class="dlg-actions">
+      <button class="btn btn-outline" type="button" data-close>Cancel</button>
+      <button class="btn" type="submit">Save plan</button>
+    </div>
+  </form>
 </dialog>
 
 <dialog id="confirm-dialog" aria-labelledby="confirm-title">

@@ -152,3 +152,16 @@ tbody tr:hover { background: var(--card); }
 .school-done { display: grid; gap: 1rem; padding: 1.5rem; }
 .school-done[hidden] { display: none; }
 dialog form[hidden] { display: none; }
+
+.requests { margin-bottom: 1.25rem; }
+.req-list { list-style: none; margin: 0; padding: 0; }
+.req { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) auto auto; gap: .5rem 1.25rem; align-items: center; padding: .8rem 0; border-top: 1px solid var(--line); }
+.req-who { display: grid; min-width: 0; }
+.req-who span { color: var(--ink-soft); font-size: .92rem; overflow-wrap: anywhere; }
+.req time { color: var(--ink-soft); font-size: .9rem; white-space: nowrap; }
+.tag { margin-left: .5rem; padding: .05rem .6rem; border-radius: 999px; background: var(--line); font-size: .8rem; white-space: nowrap; }
+.tag.new { background: #d8f3ee; color: #0b4a45; }
+@media (max-width: 760px) { .req { grid-template-columns: 1fr; } .req .row-actions { justify-content: flex-start; } }
+.req-school { display: grid; justify-items: start; min-width: 0; }
+.req-school span:not(.tag) { color: var(--ink-soft); font-size: .92rem; overflow-wrap: anywhere; }
+.req-school .tag { margin: .25rem 0 0; }

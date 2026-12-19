@@ -3,115 +3,134 @@ import "./password-eye.js";
 const $ = (id) => document.getElementById(id);
 const money = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmt = (cents) => money.format(cents / 100);
-const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-// ---- Payment entry: debit (cash) always equals credit (tuition + uniform), worked in whole cents ----
+// ---- Cashier counter demo: money is worked in whole cents ----
 let receiptNo = 1042;
-let current = null; // { tuition, uniform, total } in cents, or null when the inputs are invalid
-const posted = [];
+let justPosted = false; // the receipt on screen is posted; the next tap starts a new one
+let collected = 0;
+let count = 0;
+const counter = $("counter");
+const picked = () => [...counter.querySelectorAll('input[name="item"]:checked')];
 
-function cents(id) { const v = parseFloat($(id).value); return v >= 0 ? Math.round(v * 100) : NaN; }
-
-function renderPayment() {
-  const tuition = $("tuition").value === "" ? 0 : cents("tuition");
-  const uniform = $("uniform").value === "" ? 0 : cents("uniform");
-  const result = $("result");
-  current = null;
-  if (tuition >= 0 && uniform >= 0 && tuition + uniform > 0) current = { tuition, uniform, total: tuition + uniform };
-  $("post").disabled = !current;
-  ["d-cash", "c-tuition", "c-uniform", "t-debit", "t-credit", "i-tuition", "i-uniform", "i-total"].forEach((id) => ($(id).textContent = ""));
-  $("i-student").textContent = $("student").value.trim() || "Not entered";
-  if (!current) {
-    result.textContent = "Enter at least one amount above 0.";
-    result.classList.add("warn");
-    return;
-  }
-  $("d-cash").textContent = $("t-debit").textContent = $("t-credit").textContent = $("i-total").textContent = fmt(current.total);
-  $("c-tuition").textContent = $("i-tuition").textContent = fmt(current.tuition);
-  $("c-uniform").textContent = $("i-uniform").textContent = fmt(current.uniform);
-  result.textContent = "Debits equal credits. This entry balances.";
-  result.classList.remove("warn");
-}
-
-function renderLedger() {
-  const n = posted.length;
-  $("posted-count").textContent = `${n} posted`;
-  $("accounts-tab").textContent = n ? `Accounts copy (${n})` : "Accounts copy";
-  $("ledger-empty").hidden = n > 0;
-  $("ledger").hidden = n === 0;
-  const total = posted.reduce((sum, p) => sum + p.total, 0);
-  // Rows are built with textContent so a student name can never inject markup.
-  // Show the five latest entries; totals cover all of them.
-  $("ledger-rows").replaceChildren(...posted.slice(-5).map((p) => {
-    const tr = document.createElement("tr");
-    [`${p.no} ${p.student}`, fmt(p.total), fmt(p.total)].forEach((text) => { const td = document.createElement("td"); td.textContent = text; tr.append(td); });
-    return tr;
+function render() {
+  const items = picked();
+  const total = items.reduce((sum, i) => sum + Number(i.dataset.cents), 0);
+  $("r-no").textContent = justPosted ? receiptNo - 1 : receiptNo;
+  $("r-student").textContent = counter.querySelector('input[name="student"]:checked').value;
+  // Built with textContent, never innerHTML.
+  $("r-lines").replaceChildren(...items.map((i) => {
+    const li = document.createElement("li");
+    const name = document.createElement("span");
+    const amount = document.createElement("span");
+    name.textContent = i.value;
+    amount.textContent = fmt(Number(i.dataset.cents));
+    li.append(name, amount);
+    return li;
   }));
-  $("l-debit").textContent = $("l-credit").textContent = fmt(total);
+  $("r-none").hidden = items.length > 0;
+  $("r-total").textContent = fmt(total);
+  $("receipt").classList.toggle("done", justPosted);
+  $("post").disabled = !items.length || justPosted;
+  $("post").textContent = justPosted ? "Posted" : "Post payment";
+  $("today").textContent = count ? `Collected today: ${fmt(collected)} from ${count} ${count === 1 ? "receipt" : "receipts"}.` : "Nothing posted yet today.";
 }
 
-$("sale").addEventListener("input", renderPayment);
-$("sale").addEventListener("submit", (e) => {
-  e.preventDefault();
-  if (!current) return;
-  const no = receiptNo++;
-  posted.push({ no, student: $("student").value.trim() || "Student not entered", total: current.total });
-  document.querySelectorAll(".inv-no").forEach((el) => (el.textContent = receiptNo));
-  renderLedger();
-  renderPayment();
-  $("result").textContent = `Receipt ${no} posted to the accounts copy.`;
-  const stamp = $("stamp");
-  stamp.classList.remove("show");
-  void stamp.offsetWidth; // restart the animation
-  stamp.classList.add("show");
+counter.addEventListener("change", (e) => {
+  if (justPosted) {
+    // Starting the next payment: keep only the item just tapped.
+    justPosted = false;
+    picked().forEach((i) => { if (i !== e.target) i.checked = false; });
+  }
+  render();
 });
+counter.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const items = picked();
+  if (!items.length || justPosted) return;
+  collected += items.reduce((sum, i) => sum + Number(i.dataset.cents), 0);
+  count++;
+  receiptNo++;
+  justPosted = true;
+  render();
+  const receipt = $("receipt");
+  receipt.classList.remove("print");
+  void receipt.offsetWidth; // restart the animation
+  receipt.classList.add("print");
+});
+render();
 
-// ---- Slip stack: select a copy's edge to bring it to the front ----
-const slips = [...document.querySelectorAll(".slip")];
-let order = slips.map((s) => s.dataset.copy);
-function layout() {
-  slips.forEach((s) => {
-    const pos = order.indexOf(s.dataset.copy);
-    s.dataset.pos = pos;
-    s.querySelector(".slip-body").inert = pos !== 0;
-    const tab = s.querySelector(".tab");
-    tab.disabled = pos === 0;
-    tab.setAttribute("aria-label", pos === 0 ? `${tab.textContent} (showing)` : `Show ${tab.textContent}`);
-  });
-}
-document.querySelectorAll(".tab").forEach((tab) =>
-  tab.addEventListener("click", () => {
-    order = [tab.dataset.show, ...order.filter((c) => c !== tab.dataset.show)];
-    layout();
-  })
-);
-// The copies fan out the first time the stack scrolls into view.
-new IntersectionObserver((entries, obs) => {
-  if (entries.some((e) => e.isIntersecting)) { $("stack").classList.remove("pre"); obs.disconnect(); }
-}, { threshold: 0.4 }).observe($("stack"));
-
-// ---- Log in dialog ----
+// ---- Log in / Create account dialog ----
 const dialog = $("login");
 const status = $("login-status");
+const tabs = { login: $("tab-login"), signup: $("tab-signup") };
+const NO_SERVER = "Could not reach the server. Check your connection and try again.";
+function showTab(name) {
+  for (const [key, tab] of Object.entries(tabs)) {
+    const on = key === name;
+    tab.setAttribute("aria-selected", String(on));
+    tab.tabIndex = on ? 0 : -1;
+    $(`panel-${key}`).hidden = !on;
+  }
+}
+Object.entries(tabs).forEach(([key, tab]) => tab.addEventListener("click", () => showTab(key)));
+$("tabs").addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  const next = e.key === "ArrowRight" ? "signup" : "login";
+  showTab(next);
+  tabs[next].focus();
+});
 document.querySelectorAll("[data-open-login]").forEach((b) => b.addEventListener("click", () => dialog.showModal()));
 dialog.querySelector("[data-close-login]").addEventListener("click", () => dialog.close());
 // The form stays open until the close button is used: no Escape key, no click outside.
 dialog.addEventListener("cancel", (e) => e.preventDefault());
-dialog.addEventListener("close", () => { status.textContent = ""; });
+function resetSignup() {
+  $("signup-status").textContent = "";
+  $("signup-form").reset();
+  $("signup-form").hidden = $("signup-intro").hidden = false;
+  $("signup-done").hidden = true;
+}
+dialog.addEventListener("close", () => { status.textContent = ""; resetSignup(); showTab("login"); });
+$("forgot").addEventListener("click", () => {
+  const open = $("forgot-note").hidden;
+  $("forgot-note").hidden = !open;
+  $("forgot").setAttribute("aria-expanded", String(open));
+});
+
 $("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  status.style.color = "inherit";
+  status.className = "status ok";
   status.textContent = "Signing in…";
   try {
     const me = await api("POST", "/auth/login/", { email: $("email").value.trim(), password: $("password").value });
     if (me.must_change_password) { location.href = "change-password.html"; return; }
     location.href = me.is_super_admin ? "admin.html" : me.role === "Cashier" ? "cashier.html" : "school.html";
   } catch (err) {
-    status.style.color = "#b3261e";
-    status.textContent = err instanceof ApiError ? err.message : "Could not reach the server. Check your connection and try again.";
+    status.className = "status";
+    status.textContent = err instanceof ApiError ? err.message : NO_SERVER;
   }
 });
 
-layout();
-renderPayment();
-renderLedger();
+$("signup-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const say = $("signup-status");
+  if ($("su-password").value !== $("su-password2").value) {
+    say.className = "status";
+    say.textContent = "The two passwords do not match. Type the same password in both boxes.";
+    $("su-password2").focus();
+    return;
+  }
+  say.className = "status ok";
+  say.textContent = "Sending your application…";
+  try {
+    await api("POST", "/auth/signup/", { name: $("su-name").value.trim(), school_name: $("su-school").value.trim(), school_email: $("su-school-email").value.trim(), school_phone: $("su-phone").value.trim(), email: $("su-email").value.trim(), password: $("su-password").value });
+    $("signup-form").hidden = $("signup-intro").hidden = true;
+    $("signup-done").hidden = false;
+    $("signup-form").reset();
+    say.textContent = "";
+    $("back-to-login").focus();
+  } catch (err) {
+    say.className = "status";
+    say.textContent = err instanceof ApiError ? (err.status === 429 ? "Too many applications from this device. Try again in an hour." : err.message) : NO_SERVER;
+  }
+});
+$("back-to-login").addEventListener("click", () => { resetSignup(); showTab("login"); $("email").focus(); });

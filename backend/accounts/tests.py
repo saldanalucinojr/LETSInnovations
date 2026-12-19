@@ -1,9 +1,12 @@
+from datetime import timedelta
+
 from django.contrib.auth.models import Group
 from django.core.cache import cache
+from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
 from accounts import services
-from accounts.models import User
+from accounts.models import AuditEvent, SignupRequest, User
 from accounts.roles import ROLE_NAMES
 from schools.models import School
 
@@ -251,6 +254,17 @@ class DashboardApiTests(ApiTestCase):
         made = self.client.post("/api/v1/users/", {"name": "Boss", "email": "boss", "school": r.json()["id"], "role": "School admin"}, format="json")
         self.assertEqual((made.status_code, made.json()["school"]), (201, r.json()["id"]))
 
+    def test_super_admin_can_change_a_schools_plan_and_it_is_logged(self):
+        url = f"/api/v1/schools/{self.school_a.pk}/"
+        self.assertEqual(self.school_a.plan, "Trial")
+        r = self.client.patch(url, {"plan": "Standard"}, format="json")
+        self.assertEqual((r.status_code, r.json()["plan"], r.json()["status"]), (200, "Standard", "Active"))
+        self.school_a.refresh_from_db()
+        self.assertEqual(self.school_a.plan, "Standard")
+        self.assertTrue(AuditEvent.objects.filter(school=self.school_a, text__contains="Trial plan to the Standard").exists())
+        self.assertEqual(self.client.patch(url, {"plan": "Gold"}, format="json").status_code, 400)
+        self.assertEqual(self.client.patch(url, {}, format="json").status_code, 400)
+
     def test_school_name_is_unique_ignoring_case(self):
         r = self.client.post("/api/v1/schools/", {"name": "school a", "plan": "Trial", "email": "q@q.example"}, format="json")
         self.assertEqual(r.status_code, 400)
@@ -398,3 +412,96 @@ class FirstLoginPasswordChangeTests(ApiTestCase):
 
     def test_change_needs_a_session(self):
         self.assertEqual(APIClient().post("/api/v1/auth/password/change/", {"password": "My-Own-Pass-77"}, format="json").status_code, 401)
+
+
+class SignupTests(ApiTestCase):
+    signup = "/api/v1/auth/signup/"
+    body = {"name": "Pat Lim", "school_name": "Lakeside School", "school_email": "Office@Lakeside.example", "school_phone": "+63 912 345 6789", "email": "pat@lakeside.example", "password": "Tr1cky-Bridge-77"}
+
+    def ask(self, **change):
+        return self.client.post(self.signup, {**self.body, **change}, format="json")
+
+    def test_application_is_stored_apart_from_users_and_cannot_log_in(self):
+        users = User.objects.count()
+        self.assertEqual(self.ask().status_code, 201)
+        self.assertEqual(User.objects.count(), users)
+        stored = SignupRequest.objects.get()
+        self.assertNotEqual(stored.password, self.body["password"])
+        self.assertEqual(stored.school_email, "office@lakeside.example")
+        r = self.client.post("/api/v1/auth/login/", {"email": self.body["email"], "password": self.body["password"]}, format="json")
+        self.assertEqual(r.status_code, 403)
+        self.assertIn("waiting", r.json()["detail"])
+        wrong = self.client.post("/api/v1/auth/login/", {"email": self.body["email"], "password": "not-it-at-all"}, format="json")
+        self.assertEqual(wrong.status_code, 401)
+
+    def test_bad_applications_are_refused(self):
+        # a few bad fields per request, because the sign-up throttle counts every attempt
+        r = self.ask(email="admin@a.example", password="short").json()  # already a user, too short
+        self.assertEqual(sorted(r), ["email", "password"])
+        r = self.ask(email="no spaces!", school_email="nope", school_phone="call me").json()
+        self.assertEqual(sorted(r), ["email", "school_email", "school_phone"])
+        self.assertEqual(self.ask().status_code, 201)
+        self.assertIn("email", self.ask(name="Again").json())  # login name already waiting
+        self.assertIn("school_name", self.ask(email="other@lakeside.example").json())  # school already waiting
+        self.assertEqual(SignupRequest.objects.count(), 1)
+
+    def test_a_school_that_is_already_a_client_cannot_apply(self):
+        r = self.ask(school_name="school A")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("already has an account", r.json()["school_name"][0])
+        self.assertEqual(SignupRequest.objects.count(), 0)
+
+    def test_only_the_super_admin_sees_and_answers_applications(self):
+        self.ask()
+        pk = SignupRequest.objects.get().pk
+        for url, method in (("/api/v1/signup-requests/", "get"), (f"/api/v1/signup-requests/{pk}/approve/", "post"), (f"/api/v1/signup-requests/{pk}/", "delete")):
+            self.assertIn(getattr(self.client, method)(url).status_code, (401, 403))
+            sign_in_as(self.client, self.admin_a)
+            self.assertEqual(getattr(self.client, method)(url).status_code, 403)
+            self.client.cookies.clear()
+        self.assertEqual(SignupRequest.objects.count(), 1)
+
+    def test_approving_makes_the_trial_school_and_its_admin(self):
+        self.ask()
+        sign_in_as(self.client, self.super_admin)
+        listed = self.client.get("/api/v1/signup-requests/").json()
+        self.assertEqual((len(listed), listed[0]["similar_school"], "password" in listed[0]), (1, "", False))
+        r = self.client.post(f"/api/v1/signup-requests/{listed[0]['id']}/approve/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(SignupRequest.objects.count(), 0)
+        user = User.objects.get(email=self.body["email"])
+        self.assertEqual((user.role, user.status, user.must_change_password), ("School admin", "Active", False))
+        self.assertEqual((user.school.name, user.school.plan, user.school.email, user.school.phone), ("Lakeside School", "Trial", "office@lakeside.example", "+63 912 345 6789"))
+        self.client.cookies.clear()
+        login = self.client.post("/api/v1/auth/login/", {"email": self.body["email"], "password": self.body["password"]}, format="json")
+        self.assertEqual(login.status_code, 200)
+
+    def test_a_similar_name_goes_through_and_is_flagged(self):
+        self.assertEqual(self.ask(school_name="School  A.").status_code, 201)
+        sign_in_as(self.client, self.super_admin)
+        self.assertEqual(self.client.get("/api/v1/signup-requests/").json()[0]["similar_school"], "School A")
+
+    def test_approving_is_refused_when_the_school_name_was_taken_meanwhile(self):
+        self.ask()
+        make_school("Lakeside School")
+        sign_in_as(self.client, self.super_admin)
+        r = self.client.post(f"/api/v1/signup-requests/{SignupRequest.objects.get().pk}/approve/")
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(User.objects.filter(email=self.body["email"]).exists())
+
+    def test_denying_deletes_the_application_and_makes_no_user(self):
+        self.ask()
+        users = User.objects.count()
+        sign_in_as(self.client, self.super_admin)
+        self.assertEqual(self.client.delete(f"/api/v1/signup-requests/{SignupRequest.objects.get().pk}/").status_code, 204)
+        self.assertEqual((SignupRequest.objects.count(), User.objects.count()), (0, users))
+        self.client.cookies.clear()
+        r = self.client.post("/api/v1/auth/login/", {"email": self.body["email"], "password": self.body["password"]}, format="json")
+        self.assertEqual(r.status_code, 401)
+
+    def test_unanswered_applications_are_deleted_after_a_week(self):
+        self.ask()
+        SignupRequest.objects.update(created_at=timezone.now() - timedelta(days=8))
+        sign_in_as(self.client, self.super_admin)
+        self.assertEqual(self.client.get("/api/v1/signup-requests/").json(), [])
+        self.assertEqual(SignupRequest.objects.count(), 0)

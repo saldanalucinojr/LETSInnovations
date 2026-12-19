@@ -75,6 +75,23 @@ class User(AbstractBaseUser, PermissionsMixin):
         return self.email
 
 
+class SignupRequest(models.Model):
+    """A new school applying to become a client; the applicant becomes its school admin. It is not a User, so it cannot log in.
+    The super admin approves it (a User is made) or denies it (the row is deleted). Old requests are deleted too."""
+
+    name = models.CharField(max_length=150)
+    school_name = models.CharField(max_length=150)
+    school_email = models.EmailField(max_length=254, blank=True, default="")
+    school_phone = models.CharField(max_length=30, blank=True, default="")
+    email = models.CharField(max_length=254)  # the log in name, lower-case
+    password = models.CharField(max_length=128)  # already hashed
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [models.UniqueConstraint(Lower("email"), name="unique_signup_email_ci")]
+
+
 class AuditEvent(models.Model):
     actor = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name="+")
     school = models.ForeignKey(School, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")

@@ -24,6 +24,8 @@ from .serializers import (
     PasswordChangeSerializer,
     SchoolUserSerializer,
     SchoolUserWriteSerializer,
+    SignupRequestSerializer,
+    SignupSerializer,
 )
 
 ACCESS_SECONDS = 15 * 60
@@ -77,6 +79,8 @@ class LoginView(APIView):
         try:
             user = services.login_dashboard_user(**serializer.validated_data)
         except services.InvalidCredentials:
+            if services.signup_waiting(**serializer.validated_data):
+                return Response({"detail": "Your account is waiting for the super admin to approve it."}, status=status.HTTP_403_FORBIDDEN)
             return Response({"detail": "Email, username or password is wrong."}, status=status.HTTP_401_UNAUTHORIZED)
         except services.NotAllowed:
             return Response(
@@ -234,6 +238,56 @@ class OwnSchoolActivityView(APIView):
     @extend_schema(responses=AuditEventSerializer(many=True))
     def get(self, request):
         return Response(AuditEventSerializer(selectors.recent_events_of_school(request.user.school_id), many=True).data)
+
+
+# ---------- account requests ----------
+class SignupView(APIView):
+    """A new school may apply. The application is stored apart from the users until the super admin answers."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "signup"
+
+    @extend_schema(request=SignupSerializer, responses={201: None, 400: None, 429: None})
+    def post(self, request):
+        serializer = SignupSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.request_signup(**serializer.validated_data)
+        return Response({"detail": "Request sent."}, status=status.HTTP_201_CREATED)
+
+
+class SignupRequestListView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(responses=SignupRequestSerializer(many=True))
+    def get(self, request):
+        services.purge_stale_signups()
+        return Response(SignupRequestSerializer(selectors.pending_signups(), many=True).data)
+
+
+class SignupRequestApproveView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(request=None, responses={200: SchoolUserSerializer, 400: None, 404: None})
+    def post(self, request, pk):
+        signup = selectors.get_signup_or_404(pk)
+        try:
+            user = services.approve_signup(actor=request.user, signup=signup)
+        except services.EmailTaken:
+            return Response({"detail": "That email or username now belongs to another user. Deny this request."}, status=status.HTTP_400_BAD_REQUEST)
+        except services.SchoolTaken:
+            return Response({"detail": "A school with this name already exists. Deny this request."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(SchoolUserSerializer(user).data)
+
+
+class SignupRequestDenyView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(request=None, responses={204: None, 404: None})
+    def delete(self, request, pk):
+        services.deny_signup(actor=request.user, signup=selectors.get_signup_or_404(pk))
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 # ---------- own password ----------
