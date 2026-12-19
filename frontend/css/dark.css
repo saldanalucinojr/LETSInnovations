@@ -1,0 +1,61 @@
+/* Dark mode: set on <html data-theme="dark"> by js/rail.js. Loaded last. */
+.theme-toggle { display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
+.theme-toggle:hover { background: var(--card); }
+.theme-toggle + .bell { margin-left: 0; }
+.theme-toggle .sun { display: none; }
+html[data-theme="dark"] .theme-toggle .sun { display: block; }
+html[data-theme="dark"] .theme-toggle .moon { display: none; }
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0e1513;
+  --card: #18221f;
+  --white: #18221f;
+  --ink: #e6efeb;
+  --ink-soft: #9db0a9;
+  --line: #2b3935;
+  --navy: #2a9d8a;
+  --navy-2: #35b5a1;
+  --blue: #2a9d8a;
+  --blue-dark: #5cd0bd;
+  --ok: #4cc79a;
+  --warn: #e0a93a;
+  --bad: #ff8f86;
+}
+html[data-theme="dark"] body { background: var(--paper); }
+html[data-theme="dark"] .rail { background: #143a34; color: #e6f5ef; }
+html[data-theme="dark"] .btn { color: #0c1b18; }
+html[data-theme="dark"] .btn-outline { color: var(--blue); }
+html[data-theme="dark"] .btn-outline:hover { color: #0c1b18; }
+html[data-theme="dark"] .btn-rail { background: #e6f5ef; color: #143a34; border-color: #e6f5ef; }
+html[data-theme="dark"] .btn-rail:hover { background: transparent; color: #e6f5ef; }
+html[data-theme="dark"] .btn-danger { color: #2a0b08; }
+html[data-theme="dark"] .btn-danger:hover { background: #ffb0a9; border-color: #ffb0a9; }
+html[data-theme="dark"] .row-actions .btn { color: var(--ink); background: none; }
+html[data-theme="dark"] .row-actions .btn[aria-label^="Remove"], html[data-theme="dark"] .row-actions .btn[aria-label^="Void"] { color: var(--bad); }
+html[data-theme="dark"] .avatar { color: #0c1b18; background: var(--gold); }
+html[data-theme="dark"] .tip { color: #0c1b18; }
+html[data-theme="dark"] input, html[data-theme="dark"] select { border-color: #3a4a45; color: var(--ink); }
+html[data-theme="dark"] .toolbar input, html[data-theme="dark"] .toolbar select, html[data-theme="dark"] .top-search input { background: var(--card); border: 0; }
+html[data-theme="dark"] th { background: none; }
+html[data-theme="dark"] tbody tr:hover { background: var(--card); }
+html[data-theme="dark"] .demo-note { background: #2e2810; border-color: #5d5222; color: #f1dc9a; }
+html[data-theme="dark"] dialog { background: var(--card); color: var(--ink); }
+html[data-theme="dark"] dialog::backdrop { background: rgba(0, 0, 0, .7); }
+html[data-theme="dark"] .toast { background: #e6efeb; color: #0e1513; }
+html[data-theme="dark"] .chip input:checked + span { color: #0c1b18; }
+html[data-theme="dark"] .bar-track { background: #26332f; }
+html[data-theme="dark"] .area line { stroke: var(--line); }
+html[data-theme="dark"] .area circle { stroke: var(--card); }
+html[data-theme="dark"] .pie path { stroke: var(--card); }
+
+/* cashier slip: same yellow-paper idea, dimmed */
+html[data-theme="dark"] .slip { background: #2a2918; border-color: #514b27; box-shadow: 0 1px 0 #514b27, 8px 8px 0 -2px #3a2230; }
+html[data-theme="dark"] .slip::before { background: radial-gradient(circle at 10px 0, var(--paper) 6px, transparent 6.5px) 0 0 / 20px 10px repeat-x; }
+html[data-theme="dark"] .slip input:not([type=radio]), html[data-theme="dark"] .slip select, html[data-theme="dark"] .picked { background: #1d1c10; border-color: #5c5630; }
+html[data-theme="dark"] .chip span { border-color: var(--blue); }
+html[data-theme="dark"] .items { background: #1d1c10; border-color: #6b6436; }
+html[data-theme="dark"] #receipt-dialog { background: #223029; }
+/* the printed-style receipt stays white paper in both themes */
+html[data-theme="dark"] .thermal { --paper: #fff; color: #000; }
+html[data-theme="dark"] .last { background: var(--card); }

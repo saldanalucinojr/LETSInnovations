@@ -31,3 +31,19 @@ top.addEventListener("input", () => {
 });
 document.getElementById("bell").addEventListener("click", () => document.dispatchEvent(new CustomEvent("bell")));
 document.addEventListener("bell", () => document.getElementById("c1-h")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+
+// ---- Dark mode: follows the system until the user picks one; the choice is kept on this device ----
+const root = document.documentElement;
+const dark = matchMedia("(prefers-color-scheme: dark)");
+const saved = () => localStorage.getItem("lets-theme");
+function applyTheme() {
+  const isDark = (saved() ?? (dark.matches ? "dark" : "light")) === "dark";
+  root.dataset.theme = isDark ? "dark" : "light";
+  document.getElementById("theme-toggle").setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
+}
+document.getElementById("theme-toggle").addEventListener("click", () => {
+  localStorage.setItem("lets-theme", root.dataset.theme === "dark" ? "light" : "dark");
+  applyTheme();
+});
+dark.addEventListener("change", applyTheme);
+applyTheme();
