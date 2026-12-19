@@ -1,5 +1,6 @@
 // School admin dashboard. The API only ever returns this school's data; this page never sends a school id.
 import { api, ApiError } from "./api.js";
+import { showSetupLink } from "./setup-link.js";
 
 const ROLES = ["School admin", "Accountant", "Registrar", "Cashier"];
 const $ = (id) => document.getElementById(id);
@@ -83,6 +84,7 @@ function renderTable() {
       el("td", { "data-label": "Last active" }, ago(u.last)),
       el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${u.name}`, onclick: () => openUserDialog(u) }, "Edit"),
+        u.status === "Invited" ? el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Setup link for ${u.name}`, onclick: () => showSetupLink(`/school/users/${u.id}/setup-link/`, u, toast) }, "Setup link") : "",
         el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: self, title: self ? "You cannot suspend yourself" : null,
           "aria-label": `${u.status === "Suspended" ? "Reactivate" : "Suspend"} ${u.name}`, onclick: () => toggleUser(u) }, u.status === "Suspended" ? "Reactivate" : "Suspend"),
         el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: self, title: self ? "You cannot remove yourself" : null,
@@ -158,10 +160,15 @@ $("user-form").addEventListener("submit", async (e) => {
   if (!$("u-email").checkValidity() || !email) { err.textContent = "Enter a valid email address, like name@school.example."; $("u-email").focus(); return; }
   const body = { name, email };
   if (!$("u-role").disabled) body.role = $("u-role").value;
-  const ok = await commit(() => (editingId ? api("PATCH", `/school/users/${editingId}/`, body) : api("POST", "/school/users/", body)), (m) => { err.textContent = m; });
+  let created;
+  const ok = await commit(async () => {
+    if (editingId) await api("PATCH", `/school/users/${editingId}/`, body);
+    else created = await api("POST", "/school/users/", body);
+  }, (m) => { err.textContent = m; });
   if (!ok) return;
   $("user-dialog").close();
   toast(editingId ? `Saved changes to ${name}` : `Added ${name}. Status is Invited.`);
+  if (created) showSetupLink(`/school/users/${created.id}/setup-link/`, created, toast);
 });
 $("add-user").addEventListener("click", () => openUserDialog(null));
 

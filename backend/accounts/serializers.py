@@ -82,3 +82,9 @@ class OwnSchoolUserWriteSerializer(serializers.Serializer):
         if value not in names:
             raise serializers.ValidationError(f"Choose one of: {', '.join(names)}.")
         return value
+
+
+class PasswordSetupSerializer(serializers.Serializer):
+    uid = serializers.CharField(max_length=64)
+    token = serializers.CharField(max_length=128)
+    password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)

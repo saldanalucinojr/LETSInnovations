@@ -312,3 +312,86 @@ class SchoolAdminApiTests(ApiTestCase):
         self.school_a.status = School.Status.SUSPENDED
         self.school_a.save()
         self.assertEqual(self.client.get("/api/v1/school/users/").status_code, 401)
+
+
+class PasswordSetupTests(ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.invited = User.objects.create_user("new@a.example", None, name="New Hire", school=self.school_a, status=User.Status.INVITED)
+        self.invited.groups.set([Group.objects.get(name="School admin")])
+        self.cash_b = make_user("cash@b.example", self.school_b, "Cashier")
+
+    def link_parts(self, client, user_id, prefix="/api/v1/school/users"):
+        r = client.post(f"{prefix}/{user_id}/setup-link/")
+        self.assertEqual(r.status_code, 200, r.content)
+        fragment = r.json()["url"].split("#")[1]
+        return dict(p.split("=") for p in fragment.split("&"))
+
+    def test_full_flow_set_password_then_log_in(self):
+        sign_in_as(self.client, self.admin_a)
+        parts = self.link_parts(self.client, self.invited.pk)
+        anon = APIClient()
+        r = anon.post("/api/v1/auth/password/setup/", {**parts, "password": "a-Strong-pass-77"}, format="json")
+        self.assertEqual(r.status_code, 204)
+        login = anon.post("/api/v1/auth/login/", {"email": "new@a.example", "password": "a-Strong-pass-77"}, format="json")
+        self.assertEqual(login.status_code, 200)
+
+    def test_link_works_once(self):
+        sign_in_as(self.client, self.admin_a)
+        parts = self.link_parts(self.client, self.invited.pk)
+        anon = APIClient()
+        self.assertEqual(anon.post("/api/v1/auth/password/setup/", {**parts, "password": "a-Strong-pass-77"}, format="json").status_code, 204)
+        again = anon.post("/api/v1/auth/password/setup/", {**parts, "password": "another-Strong-88"}, format="json")
+        self.assertEqual(again.status_code, 400)
+
+    def test_weak_password_is_refused_and_link_stays_usable(self):
+        sign_in_as(self.client, self.admin_a)
+        parts = self.link_parts(self.client, self.invited.pk)
+        anon = APIClient()
+        weak = anon.post("/api/v1/auth/password/setup/", {**parts, "password": "short"}, format="json")
+        self.assertEqual(weak.status_code, 400)
+        self.assertIn("password", weak.json())
+        self.assertEqual(anon.post("/api/v1/auth/password/setup/", {**parts, "password": "a-Strong-pass-77"}, format="json").status_code, 204)
+
+    def test_tampered_token_and_unknown_uid_are_refused(self):
+        sign_in_as(self.client, self.admin_a)
+        parts = self.link_parts(self.client, self.invited.pk)
+        anon = APIClient()
+        for bad in ({**parts, "token": "abc-123"}, {**parts, "uid": "ZZ"}):
+            r = anon.post("/api/v1/auth/password/setup/", {**bad, "password": "a-Strong-pass-77"}, format="json")
+            self.assertEqual(r.status_code, 400)
+
+    def test_link_dies_when_user_is_suspended(self):
+        sign_in_as(self.client, self.admin_a)
+        parts = self.link_parts(self.client, self.invited.pk)
+        self.invited.status = User.Status.SUSPENDED
+        self.invited.save()
+        r = APIClient().post("/api/v1/auth/password/setup/", {**parts, "password": "a-Strong-pass-77"}, format="json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_no_link_for_a_user_who_already_has_a_working_account(self):
+        sign_in_as(self.client, self.admin_a)
+        peer = make_user("peer@a.example", self.school_a, "Cashier")
+        self.assertEqual(self.client.post(f"/api/v1/school/users/{peer.pk}/setup-link/").status_code, 400)
+
+    def test_school_admin_cannot_make_a_link_for_another_school(self):
+        sign_in_as(self.client, self.admin_a)
+        self.cash_b.status = User.Status.INVITED
+        self.cash_b.save()
+        self.assertEqual(self.client.post(f"/api/v1/school/users/{self.cash_b.pk}/setup-link/").status_code, 404)
+
+    def test_super_admin_can_make_a_link_and_other_roles_cannot(self):
+        sign_in_as(self.client, self.super_admin)
+        self.link_parts(self.client, self.invited.pk, prefix="/api/v1/users")
+        cashier = APIClient()
+        sign_in_as(cashier, make_user("cash@a.example", self.school_a, "Cashier"))
+        self.assertEqual(cashier.post(f"/api/v1/school/users/{self.invited.pk}/setup-link/").status_code, 403)
+        self.assertEqual(APIClient().post(f"/api/v1/users/{self.invited.pk}/setup-link/").status_code, 401)
+
+    def test_setup_requires_csrf_and_is_rate_limited(self):
+        strict = APIClient(enforce_csrf_checks=True)
+        self.assertEqual(strict.post("/api/v1/auth/password/setup/", {"uid": "a", "token": "b", "password": "x"}, format="json").status_code, 403)
+        anon = APIClient()
+        for _ in range(10):
+            anon.post("/api/v1/auth/password/setup/", {"uid": "a", "token": "b", "password": "x"}, format="json")
+        self.assertEqual(anon.post("/api/v1/auth/password/setup/", {"uid": "a", "token": "b", "password": "x"}, format="json").status_code, 429)

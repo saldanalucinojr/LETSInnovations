@@ -1,5 +1,6 @@
 // Super admin dashboard. All data comes from /api/v1/; the API decides who may see it, this page only shows what it is given.
 import { api, ApiError } from "./api.js";
+import { showSetupLink } from "./setup-link.js";
 
 const ROLES = ["School admin", "Accountant", "Registrar", "Cashier"];
 const $ = (id) => document.getElementById(id);
@@ -108,6 +109,7 @@ function renderTable() {
       el("td", { "data-label": "Last active" }, ago(u.last)),
       el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${u.name}`, onclick: () => openUserDialog(u) }, "Edit"),
+        u.status === "Invited" ? el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Setup link for ${u.name}`, onclick: () => showSetupLink(`/users/${u.id}/setup-link/`, u, toast) }, "Setup link") : "",
         el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: lockedBySchool, title: lockedBySchool ? "Reactivate the school first" : null,
           "aria-label": `${u.status === "Suspended" ? "Reactivate" : "Suspend"} ${u.name}`, onclick: () => toggleUser(u) }, u.status === "Suspended" ? "Reactivate" : "Suspend"),
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Remove ${u.name}`, onclick: () => removeUser(u) }, "Remove"))));
@@ -184,13 +186,15 @@ $("user-form").addEventListener("submit", async (e) => {
   if (!name) { err.textContent = "Enter the user’s full name."; $("u-name").focus(); return; }
   if (!$("u-email").checkValidity() || !email) { err.textContent = "Enter a valid email address, like name@school.example."; $("u-email").focus(); return; }
   const body = { name, email, school: schoolId, role };
-  const ok = await commit(
-    () => (editingId ? api("PATCH", `/users/${editingId}/`, body) : api("POST", "/users/", body)),
-    (m) => { err.textContent = m; }
-  );
+  let created;
+  const ok = await commit(async () => {
+    if (editingId) await api("PATCH", `/users/${editingId}/`, body);
+    else created = await api("POST", "/users/", body);
+  }, (m) => { err.textContent = m; });
   if (!ok) return;
   $("user-dialog").close();
   toast(editingId ? `Saved changes to ${name}` : `Added ${name}. Status is Invited.`);
+  if (created) showSetupLink(`/users/${created.id}/setup-link/`, created, toast);
 });
 
 $("add-school").addEventListener("click", () => {

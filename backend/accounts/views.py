@@ -3,6 +3,7 @@ from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from drf_spectacular.utils import OpenApiResponse, extend_schema
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -20,6 +21,7 @@ from .serializers import (
     LoginSerializer,
     MeSerializer,
     OwnSchoolUserWriteSerializer,
+    PasswordSetupSerializer,
     SchoolUserSerializer,
     SchoolUserWriteSerializer,
 )
@@ -233,3 +235,56 @@ class OwnSchoolActivityView(APIView):
     @extend_schema(responses=AuditEventSerializer(many=True))
     def get(self, request):
         return Response(AuditEventSerializer(selectors.recent_events_of_school(request.user.school_id), many=True).data)
+
+
+# ---------- password setup ----------
+@method_decorator(csrf_protect, name="dispatch")
+class PasswordSetupView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "setup"
+
+    @extend_schema(request=PasswordSetupSerializer, responses={204: None, 400: None, 429: None})
+    def post(self, request):
+        serializer = PasswordSetupSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            services.set_password_from_link(**serializer.validated_data)
+        except services.InvalidSetupLink:
+            return Response(
+                {"detail": "This link is invalid or has expired. Ask your school admin for a new one."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except DjangoValidationError as e:
+            return Response({"password": list(e.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _setup_link_response(request, user):
+    try:
+        uid, token = services.create_setup_link(actor=request.user, user=user)
+    except services.NotInvited:
+        return Response(
+            {"detail": "Setup links are only for invited users. This user has already set a password."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    base = settings.FRONTEND_URL.rstrip("/") + "/" if settings.FRONTEND_URL else request.build_absolute_uri("/")
+    # The token sits after # so it never reaches server logs or Referer headers.
+    return Response({"url": f"{base}setup.html#uid={uid}&token={token}"})
+
+
+class SchoolUserSetupLinkView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(request=None, responses={200: None, 400: None})
+    def post(self, request, pk):
+        return _setup_link_response(request, selectors.get_school_user_or_404(pk))
+
+
+class OwnSchoolUserSetupLinkView(APIView):
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(request=None, responses={200: None, 400: None})
+    def post(self, request, pk):
+        return _setup_link_response(request, selectors.get_user_of_school_or_404(request.user.school_id, pk))

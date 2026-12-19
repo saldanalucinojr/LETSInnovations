@@ -45,6 +45,11 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
+# Password setup links stop working after this long, and as soon as the password or last login changes.
+PASSWORD_RESET_TIMEOUT = 3 * 24 * 3600
+# Where setup.html lives if the site is not served from the API origin. Empty = same origin as the request.
+FRONTEND_URL = env("FRONTEND_URL", default="")
+
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_TZ = True
@@ -85,7 +90,7 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
-    "DEFAULT_THROTTLE_RATES": {"login": "5/min"},
+    "DEFAULT_THROTTLE_RATES": {"login": "5/min", "setup": "10/min"},
 }
 
 SPECTACULAR_SETTINGS = {

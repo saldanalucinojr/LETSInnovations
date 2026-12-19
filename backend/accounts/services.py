@@ -1,7 +1,11 @@
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import Group
+from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
 from django.db import transaction
 from django.utils import timezone
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -141,3 +145,35 @@ def update_user_in_own_school(*, actor, user, data):
 def delete_user_in_own_school(*, actor, user):
     _guard_self(actor, user)
     delete_school_user(actor=actor, user=user)
+
+
+# ---------- password setup for invited users ----------
+class NotInvited(Exception):
+    """Setup links exist only for invited users. An admin must never be able to take over a working account."""
+
+
+class InvalidSetupLink(Exception):
+    pass
+
+
+def create_setup_link(*, actor, user):
+    if user.status != User.Status.INVITED:
+        raise NotInvited
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    record_event(actor, f"A password setup link was created for {user.name} at {user.school.name}", user.school)
+    return uid, token
+
+
+def set_password_from_link(*, uid, token, password):
+    """Raises InvalidSetupLink for any bad, expired or used link, and ValidationError for a weak password."""
+    try:
+        user = User.objects.select_related("school").get(pk=urlsafe_base64_decode(uid).decode())
+    except (User.DoesNotExist, ValueError, TypeError, OverflowError):
+        raise InvalidSetupLink
+    if user.status != User.Status.INVITED or not user.is_active or not default_token_generator.check_token(user, token):
+        raise InvalidSetupLink
+    validate_password(password, user)
+    user.set_password(password)
+    user.save(update_fields=["password"])
+    return user

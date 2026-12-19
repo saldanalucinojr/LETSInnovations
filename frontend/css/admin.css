@@ -157,3 +157,16 @@ dialog p { margin: 0; }
 #users.single .col-school { display: none; }
 
 [hidden] { display: none !important; }
+
+/* password setup page */
+.setup-page { display: grid; place-items: center; min-height: 100svh; padding: 1rem; }
+.setup-card { width: min(440px, 100%); background: var(--white); border-radius: 16px; padding: 2rem 1.5rem; display: grid; gap: 1rem; }
+.setup-card h1 { margin: 0; font-size: 1.7rem; font-weight: 500; }
+.setup-card form { display: grid; gap: 1rem; }
+.setup-card label { display: grid; gap: .3rem; font-weight: 500; }
+.setup-card .check { display: flex; align-items: center; gap: .5rem; font-weight: 400; }
+.setup-card input:not([type=checkbox]) { padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--white); }
+.setup-card .btn { justify-self: start; text-decoration: none; }
+.setup-brand { margin: 0; font-weight: 600; color: var(--blue); }
+dialog input[readonly] { width: 100%; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+dialog label { display: grid; gap: .3rem; }
