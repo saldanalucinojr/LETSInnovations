@@ -126,13 +126,14 @@ function renderTable() {
       el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${u.name}`, onclick: () => openUserDialog(u) }, "Edit"),
         u.status === "Invited" ? el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Setup link for ${u.name}`, onclick: () => showSetupLink(`/users/${u.id}/setup-link/`, u, toast) }, "Setup link") : "",
+        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Reset password for ${u.name}`, onclick: () => openReset(u) }, "Password"),
         el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: lockedBySchool, title: lockedBySchool ? "Reactivate the school first" : null,
           "aria-label": `${u.status === "Suspended" ? "Reactivate" : "Suspend"} ${u.name}`, onclick: () => toggleUser(u) }, u.status === "Suspended" ? "Reactivate" : "Suspend"),
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Remove ${u.name}`, onclick: () => removeUser(u) }, "Remove"))));
   }));
   const filtered = !!(f.q || f.role || f.status);
   $("empty").hidden = rows.length > 0;
-  $("empty-text").textContent = filtered ? "No users match these filters." : "This school has no users yet. Select Add user to invite the first one.";
+  $("empty-text").textContent = filtered ? "No users match these filters." : "This school has no users yet. Select the + button to add its school admin.";
   $("clear-filters").hidden = !filtered;
 }
 
@@ -147,7 +148,7 @@ function bindDialog(d) {
   d.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => d.close()));
   d.addEventListener("click", (e) => { if (e.target === d) d.close(); }); // backdrop click
 }
-["user-dialog", "school-dialog", "confirm-dialog"].forEach((id) => bindDialog($(id)));
+["user-dialog", "school-dialog", "confirm-dialog", "reset-dialog"].forEach((id) => bindDialog($(id)));
 
 function ask(title, text, ok) {
   return new Promise((resolve) => {
@@ -165,14 +166,17 @@ function ask(title, text, ok) {
 let editingId = null;
 function openUserDialog(user) {
   editingId = user ? user.id : null;
-  $("user-title").textContent = user ? "Edit user" : "Add user";
-  $("user-submit").textContent = user ? "Save changes" : "Add user";
+  $("user-title").textContent = user ? "Edit user" : "Add school admin";
+  $("user-submit").textContent = user ? "Save changes" : "Add school admin";
+  $("u-role-label").hidden = !user; // a new user here is always a school admin
+  $("u-pw-label").hidden = !!user;
+  $("u-password").value = "";
   $("u-school").replaceChildren(...state.schools.map((s) => el("option", { value: s.id }, s.name)));
   $("u-role").replaceChildren(...ROLES.map((r) => el("option", {}, r)));
   $("u-name").value = user ? user.name : "";
   $("u-email").value = user ? user.email : "";
   $("u-school").value = String(user ? user.schoolId : selected === "all" ? state.schools[0].id : selected);
-  $("u-role").value = user ? user.role : ROLES[1];
+  $("u-role").value = user ? user.role : "School admin";
   $("user-error").textContent = "";
   $("user-dialog").showModal();
   $("u-name").focus();
@@ -197,11 +201,13 @@ $("user-form").addEventListener("submit", async (e) => {
   const name = $("u-name").value.trim();
   const email = $("u-email").value.trim();
   const schoolId = Number($("u-school").value);
-  const role = $("u-role").value;
+  const role = editingId ? $("u-role").value : "School admin";
   const err = $("user-error");
   if (!name) { err.textContent = "Enter the user’s full name."; $("u-name").focus(); return; }
-  if (!$("u-email").checkValidity() || !email) { err.textContent = "Enter a valid email address, like name@school.example."; $("u-email").focus(); return; }
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(email)) { err.textContent = "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."; $("u-email").focus(); return; }
   const body = { name, email, school: schoolId, role };
+  const password = editingId ? "" : $("u-password").value;
+  if (password) body.password = password;
   let created;
   const ok = await commit(async () => {
     if (editingId) await api("PATCH", `/users/${editingId}/`, body);
@@ -209,8 +215,8 @@ $("user-form").addEventListener("submit", async (e) => {
   }, (m) => { err.textContent = m; });
   if (!ok) return;
   $("user-dialog").close();
-  toast(editingId ? `Saved changes to ${name}` : `Added ${name}. Status is Invited.`);
-  if (created) showSetupLink(`/users/${created.id}/setup-link/`, created, toast);
+  toast(editingId ? `Saved changes to ${name}` : password ? `Added ${name}. They can log in now.` : `Added ${name}. Status is Invited.`);
+  if (created && !password) showSetupLink(`/users/${created.id}/setup-link/`, created, toast);
 });
 
 $("add-school").addEventListener("click", () => {
@@ -255,7 +261,10 @@ $("toggle-school").addEventListener("click", async () => {
   if (await commit(() => api("PATCH", `/schools/${s.id}/`, { status: suspend ? "Suspended" : "Active" }), actionFailed))
     toast(`${s.name} ${suspend ? "suspended" : "reactivated"}`);
 });
-$("add-user").addEventListener("click", () => openUserDialog(null));
+$("add-user").addEventListener("click", () => {
+  if (!state.schools.length) { toast("Add a school first, then add its school admin."); $("add-school").click(); return; }
+  openUserDialog(null);
+});
 
 /* ---------- filters ---------- */
 $("f-role").append(...ROLES.map((r) => el("option", {}, r)));
@@ -285,3 +294,27 @@ $("signout").addEventListener("click", async (e) => {
   document.body.hidden = false;
   render();
 })();
+
+
+/* ---------- reset password ---------- */
+let resetting = null;
+function openReset(u) {
+  resetting = u;
+  $("reset-who").textContent = `Set a new password for ${u.name} (${u.email}). They are signed out everywhere.`;
+  $("reset-password").value = "";
+  $("reset-password").type = "password";
+  $("reset-show").checked = false;
+  $("reset-error").textContent = "";
+  $("reset-dialog").showModal();
+  $("reset-password").focus();
+}
+$("reset-show").addEventListener("change", (e) => { $("reset-password").type = e.target.checked ? "text" : "password"; });
+$("reset-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const password = $("reset-password").value;
+  if (password.length < 10) { $("reset-error").textContent = "Use at least 10 characters."; $("reset-password").focus(); return; }
+  const ok = await commit(() => api("POST", `/users/${resetting.id}/password/`, { password }), (m) => { $("reset-error").textContent = m; });
+  if (!ok) return;
+  $("reset-dialog").close();
+  toast(`Password reset for ${resetting.name}`);
+});

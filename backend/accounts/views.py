@@ -21,6 +21,7 @@ from .serializers import (
     LoginSerializer,
     MeSerializer,
     OwnSchoolUserWriteSerializer,
+    PasswordResetSerializer,
     PasswordSetupSerializer,
     SchoolUserSerializer,
     SchoolUserWriteSerializer,
@@ -77,7 +78,7 @@ class LoginView(APIView):
         try:
             user = services.login_dashboard_user(**serializer.validated_data)
         except services.InvalidCredentials:
-            return Response({"detail": "Email or password is wrong."}, status=status.HTTP_401_UNAUTHORIZED)
+            return Response({"detail": "Email, username or password is wrong."}, status=status.HTTP_401_UNAUTHORIZED)
         except services.NotAllowed:
             return Response(
                 {"detail": "This account cannot open a dashboard yet."}, status=status.HTTP_403_FORBIDDEN
@@ -144,11 +145,12 @@ class SchoolUserListCreateView(APIView):
 
     @extend_schema(request=SchoolUserWriteSerializer, responses={201: SchoolUserSerializer})
     def post(self, request):
-        serializer = SchoolUserWriteSerializer(data=request.data)
+        serializer = SchoolUserWriteSerializer(data=request.data, context={"creating": True})
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         user = services.create_school_user(
-            actor=request.user, name=data["name"], email=data["email"], school=data["school"], role=data["role"]
+            actor=request.user, name=data["name"], email=data["email"], school=data["school"], role=data["role"],
+            password=data.get("password"),
         )
         return Response(SchoolUserSerializer(selectors.get_school_user_or_404(user.pk)).data, status=status.HTTP_201_CREATED)
 
@@ -196,7 +198,7 @@ class OwnSchoolUsersView(APIView):
 
     @extend_schema(request=OwnSchoolUserWriteSerializer, responses={201: SchoolUserSerializer})
     def post(self, request):
-        serializer = OwnSchoolUserWriteSerializer(data=request.data)
+        serializer = OwnSchoolUserWriteSerializer(data=request.data, context={"creating": True})
         serializer.is_valid(raise_exception=True)
         user = services.create_user_in_own_school(actor=request.user, **serializer.validated_data)
         return Response(
@@ -288,3 +290,20 @@ class OwnSchoolUserSetupLinkView(APIView):
     @extend_schema(request=None, responses={200: None, 400: None})
     def post(self, request, pk):
         return _setup_link_response(request, selectors.get_user_of_school_or_404(request.user.school_id, pk))
+
+
+class SchoolUserPasswordView(APIView):
+    """Super admin sets a new password for any school user."""
+
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(request=PasswordResetSerializer, responses={204: None, 400: None})
+    def post(self, request, pk):
+        user = selectors.get_school_user_or_404(pk)
+        serializer = PasswordResetSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            services.reset_user_password(actor=request.user, user=user, password=serializer.validated_data["password"])
+        except DjangoValidationError as e:
+            return Response({"password": list(e.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(status=status.HTTP_204_NO_CONTENT)

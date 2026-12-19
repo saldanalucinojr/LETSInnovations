@@ -60,7 +60,7 @@ class LoginTests(ApiTestCase):
     def test_unknown_email_looks_the_same_as_wrong_password(self):
         r = self.client.post(self.url, {"email": "ghost@x.example", "password": "nope"}, format="json")
         self.assertEqual(r.status_code, 401)
-        self.assertEqual(r.json()["detail"], "Email or password is wrong.")
+        self.assertEqual(r.json()["detail"], "Email, username or password is wrong.")
 
     def test_registrar_with_correct_password_is_refused_with_no_session(self):
         make_user("reg@a.example", self.school_a, "Registrar")
@@ -166,16 +166,54 @@ class DashboardApiTests(ApiTestCase):
         self.assertEqual(self.client.patch(url, {"status": "Suspended"}, format="json").status_code, 404)
 
     def test_create_user_is_invited_with_role_and_logged(self):
-        payload = {"name": "New Person", "email": "New@A.example", "school": self.school_a.pk, "role": "Accountant"}
+        payload = {"name": "New Person", "email": "New@A.example", "school": self.school_a.pk, "role": "School admin"}
         r = self.client.post("/api/v1/users/", payload, format="json")
         self.assertEqual(r.status_code, 201)
         body = r.json()
-        self.assertEqual((body["status"], body["role"], body["email"]), ("Invited", "Accountant", "new@a.example"))
+        self.assertEqual((body["status"], body["role"], body["email"]), ("Invited", "School admin", "new@a.example"))
         self.assertFalse(User.objects.get(pk=body["id"]).has_usable_password())
-        self.assertEqual(self.client.get("/api/v1/activity/").json()[0]["text"], "New Person was invited to School A as Accountant")
+        self.assertEqual(self.client.get("/api/v1/activity/").json()[0]["text"], "New Person was invited to School A as School admin")
+
+    def test_school_admin_can_be_created_with_a_username_and_password_and_log_in_at_once(self):
+        base = {"name": "Pat", "school": self.school_a.pk, "role": "School admin"}
+        r = self.client.post("/api/v1/users/", {**base, "email": "Pat.Admin", "password": "Tr0ub4dor-and-3"}, format="json")
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual((r.json()["email"], r.json()["status"]), ("pat.admin", "Active"))
+        fresh = APIClient()
+        self.assertEqual(fresh.post("/api/v1/auth/login/", {"email": "PAT.admin", "password": "Tr0ub4dor-and-3"}, format="json").status_code, 200)
+
+    def test_password_given_on_create_must_be_strong_and_names_must_be_valid(self):
+        base = {"name": "Pat", "school": self.school_a.pk, "role": "School admin", "email": "pat2"}
+        self.assertIn("password", self.client.post("/api/v1/users/", {**base, "password": "short"}, format="json").json())
+        self.assertIn("email", self.client.post("/api/v1/users/", {**base, "email": "a b"}, format="json").json())
+        self.assertFalse(User.objects.filter(email="pat2").exists())
+
+    def test_super_admin_resets_a_password_and_old_sessions_end(self):
+        victim = self.admin_a
+        client = APIClient()
+        client.post("/api/v1/auth/login/", {"email": victim.email, "password": PASSWORD}, format="json")
+        refresh_cookie = client.cookies["lets_refresh"].value
+        r = self.client.post(f"/api/v1/users/{victim.pk}/password/", {"password": "N3w-Passw0rd-Here"}, format="json")
+        self.assertEqual(r.status_code, 204)
+        other = APIClient()
+        self.assertEqual(other.post("/api/v1/auth/login/", {"email": victim.email, "password": PASSWORD}, format="json").status_code, 401)
+        self.assertEqual(other.post("/api/v1/auth/login/", {"email": victim.email, "password": "N3w-Passw0rd-Here"}, format="json").status_code, 200)
+        client.cookies["lets_refresh"] = refresh_cookie
+        self.assertEqual(client.post("/api/v1/auth/refresh/").status_code, 401)
+        self.assertIn("password", self.client.post(f"/api/v1/users/{victim.pk}/password/", {"password": "123"}, format="json").json())
+
+    def test_password_reset_is_super_admin_only_and_never_for_super_admins(self):
+        self.assertEqual(self.client.post(f"/api/v1/users/{self.super_admin.pk}/password/", {"password": "N3w-Passw0rd-Here"}, format="json").status_code, 404)
+        sign_in_as(self.client, self.admin_a)
+        self.assertEqual(self.client.post(f"/api/v1/users/{self.user_b.pk}/password/", {"password": "N3w-Passw0rd-Here"}, format="json").status_code, 403)
+
+    def test_super_admin_can_only_create_school_admins(self):
+        r = self.client.post("/api/v1/users/", {"name": "X", "email": "x@a.example", "school": self.school_a.pk, "role": "Cashier"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("role", r.json())
 
     def test_create_user_rejects_duplicate_email_unknown_role_and_unknown_school(self):
-        base = {"name": "X", "email": "x@a.example", "school": self.school_a.pk, "role": "Accountant"}
+        base = {"name": "X", "email": "x@a.example", "school": self.school_a.pk, "role": "School admin"}
         dup = self.client.post("/api/v1/users/", {**base, "email": "ADMIN@a.example"}, format="json")
         self.assertEqual(dup.status_code, 400)
         self.assertIn("email", dup.json())
@@ -251,6 +289,11 @@ class SchoolAdminApiTests(ApiTestCase):
         self.assertEqual(self.client.delete(url).status_code, 404)
         self.cash_b.refresh_from_db()
         self.assertNotEqual(self.cash_b.name, "Hacked")
+
+    def test_school_admin_cannot_create_school_admins(self):
+        r = self.client.post("/api/v1/school/users/", {"name": "X", "email": "x@a.example", "role": "School admin"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("role", r.json())
 
     def test_created_user_always_lands_in_own_school_even_if_a_school_is_sent(self):
         r = self.client.post(

@@ -1,13 +1,49 @@
+import re
+
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from schools import selectors as school_selectors
 
 from . import selectors
 from .models import AuditEvent, User
+from .roles import SCHOOL_ADMIN
+
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_USERNAME = re.compile(r"^[a-z0-9][a-z0-9._-]{2,39}$")
+
+
+class LoginIdField(serializers.CharField):
+    """The log in name: an email address or a username (3 to 40 letters, digits, dot, dash or underscore).
+    Stored in User.email, lower-cased."""
+
+    default_error_messages = {"bad": "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."}
+
+    def __init__(self, **kwargs):
+        super().__init__(max_length=254, **kwargs)
+
+    def to_internal_value(self, data):
+        value = super().to_internal_value(data).strip().lower()
+        if not (_EMAIL.match(value) or _USERNAME.match(value)):
+            self.fail("bad")
+        return value
+
+
+def check_password_strength(value, user=None):
+    try:
+        validate_password(value, user)
+    except DjangoValidationError as e:
+        raise serializers.ValidationError(list(e.messages))
+    return value
+
+
+class PasswordResetSerializer(serializers.Serializer):
+    password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
 
 
 class LoginSerializer(serializers.Serializer):
-    email = serializers.EmailField(max_length=254)
+    email = LoginIdField()
     password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
 
 
@@ -35,14 +71,18 @@ class SchoolUserWriteSerializer(serializers.Serializer):
     """Input for create (all of name, email, school, role) and PATCH (any of them, plus status)."""
 
     name = serializers.CharField(max_length=150)
-    email = serializers.EmailField(max_length=254)
+    email = LoginIdField()
     school = serializers.IntegerField()
     role = serializers.CharField()
     status = serializers.ChoiceField(choices=[User.Status.ACTIVE, User.Status.SUSPENDED], required=False)
+    password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True, required=False, allow_blank=True)
+
+    def validate_password(self, value):
+        return check_password_strength(value) if value else ""
 
     def validate_email(self, value):
         if selectors.email_taken(value, exclude_id=self.context.get("user_id")):
-            raise serializers.ValidationError("That email already belongs to another user. Use a different email.")
+            raise serializers.ValidationError("That email or username already belongs to another user. Use a different one.")
         return value
 
     def validate_school(self, value):
@@ -55,6 +95,8 @@ class SchoolUserWriteSerializer(serializers.Serializer):
         names = selectors.role_names()
         if value not in names:
             raise serializers.ValidationError(f"Choose one of: {', '.join(names)}.")
+        if self.context.get("creating") and value != SCHOOL_ADMIN:
+            raise serializers.ValidationError("The super admin adds school admins. School admins add their own staff.")
         return value
 
 
@@ -68,19 +110,21 @@ class OwnSchoolUserWriteSerializer(serializers.Serializer):
     """No school field on purpose: a school admin can only ever act inside their own school."""
 
     name = serializers.CharField(max_length=150)
-    email = serializers.EmailField(max_length=254)
+    email = LoginIdField()
     role = serializers.CharField()
     status = serializers.ChoiceField(choices=[User.Status.ACTIVE, User.Status.SUSPENDED], required=False)
 
     def validate_email(self, value):
         if selectors.email_taken(value, exclude_id=self.context.get("user_id")):
-            raise serializers.ValidationError("That email already belongs to another user. Use a different email.")
+            raise serializers.ValidationError("That email or username already belongs to another user. Use a different one.")
         return value
 
     def validate_role(self, value):
         names = selectors.role_names()
         if value not in names:
             raise serializers.ValidationError(f"Choose one of: {', '.join(names)}.")
+        if self.context.get("creating") and value == SCHOOL_ADMIN:
+            raise serializers.ValidationError("Only the super admin adds school admins. Choose a staff role.")
         return value
 
 

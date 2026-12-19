@@ -149,7 +149,8 @@ function openUserDialog(user) {
   editingId = user ? user.id : null;
   $("user-title").textContent = user ? "Edit user" : "Add user";
   $("user-submit").textContent = user ? "Save changes" : "Add user";
-  $("u-role").replaceChildren(...ROLES.map((r) => el("option", {}, r)));
+  // New staff can be any role except School admin; only the super admin adds school admins.
+  $("u-role").replaceChildren(...ROLES.filter((r) => user || r !== "School admin").map((r) => el("option", {}, r)));
   $("u-name").value = user ? user.name : "";
   $("u-email").value = user ? user.email : "";
   $("u-role").value = user ? user.role : "Accountant";

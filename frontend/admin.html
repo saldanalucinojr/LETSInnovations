@@ -65,7 +65,9 @@
         <p id="subtitle" class="subtitle"></p>
       </div>
       <div class="head-actions">
-        <button class="btn" type="button" id="add-user">Add user</button>
+        <button class="btn btn-icon" type="button" id="add-user" aria-label="Add school admin" title="Add school admin">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
         <button class="btn btn-outline" type="button" id="toggle-school">Suspend school</button>
       </div>
     </header>
@@ -122,15 +124,19 @@
 
 <dialog id="user-dialog" aria-labelledby="user-title">
   <form id="user-form" novalidate>
-    <h2 id="user-title">Add user</h2>
+    <h2 id="user-title">Add school admin</h2>
     <label>Full name <input id="u-name" required autocomplete="off"></label>
-    <label>Email <input id="u-email" type="email" required autocomplete="off"></label>
+    <label>Email or username <input id="u-email" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
     <label>School <select id="u-school" required></select></label>
-    <label>Role <select id="u-role" required></select></label>
+    <label id="u-pw-label">Password (optional)
+      <input id="u-password" type="password" autocomplete="new-password" minlength="10">
+      <small class="hint">Leave blank to make a setup link instead. With a password, they can log in right away.</small>
+    </label>
+    <label id="u-role-label">Role <select id="u-role" required></select></label>
     <p class="form-error" id="user-error" role="alert"></p>
     <div class="dlg-actions">
       <button class="btn btn-outline" type="button" data-close>Cancel</button>
-      <button class="btn" type="submit" id="user-submit">Add user</button>
+      <button class="btn" type="submit" id="user-submit">Add school admin</button>
     </div>
   </form>
 </dialog>
@@ -147,6 +153,22 @@
     <div class="dlg-actions">
       <button class="btn btn-outline" type="button" data-close>Cancel</button>
       <button class="btn" type="submit">Add school</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="reset-dialog" aria-labelledby="reset-title">
+  <form id="reset-form" novalidate>
+    <h2 id="reset-title">Reset password</h2>
+    <p id="reset-who"></p>
+    <label>New password
+      <input id="reset-password" type="password" autocomplete="new-password" minlength="10" required>
+    </label>
+    <label class="check"><input id="reset-show" type="checkbox"> Show password</label>
+    <p class="form-error" id="reset-error" role="alert"></p>
+    <div class="dlg-actions">
+      <button class="btn btn-outline" type="button" data-close>Cancel</button>
+      <button class="btn" type="submit">Save password</button>
     </div>
   </form>
 </dialog>

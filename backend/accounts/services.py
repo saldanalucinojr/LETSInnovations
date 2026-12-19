@@ -8,6 +8,7 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from . import roles
@@ -86,11 +87,28 @@ def _apply_status(user, status):
 
 
 @transaction.atomic
-def create_school_user(*, actor, name, email, school, role):
-    user = User.objects.create_user(email=email, password=None, name=name, school=school, status=User.Status.INVITED)
+def create_school_user(*, actor, name, email, school, role, password=None):
+    """With a password the user can log in at once. Without one they are Invited and need a setup link."""
+    user = User.objects.create_user(
+        email=email, password=password or None, name=name, school=school,
+        status=User.Status.ACTIVE if password else User.Status.INVITED,
+    )
     _set_role(user, role)
-    record_event(actor, f"{name} was invited to {school.name} as {role}", school)
+    record_event(actor, f"{name} was added to {school.name} as {role}" if password else f"{name} was invited to {school.name} as {role}", school)
     return user
+
+
+@transaction.atomic
+def reset_user_password(*, actor, user, password):
+    """Set a new password for a school user and sign them out everywhere. An invited user becomes active."""
+    validate_password(password, user)
+    user.set_password(password)
+    if user.status == User.Status.INVITED:
+        user.status = User.Status.ACTIVE
+    user.save(update_fields=["password", "status"])
+    for token in OutstandingToken.objects.filter(user=user):
+        BlacklistedToken.objects.get_or_create(token=token)
+    record_event(actor, f"The password for {user.name} was reset at {user.school.name}", user.school)
 
 
 @transaction.atomic
