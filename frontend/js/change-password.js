@@ -1,4 +1,5 @@
 import { api, ApiError } from "./api.js";
+import "./password-eye.js";
 
 const $ = (id) => document.getElementById(id);
 const saved = localStorage.getItem("lets-theme");
@@ -14,7 +15,6 @@ try {
   location.replace("index.html");
 }
 
-$("show").addEventListener("change", (e) => { $("pw1").type = $("pw2").type = e.target.checked ? "text" : "password"; });
 $("pw-signout").addEventListener("click", async (e) => {
   e.preventDefault();
   try { await api("POST", "/auth/logout/"); } finally { location.href = "index.html"; }

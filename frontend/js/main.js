@@ -1,4 +1,5 @@
 import { api, ApiError } from "./api.js";
+import "./password-eye.js";
 const $ = (id) => document.getElementById(id);
 const money = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmt = (cents) => money.format(cents / 100);
@@ -94,10 +95,9 @@ const dialog = $("login");
 const status = $("login-status");
 document.querySelectorAll("[data-open-login]").forEach((b) => b.addEventListener("click", () => dialog.showModal()));
 dialog.querySelector("[data-close-login]").addEventListener("click", () => dialog.close());
-// A click on the backdrop lands on the dialog element itself.
-dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+// The form stays open until the close button is used: no Escape key, no click outside.
+dialog.addEventListener("cancel", (e) => e.preventDefault());
 dialog.addEventListener("close", () => { status.textContent = ""; });
-$("show-pw").addEventListener("change", (e) => { $("password").type = e.target.checked ? "text" : "password"; });
 $("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   status.style.color = "inherit";
