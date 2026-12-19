@@ -77,16 +77,27 @@ class Command(BaseCommand):
                 admin.set_password(password)
                 admin.save(update_fields=["password"])
 
+        school_admin_password = None
+        school_admins = User.objects.filter(groups__name="School admin", is_superuser=False)
+        if opts["reset_password"] or any(not u.has_usable_password() for u in school_admins):
+            school_admin_password = secrets.token_urlsafe(14)
+            for u in school_admins:
+                u.set_password(school_admin_password)
+                u.save(update_fields=["password"])
+
+        AuditEvent.objects.filter(school__isnull=True).delete()  # older sample events had no school
         if not AuditEvent.objects.exists():
-            for minutes, text in [
-                (60 * 24 * 30, "Hillcrest College was suspended"),
-                (300, "Riverside Elementary was added on the Trial plan"),
-                (25, "Joseph Mensah was invited to St. Mary’s School as School admin"),
+            for minutes, text, school_name in [
+                (60 * 24 * 30, "Hillcrest College was suspended", "Hillcrest College"),
+                (300, "Riverside Elementary was added on the Trial plan", "Riverside Elementary"),
+                (25, "Joseph Mensah was invited to St. Mary’s School as School admin", "St. Mary’s School"),
             ]:
-                event = AuditEvent.objects.create(actor=admin, text=text)
+                event = AuditEvent.objects.create(actor=admin, text=text, school=schools[school_name])
                 AuditEvent.objects.filter(pk=event.pk).update(created_at=now - timedelta(minutes=minutes))
 
         self.stdout.write(self.style.SUCCESS(f"{len(schools)} schools and {len(USERS)} school users ready."))
+        if school_admin_password:
+            self.stdout.write(f"School admins (all four share it, dev only): password (shown once): {school_admin_password}")
         if password:
             self.stdout.write(f"Super admin: {SUPER_ADMIN_EMAIL}\nPassword (shown once): {password}")
         else:

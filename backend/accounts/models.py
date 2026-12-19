@@ -76,6 +76,7 @@ class User(AbstractBaseUser, PermissionsMixin):
 
 class AuditEvent(models.Model):
     actor = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name="+")
+    school = models.ForeignKey(School, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     text = models.CharField(max_length=300)
     created_at = models.DateTimeField(auto_now_add=True)
 

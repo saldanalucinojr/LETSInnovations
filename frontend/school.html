@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>School admin — LETS Solution</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/admin.css">
+</head>
+<body hidden>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="shell">
+  <aside class="rail">
+    <div class="rail-top">
+      <div class="brand">
+        <svg viewBox="0 0 36 36" aria-hidden="true">
+          <rect x="9" y="12" width="22" height="20" rx="3" fill="#ffcfd8"/>
+          <rect x="5" y="8" width="22" height="20" rx="3" fill="#ffefa0"/>
+          <rect x="1" y="4" width="22" height="20" rx="3" fill="#fff"/>
+        </svg>
+        LETS Solution
+      </div>
+      <p class="super-tag" id="school-tag">School admin</p>
+    </div>
+    <nav aria-label="Filter by role">
+      <ul id="role-list" class="school-list"></ul>
+    </nav>
+    <div class="rail-bottom">
+      <a class="signout" href="index.html" id="signout">Sign out</a>
+    </div>
+  </aside>
+
+  <main id="main">
+    <p class="demo-note" id="load-error" role="alert" hidden></p>
+
+    <header class="page-head">
+      <div>
+        <h1 id="title"></h1>
+        <p id="subtitle" class="subtitle"></p>
+      </div>
+      <div class="head-actions">
+        <button class="btn" type="button" id="add-user">Add user</button>
+      </div>
+    </header>
+
+    <dl class="stats" id="stats"></dl>
+
+    <form class="toolbar" id="filters" role="search" aria-label="Filter users">
+      <label class="search">Search users
+        <input id="q" type="search" placeholder="Name or email" autocomplete="off">
+      </label>
+      <label>Role
+        <select id="f-role"><option value="">All roles</option></select>
+      </label>
+      <label>Status
+        <select id="f-status">
+          <option value="">All statuses</option>
+          <option>Active</option><option>Invited</option><option>Suspended</option>
+        </select>
+      </label>
+    </form>
+
+    <div class="table-wrap">
+      <table id="users" class="single">
+        <caption class="sr">Users</caption>
+        <thead>
+          <tr>
+            <th scope="col">User</th>
+            <th scope="col">Role</th>
+            <th scope="col">Status</th>
+            <th scope="col">Last active</th>
+            <th scope="col"><span class="sr">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" class="empty" hidden>
+        <p id="empty-text"></p>
+        <button class="btn btn-outline" type="button" id="clear-filters">Clear filters</button>
+      </div>
+    </div>
+
+    <section class="activity" aria-labelledby="act-h">
+      <h2 id="act-h">Recent activity</h2>
+      <ol id="activity"></ol>
+    </section>
+  </main>
+</div>
+
+<dialog id="user-dialog" aria-labelledby="user-title">
+  <form id="user-form" novalidate>
+    <h2 id="user-title">Add user</h2>
+    <label>Full name <input id="u-name" required autocomplete="off"></label>
+    <label>Email <input id="u-email" type="email" required autocomplete="off"></label>
+    <label>Role <select id="u-role" required></select></label>
+    <p class="form-error" id="user-error" role="alert"></p>
+    <div class="dlg-actions">
+      <button class="btn btn-outline" type="button" data-close>Cancel</button>
+      <button class="btn" type="submit" id="user-submit">Add user</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="confirm-dialog" aria-labelledby="confirm-title">
+  <form id="confirm-form" method="dialog">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="dlg-actions">
+      <button class="btn btn-outline" type="button" data-close>Cancel</button>
+      <button class="btn btn-danger" type="submit" id="confirm-ok"></button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="js/school.js"></script>
+</body>
+</html>

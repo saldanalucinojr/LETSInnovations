@@ -6,6 +6,7 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from . import roles
 from .models import AuditEvent, User
 
 
@@ -13,24 +14,35 @@ class InvalidCredentials(Exception):
     pass
 
 
-class NotSuperAdmin(Exception):
-    pass
+class NotAllowed(Exception):
+    """Correct password, but this account has no dashboard."""
 
 
-def record_event(actor, text):
-    AuditEvent.objects.create(actor=actor, text=text[:300])
+class SelfChange(Exception):
+    """A school admin tried to suspend, demote or remove their own account."""
+
+
+def record_event(actor, text, school=None):
+    AuditEvent.objects.create(actor=actor, school=school, text=text[:300])
+
+
+def has_dashboard(user):
+    """Super admins and school admins have a dashboard. Other roles do not yet."""
+    return user.is_active and (user.is_superuser or user.groups.filter(name=roles.SCHOOL_ADMIN).exists())
 
 
 # ---------- authentication ----------
-def login_super_admin(*, email, password):
+def login_dashboard_user(*, email, password):
     """Check the password first, then the role, so a wrong password never reveals which accounts exist."""
     user = authenticate(email=email, password=password)
     if user is None:
         raise InvalidCredentials
-    if not user.is_superuser:
-        raise NotSuperAdmin
+    if not has_dashboard(user):
+        raise NotAllowed
     user.last_login = timezone.now()
-    user.save(update_fields=["last_login"])
+    if user.status == User.Status.INVITED:
+        user.status = User.Status.ACTIVE  # first successful login accepts the invitation
+    user.save(update_fields=["last_login", "status"])
     return user
 
 
@@ -40,10 +52,10 @@ def issue_tokens(user):
 
 
 def rotate_tokens(raw_refresh):
-    """Swap a valid refresh token for a new pair. Only a currently valid super admin may refresh."""
+    """Swap a valid refresh token for a new pair. Only a user who still has a dashboard may refresh."""
     token = RefreshToken(raw_refresh)
     user = User.objects.select_related("school").filter(pk=token["user_id"]).first()
-    if user is None or not (user.is_superuser and user.is_active):
+    if user is None or not has_dashboard(user):
         raise TokenError("User cannot use the dashboard")
     serializer = TokenRefreshSerializer(data={"refresh": raw_refresh})
     serializer.is_valid(raise_exception=True)
@@ -73,7 +85,7 @@ def _apply_status(user, status):
 def create_school_user(*, actor, name, email, school, role):
     user = User.objects.create_user(email=email, password=None, name=name, school=school, status=User.Status.INVITED)
     _set_role(user, role)
-    record_event(actor, f"{name} was invited to {school.name} as {role}")
+    record_event(actor, f"{name} was invited to {school.name} as {role}", school)
     return user
 
 
@@ -93,14 +105,39 @@ def update_school_user(*, actor, user, data):
         _set_role(user, data["role"])
     if user.status != status_before:
         verb = "suspended" if user.status == User.Status.SUSPENDED else "reactivated"
-        record_event(actor, f"{user.name} was {verb} at {user.school.name}")
+        record_event(actor, f"{user.name} was {verb} at {user.school.name}", user.school)
     else:
-        record_event(actor, f"{user.name} was updated at {user.school.name}")
+        record_event(actor, f"{user.name} was updated at {user.school.name}", user.school)
     return user
 
 
 @transaction.atomic
 def delete_school_user(*, actor, user):
-    text = f"{user.name} was removed from {user.school.name}"
+    school = user.school
+    text = f"{user.name} was removed from {school.name}"
     user.delete()
-    record_event(actor, text)
+    record_event(actor, text, school)
+
+
+# ---------- school admin: own school only ----------
+# The school is always the actor's own. It is never read from a request, so a school admin cannot reach another school.
+def _guard_self(actor, user, data=None):
+    if actor.pk != user.pk:
+        return
+    if data is None or any(k in data for k in ("role", "status")):
+        raise SelfChange
+
+
+def create_user_in_own_school(*, actor, name, email, role):
+    return create_school_user(actor=actor, name=name, email=email, school=actor.school, role=role)
+
+
+def update_user_in_own_school(*, actor, user, data):
+    _guard_self(actor, user, data)
+    data = {k: v for k, v in data.items() if k in ("name", "email", "role", "status")}
+    return update_school_user(actor=actor, user=user, data=data)
+
+
+def delete_user_in_own_school(*, actor, user):
+    _guard_self(actor, user)
+    delete_school_user(actor=actor, user=user)

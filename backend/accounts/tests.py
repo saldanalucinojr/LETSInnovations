@@ -62,10 +62,11 @@ class LoginTests(ApiTestCase):
         self.assertEqual(r.status_code, 401)
         self.assertEqual(r.json()["detail"], "Email or password is wrong.")
 
-    def test_school_admin_with_correct_password_is_refused_with_no_session(self):
-        r = self.client.post(self.url, {"email": "admin@a.example", "password": PASSWORD}, format="json")
+    def test_cashier_with_correct_password_is_refused_with_no_session(self):
+        make_user("cash@a.example", self.school_a, "Cashier")
+        r = self.client.post(self.url, {"email": "cash@a.example", "password": PASSWORD}, format="json")
         self.assertEqual(r.status_code, 403)
-        self.assertIn("cannot open the super admin dashboard", r.json()["detail"])
+        self.assertIn("cannot open a dashboard", r.json()["detail"])
         self.assertNotIn("lets_access", r.cookies)
 
     def test_user_at_suspended_school_cannot_log_in(self):
@@ -108,8 +109,8 @@ class SessionTests(ApiTestCase):
         replay.cookies["lets_refresh"] = refresh
         self.assertEqual(replay.post("/api/v1/auth/refresh/").status_code, 401)
 
-    def test_non_super_admin_cannot_refresh_into_a_session(self):
-        sign_in_as(self.client, self.admin_a)
+    def test_user_without_a_dashboard_cannot_refresh_into_a_session(self):
+        sign_in_as(self.client, make_user("cash@a.example", self.school_a, "Cashier"))
         self.assertEqual(self.client.post("/api/v1/auth/refresh/").status_code, 401)
 
     def test_authenticated_writes_need_a_csrf_token(self):
@@ -217,3 +218,97 @@ class DashboardApiTests(ApiTestCase):
         self.assertTrue(User.objects.get(pk=self.user_b.pk).is_active)
         self.client.patch(url, {"status": "Active"}, format="json")
         self.assertTrue(User.objects.get(pk=self.admin_a.pk).is_active)
+
+
+class SchoolAdminLoginTests(ApiTestCase):
+    def test_school_admin_logs_in_and_first_login_accepts_the_invitation(self):
+        invited = make_user("new@a.example", self.school_a, "School admin", status=User.Status.INVITED)
+        r = self.client.post("/api/v1/auth/login/", {"email": "new@a.example", "password": PASSWORD}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual((r.json()["role"], r.json()["school"], r.json()["is_super_admin"]), ("School admin", self.school_a.pk, False))
+        invited.refresh_from_db()
+        self.assertEqual(invited.status, User.Status.ACTIVE)
+
+
+class SchoolAdminApiTests(ApiTestCase):
+    """School A's admin must never see or change anything that belongs to School B."""
+
+    def setUp(self):
+        super().setUp()
+        self.cash_a = make_user("cash@a.example", self.school_a, "Cashier")
+        self.admin_b = make_user("admin@b.example", self.school_b, "School admin")
+        self.cash_b = make_user("cash@b.example", self.school_b, "Cashier")
+        sign_in_as(self.client, self.admin_a)
+
+    def test_lists_only_own_school(self):
+        self.assertEqual(self.client.get("/api/v1/school/").json()["name"], "School A")
+        emails = {u["email"] for u in self.client.get("/api/v1/school/users/").json()}
+        self.assertEqual(emails, {"admin@a.example", "cash@a.example"})
+
+    def test_other_schools_user_is_404_for_read_edit_and_delete(self):
+        url = f"/api/v1/school/users/{self.cash_b.pk}/"
+        self.assertEqual(self.client.patch(url, {"name": "Hacked"}, format="json").status_code, 404)
+        self.assertEqual(self.client.delete(url).status_code, 404)
+        self.cash_b.refresh_from_db()
+        self.assertNotEqual(self.cash_b.name, "Hacked")
+
+    def test_created_user_always_lands_in_own_school_even_if_a_school_is_sent(self):
+        r = self.client.post(
+            "/api/v1/school/users/",
+            {"name": "New", "email": "n@a.example", "role": "Registrar", "school": self.school_b.pk},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.json()["school"], self.school_a.pk)
+
+    def test_cannot_move_a_user_to_another_school(self):
+        r = self.client.patch(f"/api/v1/school/users/{self.cash_a.pk}/", {"school": self.school_b.pk}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.cash_a.refresh_from_db()
+        self.assertEqual(self.cash_a.school_id, self.school_a.pk)
+
+    def test_cannot_touch_own_role_status_or_account(self):
+        url = f"/api/v1/school/users/{self.admin_a.pk}/"
+        self.assertEqual(self.client.patch(url, {"status": "Suspended"}, format="json").status_code, 400)
+        self.assertEqual(self.client.patch(url, {"role": "Cashier"}, format="json").status_code, 400)
+        self.assertEqual(self.client.delete(url).status_code, 400)
+        self.assertEqual(self.client.patch(url, {"name": "Renamed"}, format="json").status_code, 200)
+
+    def test_edit_suspend_and_delete_own_school_user(self):
+        url = f"/api/v1/school/users/{self.cash_a.pk}/"
+        r = self.client.patch(url, {"role": "Accountant", "status": "Suspended"}, format="json")
+        self.assertEqual((r.json()["role"], r.json()["status"]), ("Accountant", "Suspended"))
+        self.assertEqual(self.client.delete(url).status_code, 204)
+
+    def test_duplicate_email_across_schools_is_refused(self):
+        r = self.client.post("/api/v1/school/users/", {"name": "X", "email": "CASH@b.example", "role": "Cashier"}, format="json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_activity_shows_only_own_school_events(self):
+        from accounts.services import record_event
+
+        record_event(self.super_admin, "A thing happened at A", self.school_a)
+        record_event(self.super_admin, "A thing happened at B", self.school_b)
+        texts = [e["text"] for e in self.client.get("/api/v1/school/activity/").json()]
+        self.assertIn("A thing happened at A", texts)
+        self.assertNotIn("A thing happened at B", texts)
+
+    def test_school_admin_cannot_use_super_admin_api(self):
+        for url in ("/api/v1/users/", "/api/v1/schools/", "/api/v1/activity/"):
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+
+    def test_other_roles_and_super_admin_cannot_use_school_api(self):
+        for user in (self.cash_a, self.super_admin):
+            client = APIClient()
+            sign_in_as(client, user)
+            for url in ("/api/v1/school/", "/api/v1/school/users/", "/api/v1/school/activity/"):
+                self.assertEqual(client.get(url).status_code, 403, (user.email, url))
+
+    def test_anonymous_is_rejected(self):
+        for url in ("/api/v1/school/", "/api/v1/school/users/", "/api/v1/school/activity/"):
+            self.assertEqual(APIClient().get(url).status_code, 401, url)
+
+    def test_suspended_school_locks_its_admin_out_of_the_api(self):
+        self.school_a.status = School.Status.SUSPENDED
+        self.school_a.save()
+        self.assertEqual(self.client.get("/api/v1/school/users/").status_code, 401)

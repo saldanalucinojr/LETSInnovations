@@ -28,3 +28,17 @@ def role_names():
 
 def recent_events(limit=20):
     return AuditEvent.objects.all()[:limit]
+
+
+# ---------- tenant-scoped reads for a school admin: every query filters by the caller's school ----------
+def users_of_school(school_id):
+    return school_users().filter(school_id=school_id)
+
+
+def get_user_of_school_or_404(school_id, user_id):
+    """A user from another school is a 404, the same as a user that does not exist."""
+    return get_object_or_404(users_of_school(school_id), pk=user_id)
+
+
+def recent_events_of_school(school_id, limit=20):
+    return AuditEvent.objects.filter(school_id=school_id)[:limit]

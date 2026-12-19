@@ -1,5 +1,7 @@
 from rest_framework.permissions import BasePermission
 
+from . import roles
+
 
 class IsSuperAdmin(BasePermission):
     """Only an active user with is_superuser may use the dashboard API. Group membership never grants this."""
@@ -9,3 +11,20 @@ class IsSuperAdmin(BasePermission):
     def has_permission(self, request, view):
         user = request.user
         return bool(user and user.is_authenticated and user.is_superuser and user.is_active)
+
+
+class IsSchoolAdmin(BasePermission):
+    """An active School admin who belongs to a school. Super admins use the super admin API instead."""
+
+    message = "Only a school admin can do this."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(
+            user
+            and user.is_authenticated
+            and user.is_active
+            and not user.is_superuser
+            and user.school_id
+            and user.groups.filter(name=roles.SCHOOL_ADMIN).exists()
+        )

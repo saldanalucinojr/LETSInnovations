@@ -12,7 +12,7 @@ def create_school(*, actor, name, plan, admin_email):
     account_services.create_school_user(
         actor=None, name=admin_email.split("@")[0], email=admin_email, school=school, role=SCHOOL_ADMIN
     )
-    account_services.record_event(actor, f"{school.name} was added on the {plan} plan")
+    account_services.record_event(actor, f"{school.name} was added on the {plan} plan", school)
     return school
 
 
@@ -22,5 +22,5 @@ def set_school_status(*, actor, school, status):
         school.status = status
         school.save(update_fields=["status"])
         verb = "suspended" if status == School.Status.SUSPENDED else "reactivated"
-        account_services.record_event(actor, f"{school.name} was {verb}")
+        account_services.record_event(actor, f"{school.name} was {verb}", school)
     return school

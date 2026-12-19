@@ -11,11 +11,15 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 
 from . import selectors, services
-from .permissions import IsSuperAdmin
+from schools import selectors as school_selectors
+from schools.serializers import SchoolSerializer
+
+from .permissions import IsSchoolAdmin, IsSuperAdmin
 from .serializers import (
     AuditEventSerializer,
     LoginSerializer,
     MeSerializer,
+    OwnSchoolUserWriteSerializer,
     SchoolUserSerializer,
     SchoolUserWriteSerializer,
 )
@@ -69,12 +73,12 @@ class LoginView(APIView):
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            user = services.login_super_admin(**serializer.validated_data)
+            user = services.login_dashboard_user(**serializer.validated_data)
         except services.InvalidCredentials:
             return Response({"detail": "Email or password is wrong."}, status=status.HTTP_401_UNAUTHORIZED)
-        except services.NotSuperAdmin:
+        except services.NotAllowed:
             return Response(
-                {"detail": "This account cannot open the super admin dashboard yet."}, status=status.HTTP_403_FORBIDDEN
+                {"detail": "This account cannot open a dashboard yet."}, status=status.HTTP_403_FORBIDDEN
             )
         access, refresh = services.issue_tokens(user)
         response = Response(MeSerializer(user).data)
@@ -170,3 +174,62 @@ class ActivityView(APIView):
     @extend_schema(responses=AuditEventSerializer(many=True))
     def get(self, request):
         return Response(AuditEventSerializer(selectors.recent_events(), many=True).data)
+
+
+# ---------- school admin: own school only ----------
+class OwnSchoolView(APIView):
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(responses=SchoolSerializer)
+    def get(self, request):
+        return Response(SchoolSerializer(school_selectors.find_school(request.user.school_id)).data)
+
+
+class OwnSchoolUsersView(APIView):
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(responses=SchoolUserSerializer(many=True))
+    def get(self, request):
+        return Response(SchoolUserSerializer(selectors.users_of_school(request.user.school_id), many=True).data)
+
+    @extend_schema(request=OwnSchoolUserWriteSerializer, responses={201: SchoolUserSerializer})
+    def post(self, request):
+        serializer = OwnSchoolUserWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = services.create_user_in_own_school(actor=request.user, **serializer.validated_data)
+        return Response(
+            SchoolUserSerializer(selectors.get_user_of_school_or_404(request.user.school_id, user.pk)).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class OwnSchoolUserDetailView(APIView):
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(request=OwnSchoolUserWriteSerializer, responses=SchoolUserSerializer)
+    def patch(self, request, pk):
+        user = selectors.get_user_of_school_or_404(request.user.school_id, pk)
+        serializer = OwnSchoolUserWriteSerializer(data=request.data, partial=True, context={"user_id": user.pk})
+        serializer.is_valid(raise_exception=True)
+        try:
+            services.update_user_in_own_school(actor=request.user, user=user, data=serializer.validated_data)
+        except services.SelfChange:
+            return Response({"detail": "You cannot change your own role or status."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(SchoolUserSerializer(selectors.get_user_of_school_or_404(request.user.school_id, pk)).data)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, pk):
+        user = selectors.get_user_of_school_or_404(request.user.school_id, pk)
+        try:
+            services.delete_user_in_own_school(actor=request.user, user=user)
+        except services.SelfChange:
+            return Response({"detail": "You cannot remove your own account."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class OwnSchoolActivityView(APIView):
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(responses=AuditEventSerializer(many=True))
+    def get(self, request):
+        return Response(AuditEventSerializer(selectors.recent_events_of_school(request.user.school_id), many=True).data)

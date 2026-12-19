@@ -13,10 +13,12 @@ class LoginSerializer(serializers.Serializer):
 
 class MeSerializer(serializers.ModelSerializer):
     is_super_admin = serializers.BooleanField(source="is_superuser", read_only=True)
+    role = serializers.CharField(read_only=True)
+    school = serializers.IntegerField(source="school_id", read_only=True)
 
     class Meta:
         model = User
-        fields = ["id", "email", "name", "is_super_admin"]
+        fields = ["id", "email", "name", "is_super_admin", "role", "school"]
 
 
 class SchoolUserSerializer(serializers.ModelSerializer):
@@ -60,3 +62,23 @@ class AuditEventSerializer(serializers.ModelSerializer):
     class Meta:
         model = AuditEvent
         fields = ["id", "text", "created_at"]
+
+
+class OwnSchoolUserWriteSerializer(serializers.Serializer):
+    """No school field on purpose: a school admin can only ever act inside their own school."""
+
+    name = serializers.CharField(max_length=150)
+    email = serializers.EmailField(max_length=254)
+    role = serializers.CharField()
+    status = serializers.ChoiceField(choices=[User.Status.ACTIVE, User.Status.SUSPENDED], required=False)
+
+    def validate_email(self, value):
+        if selectors.email_taken(value, exclude_id=self.context.get("user_id")):
+            raise serializers.ValidationError("That email already belongs to another user. Use a different email.")
+        return value
+
+    def validate_role(self, value):
+        names = selectors.role_names()
+        if value not in names:
+            raise serializers.ValidationError(f"Choose one of: {', '.join(names)}.")
+        return value
