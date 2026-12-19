@@ -208,7 +208,7 @@ $("pay-form").addEventListener("submit", async (e) => {
     picked = null; category = ""; items = []; $("amount").value = ""; $("desc").value = ""; $("note").value = "";
     await loadAll();
     render();
-    showReceipt(payment);
+    showLast(payment);
     toast(`Posted receipt ${payment.receipt}`);
   } catch (ex) {
     if (!authLost(ex)) err.textContent = failMsg(ex);
@@ -218,24 +218,51 @@ $("pay-form").addEventListener("submit", async (e) => {
 });
 
 /* ---------- receipts ---------- */
-function showReceipt(p) {
-  $("r-school").textContent = data.summary.school;
-  $("receipt-title").textContent = `Receipt ${p.receipt}`;
-  const voided = p.status === "Voided";
-  $("r-status").hidden = !voided;
-  $("r-status").textContent = voided ? `Voided: ${p.void_reason}` : "";
-  const head = [["Date", when(p.created_at)], ["Student", p.student_name], ["Student number", p.student_no]];
+function buildSlip(p) {
+  const row = ([k, v], cls = "") => el("div", { class: cls }, el("dt", {}, k), el("dd", {}, v));
   const tail = [["Paid by", p.method], ["Received by", p.received_by || "-"]];
   if (p.note) tail.push(["Note", p.note]);
-  const row = ([k, v], cls = "") => el("div", { class: cls }, el("dt", {}, k), el("dd", {}, v));
-  $("r-lines").replaceChildren(
-    ...head.map((r) => row(r)),
-    ...p.items.map((i) => el("div", { class: "item" }, el("dt", {}, i.category, i.description ? el("small", {}, i.description) : ""), el("dd", {}, fmt(i.amount)))),
-    ...tail.map((r) => row(r)));
-  $("r-amount").textContent = fmt(p.amount);
+  const rule = () => el("hr", { class: "receipt-rule" });
+  return el("div", { class: "receipt thermal" },
+    el("p", { class: "receipt-school" }, data.summary.school),
+    el("p", { class: "receipt-sub" }, "Official receipt"),
+    el("h2", {}, `No. ${p.receipt}`),
+    ...(p.status === "Voided" ? [el("p", { class: "receipt-status" }, `Voided: ${p.void_reason}`)] : []),
+    rule(),
+    el("dl", {}, ...[["Date", when(p.created_at)], ["Student", p.student_name], ["Student no.", p.student_no]].map((r) => row(r))),
+    rule(),
+    el("dl", {}, ...p.items.map((i) => el("div", { class: "item" }, el("dt", {}, i.category, i.description ? el("small", {}, i.description) : ""), el("dd", {}, fmt(i.amount))))),
+    rule(),
+    el("p", { class: "receipt-total" }, el("span", {}, "TOTAL"), el("span", {}, fmt(p.amount))),
+    rule(),
+    el("dl", {}, ...tail.map((r) => row(r))),
+    el("p", { class: "receipt-foot" }, "Thank you.", el("br"), "Please keep this receipt."));
+}
+// Printing copies the slip into #print-root; the print stylesheet hides everything else.
+function printSlip(p) {
+  $("print-root").replaceChildren(buildSlip(p));
+  window.addEventListener("afterprint", () => $("print-root").replaceChildren(), { once: true });
+  window.print();
+}
+let shown = null;
+function showReceipt(p) {
+  shown = p;
+  $("r-slot").replaceChildren(buildSlip(p));
   $("receipt-dialog").showModal();
 }
-$("r-print").addEventListener("click", () => window.print());
+$("r-print").addEventListener("click", () => printSlip(shown));
+
+// After posting, the new receipt stays on the Take a payment tab with its own Print button.
+let lastPosted = null;
+function showLast(p) {
+  lastPosted = p;
+  $("last-slot").replaceChildren(buildSlip(p));
+  $("last").hidden = false;
+  $("last").scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  $("last-print").focus({ preventScroll: true });
+}
+$("last-print").addEventListener("click", () => printSlip(lastPosted));
+$("last-done").addEventListener("click", () => { $("last").hidden = true; lastPosted = null; $("stu-q").focus(); });
 
 /* ---------- payments list ---------- */
 function renderPayments() {

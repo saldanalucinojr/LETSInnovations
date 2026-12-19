@@ -139,6 +139,14 @@
         </form>
 
         <div class="side">
+          <section class="last" id="last" aria-labelledby="last-h" tabindex="-1" hidden>
+            <h2 id="last-h">Receipt posted</h2>
+            <div id="last-slot"></div>
+            <div class="last-actions">
+              <button class="btn" type="button" id="last-print">Print receipt</button>
+              <button class="btn btn-outline" type="button" id="last-done">Done</button>
+            </div>
+          </section>
           <section class="today" aria-labelledby="today-h">
             <h2 id="today-h">Collected today</h2>
             <p class="today-total" id="today-total">0.00</p>
@@ -236,15 +244,8 @@
   </form>
 </dialog>
 
-<dialog id="receipt-dialog" aria-labelledby="receipt-title">
-  <div class="receipt" id="receipt">
-    <p class="receipt-school" id="r-school"></p>
-    <h2 id="receipt-title"></h2>
-    <p class="receipt-status" id="r-status" hidden></p>
-    <dl id="r-lines"></dl>
-    <p class="receipt-total" id="r-amount"></p>
-    <p class="receipt-foot">Thank you. Please keep this receipt.</p>
-  </div>
+<dialog id="receipt-dialog" aria-label="Receipt">
+  <div id="r-slot"></div>
   <div class="dlg-actions receipt-actions">
     <button class="btn btn-outline" type="button" data-close>Done</button>
     <button class="btn" type="button" id="r-print">Print receipt</button>
@@ -255,5 +256,6 @@
 
 <script type="module" src="js/rail.js"></script>
 <script type="module" src="js/cashier.js"></script>
+<div id="print-root" aria-hidden="true"></div>
 </body>
 </html>
