@@ -1,6 +1,7 @@
 // Super admin dashboard. All data comes from /api/v1/; the API decides who may see it, this page only shows what it is given.
 import { api, ApiError } from "./api.js";
 import { showSetupLink } from "./setup-link.js";
+import { bars, pie, statCards } from "./charts.js";
 
 const ROLES = ["School admin", "Accountant", "Registrar", "Cashier"];
 const $ = (id) => document.getElementById(id);
@@ -84,10 +85,25 @@ function renderHead() {
 function renderStats() {
   const us = scopedUsers();
   const count = (st) => us.filter((u) => effStatus(u) === st).length;
-  const cells = selected === "all"
-    ? [["Schools", state.schools.length], ["Users", us.length], ["Active users", count("Active")], ["Suspended users", count("Suspended")]]
-    : [["Users", us.length], ["Active", count("Active")], ["Invited", count("Invited")], ["Suspended", count("Suspended")]];
-  $("stats").replaceChildren(...cells.map(([label, n]) => el("div", {}, el("dt", {}, label), el("dd", {}, String(n)))));
+  const pct = (n) => (us.length ? `${Math.round((n / us.length) * 100)}% of ${selected === "all" ? "all users" : "this school"}` : "No users yet");
+  const s = selected === "all" ? null : school(selected);
+  statCards($("stats"), selected === "all" ? [
+    { icon: "school", tone: 1, label: "Schools", value: String(state.schools.length), caption: `${state.schools.filter((x) => x.status === "Active").length} active, ${state.schools.filter((x) => x.status === "Suspended").length} suspended` },
+    { icon: "users", tone: 2, label: "Users", value: String(us.length), caption: `Across ${plural(state.schools.length, "school")}` },
+    { icon: "check", tone: 3, label: "Active users", value: String(count("Active")), caption: pct(count("Active")) },
+    { icon: "ban", tone: 4, label: "Suspended users", value: String(count("Suspended")), caption: "Includes users at suspended schools" },
+  ] : [
+    { icon: "users", tone: 1, label: "Users", value: String(us.length), caption: `${s.plan} plan` },
+    { icon: "check", tone: 2, label: "Active", value: String(count("Active")), caption: pct(count("Active")) },
+    { icon: "clock", tone: 3, label: "Invited", value: String(count("Invited")), caption: "Waiting for their first log in" },
+    { icon: "ban", tone: 4, label: "Suspended", value: String(count("Suspended")), caption: s.status === "Suspended" ? "The whole school is suspended" : pct(count("Suspended")) },
+  ]);
+}
+
+function renderCharts() {
+  bars($("chart-main"), state.schools.map((s) => ({ label: s.name, value: state.users.filter((u) => u.schoolId === s.id).length, current: s.id === selected })), (n) => plural(n, "user"));
+  $("c2-note").textContent = selected === "all" ? "All schools" : school(selected).name;
+  pie($("chart-side"), ROLES.map((r) => ({ label: r, value: scopedUsers().filter((u) => u.role === r).length })));
 }
 
 function filters() { return { q: $("q").value.trim().toLowerCase(), role: $("f-role").value, status: $("f-status").value }; }
@@ -124,7 +140,7 @@ function renderLog() {
   $("activity").replaceChildren(...state.log.slice(0, 6).map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, ago(e.t)))));
 }
 
-function render() { renderRail(); renderHead(); renderStats(); renderTable(); renderLog(); }
+function render() { renderRail(); renderHead(); renderStats(); renderCharts(); renderTable(); renderLog(); }
 
 /* ---------- dialogs ---------- */
 function bindDialog(d) {

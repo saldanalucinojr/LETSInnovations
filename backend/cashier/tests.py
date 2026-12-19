@@ -215,3 +215,18 @@ class MultiItemTests(CashierTestCase):
         self.client.post(f"/api/v1/cashier/payments/{pid}/void/", {"reason": "Wrong student"}, format="json")
         self.assertEqual(self.client.get("/api/v1/cashier/summary/").json()["today"]["total"], "0.00")
         self.assertEqual(self.client.get("/api/v1/cashier/students/").json()[0]["total_paid"], "0.00")
+
+
+class MonthSummaryTests(CashierTestCase):
+    def test_month_summary_totals_series_and_isolation(self):
+        from django.utils import timezone
+
+        self.pay(items=[{"category": "Books", "amount": "100"}, {"category": "Uniform", "amount": "50.50"}])
+        gone = self.pay(amount="999").json()["id"]
+        self.client.post(f"/api/v1/cashier/payments/{gone}/void/", {"reason": "x"}, format="json")
+        self.make_payment(self.school_b, self.stu_b, self.cashier_b, 1, amount=7777)
+        m = self.client.get("/api/v1/cashier/summary/").json()["month"]
+        self.assertEqual((m["total"], m["count"], m["voided"], m["last_total"], m["active_students"]), ("150.50", 1, 1, "0.00", 1))
+        self.assertEqual(len(m["year"]), 12)
+        self.assertEqual(m["year"][timezone.localdate().month - 1], "150.50")
+        self.assertEqual({c["category"]: c["total"] for c in m["by_category"]}["Books"], "100.00")

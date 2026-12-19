@@ -1,6 +1,7 @@
 // School admin dashboard. The API only ever returns this school's data; this page never sends a school id.
 import { api, ApiError } from "./api.js";
 import { showSetupLink } from "./setup-link.js";
+import { pie, statCards } from "./charts.js";
 
 const ROLES = ["School admin", "Accountant", "Registrar", "Cashier"];
 const $ = (id) => document.getElementById(id);
@@ -64,9 +65,16 @@ function renderHead() {
 }
 
 function renderStats() {
+  const n = state.users.length;
   const count = (st) => state.users.filter((u) => u.status === st).length;
-  const cells = [["Users", state.users.length], ["Active", count("Active")], ["Invited", count("Invited")], ["Suspended", count("Suspended")]];
-  $("stats").replaceChildren(...cells.map(([label, n]) => el("div", {}, el("dt", {}, label), el("dd", {}, String(n)))));
+  const pct = (x) => (n ? `${Math.round((x / n) * 100)}% of your users` : "No users yet");
+  statCards($("stats"), [
+    { icon: "users", tone: 1, label: "Users", value: String(n), caption: `${state.school.plan} plan` },
+    { icon: "check", tone: 2, label: "Active", value: String(count("Active")), caption: pct(count("Active")) },
+    { icon: "clock", tone: 3, label: "Invited", value: String(count("Invited")), caption: "Waiting for their first log in" },
+    { icon: "ban", tone: 4, label: "Suspended", value: String(count("Suspended")), caption: pct(count("Suspended")) },
+  ]);
+  pie($("chart-side"), ROLES.map((r) => ({ label: r, value: state.users.filter((u) => u.role === r).length })));
 }
 
 function renderTable() {

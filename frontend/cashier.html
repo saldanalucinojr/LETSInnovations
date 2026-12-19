@@ -10,6 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/admin.css">
 <link rel="stylesheet" href="css/cashier.css">
+<link rel="stylesheet" href="css/theme.css">
 </head>
 <body hidden>
 <a class="skip" href="#main">Skip to content</a>
@@ -41,6 +42,18 @@
   <main id="main">
     <p class="demo-note" id="load-error" role="alert" hidden></p>
 
+    <div class="topbar">
+      <label class="top-search"><span class="sr">Search</span>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 100-14 7 7 0 000 14zm5-2l5 5"/></svg>
+        <input id="top-search" type="search" placeholder="Search" autocomplete="off">
+      </label>
+      <button class="bell" type="button" id="bell" aria-label="Go to recent activity">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17V11a6 6 0 1112 0v6l1.5 2h-15L6 17zm4 4h4"/></svg>
+      </button>
+      <div class="me"><span class="avatar" id="me-avatar" aria-hidden="true"></span><span class="me-text"><strong id="me-name"></strong><small id="me-role"></small></span></div>
+    </div>
+
+
     <header class="page-head">
       <div>
         <h1 id="title"></h1>
@@ -49,8 +62,26 @@
       <div class="head-actions" id="head-actions"></div>
     </header>
 
+    <!-- Dashboard -->
+    <section id="view-dash" class="view" aria-labelledby="title">
+      <dl class="stats" id="dash-stats"></dl>
+      <div class="panels">
+        <section class="panel" aria-labelledby="sr-h"><div class="panel-head"><h2 id="sr-h">Sales report</h2><span class="panel-note" id="sr-note"></span></div><div id="chart-main"></div></section>
+        <section class="panel" aria-labelledby="ms-h"><div class="panel-head"><h2 id="ms-h">Most sales</h2><span class="panel-note">This month</span></div><div id="chart-side"></div></section>
+      </div>
+      <div class="block-head"><h2>Latest receipts</h2><button class="btn" type="button" id="dash-pay">Take a payment</button></div>
+      <div class="table-wrap">
+        <table class="single">
+          <caption class="sr">Latest receipts</caption>
+          <thead><tr><th scope="col">Receipt</th><th scope="col">Student</th><th scope="col">For</th><th scope="col" class="num">Amount</th><th scope="col">Status</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+          <tbody id="dash-rows"></tbody>
+        </table>
+        <div id="dash-empty" class="empty" hidden><p>No payments yet. Select Take a payment to post the first one.</p></div>
+      </div>
+    </section>
+
     <!-- Take a payment -->
-    <section id="view-pay" class="view" aria-labelledby="title">
+    <section id="view-pay" class="view" hidden aria-labelledby="title">
       <div class="pay-grid">
         <form class="slip" id="pay-form" novalidate>
           <div class="field" id="student-field">

@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/admin.css">
+<link rel="stylesheet" href="css/theme.css">
 </head>
 <body hidden>
 <a class="skip" href="#main">Skip to content</a>
@@ -41,6 +42,18 @@
   <main id="main">
     <p class="demo-note" id="load-error" role="alert" hidden></p>
 
+    <div class="topbar">
+      <label class="top-search"><span class="sr">Search</span>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M11 18a7 7 0 100-14 7 7 0 000 14zm5-2l5 5"/></svg>
+        <input id="top-search" type="search" placeholder="Search" autocomplete="off">
+      </label>
+      <button class="bell" type="button" id="bell" aria-label="Go to recent activity">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17V11a6 6 0 1112 0v6l1.5 2h-15L6 17zm4 4h4"/></svg>
+      </button>
+      <div class="me"><span class="avatar" id="me-avatar" aria-hidden="true"></span><span class="me-text"><strong id="me-name"></strong><small id="me-role"></small></span></div>
+    </div>
+
+
     <header class="page-head">
       <div>
         <h1 id="title"></h1>
@@ -53,6 +66,11 @@
     </header>
 
     <dl class="stats" id="stats"></dl>
+
+    <div class="panels">
+      <section class="panel" aria-labelledby="c1-h"><div class="panel-head"><h2 id="c1-h">Users by school</h2><span class="panel-note">All schools</span></div><div id="chart-main"></div></section>
+      <section class="panel" aria-labelledby="c2-h"><div class="panel-head"><h2 id="c2-h">Users by role</h2><span class="panel-note" id="c2-note"></span></div><div id="chart-side"></div></section>
+    </div>
 
     <form class="toolbar" id="filters" role="search" aria-label="Filter users">
       <label class="search">Search users

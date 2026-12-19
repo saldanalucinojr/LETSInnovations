@@ -1,8 +1,8 @@
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.db.models import Count, DecimalField, Q, Sum, Value
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Coalesce, TruncMonth
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -66,4 +66,28 @@ def today_summary(school_id):
             {"category": c, "total": money(by_category[c]["total"]) if c in by_category else "0.00", "count": by_category[c]["count"] if c in by_category else 0}
             for c in Payment.Category.values
         ],
+    }
+
+
+def month_summary(school_id):
+    """This month against last month, a 12-month series for the year, and this month by category. Money as strings."""
+    today = timezone.localdate()
+    aware = lambda d: timezone.make_aware(datetime.combine(d, time.min))
+    first = today.replace(day=1)
+    prev_first = (first - timedelta(days=1)).replace(day=1)
+    year_start = today.replace(month=1, day=1)
+    money = lambda d: f"{(d or Decimal('0')):.2f}"
+    posted = Payment.objects.filter(school_id=school_id, status=Payment.Status.POSTED)
+    this_month = posted.filter(created_at__gte=aware(first))
+    totals = {r["m"].date().replace(day=1): r["t"] for r in posted.filter(created_at__gte=aware(year_start)).annotate(m=TruncMonth("created_at")).values("m").annotate(t=Sum("amount"))}
+    cats = {r["category"]: r["t"] for r in PaymentLine.objects.filter(payment__in=this_month).values("category").annotate(t=Sum("amount"))}
+    return {
+        "total": money(this_month.aggregate(t=Sum("amount"))["t"]),
+        "count": this_month.count(),
+        "last_total": money(posted.filter(created_at__gte=aware(prev_first), created_at__lt=aware(first)).aggregate(t=Sum("amount"))["t"]),
+        "voided": Payment.objects.filter(school_id=school_id, status=Payment.Status.VOIDED, created_at__gte=aware(first)).count(),
+        "by_category": [{"category": c, "total": money(cats.get(c))} for c in Payment.Category.values],
+        "year": [money(totals.get(today.replace(month=m, day=1))) for m in range(1, 13)],
+        "year_label": today.year,
+        "active_students": Student.objects.filter(school_id=school_id, status=Student.Status.ACTIVE).count(),
     }

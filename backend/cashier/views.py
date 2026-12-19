@@ -25,7 +25,8 @@ class SummaryView(APIView):
 
     @extend_schema(responses=None)
     def get(self, request):
-        return Response({"school": request.user.school.name, "today": selectors.today_summary(request.user.school_id)})
+        sid = request.user.school_id
+        return Response({"school": request.user.school.name, "today": selectors.today_summary(sid), "month": selectors.month_summary(sid)})
 
 
 class StudentListCreateView(APIView):

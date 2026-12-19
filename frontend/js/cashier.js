@@ -1,5 +1,6 @@
 // Cashier dashboard. The API only ever returns this school's students and payments; this page never sends a school id.
 import { api, ApiError } from "./api.js";
+import { area, icon, pie, statCards } from "./charts.js";
 
 const CATEGORIES = ["Tuition fee", "Uniform", "Books", "ID card", "Other"];
 const METHODS = ["Cash", "Bank transfer", "Card", "Mobile money"];
@@ -21,7 +22,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 let me = null;
 let data = { summary: null, students: [], payments: [] };
-let view = "pay";
+let view = "dash";
 let picked = null; // student chosen on the payment slip
 let category = "";
 let items = []; // lines on the receipt being built: {category, description, cents}
@@ -53,9 +54,10 @@ function authLost(e) {
 
 /* ---------- views ---------- */
 const VIEWS = {
-  pay: { label: "Take a payment", title: "Take a payment" },
-  payments: { label: "Payments", title: "Payments" },
-  students: { label: "Students", title: "Students" },
+  dash: { label: "Dashboard", title: "Dashboard", icon: "home" },
+  pay: { label: "Take a payment", title: "Take a payment", icon: "wallet" },
+  payments: { label: "Payments", title: "Payments", icon: "receipt" },
+  students: { label: "Students", title: "Students", icon: "users" },
 };
 function setView(v) {
   view = v;
@@ -64,18 +66,46 @@ function setView(v) {
 }
 
 function renderRail() {
-  const subs = { pay: `Today ${fmt(data.summary.today.total)}`, payments: plural(data.payments.length, "receipt"), students: plural(data.students.length, "student") };
-  $("view-list").replaceChildren(...Object.entries(VIEWS).map(([k, { label }]) =>
-    el("li", {}, el("button", { class: "school-btn", type: "button", "aria-current": view === k ? "true" : null, onclick: () => setView(k) },
-      el("span", { class: "school-name" }, label), el("span", { class: "school-sub" }, subs[k])))));
+  $("view-list").replaceChildren(...Object.entries(VIEWS).map(([k, { label, icon: ic }]) =>
+    el("li", {}, el("button", { class: "nav-btn", type: "button", "aria-current": view === k ? "true" : null, onclick: () => setView(k) }, icon(ic), label))));
 }
 
 function renderHead() {
   $("title").textContent = VIEWS[view].title;
-  $("subtitle").textContent = view === "pay" ? `${data.summary.school}. Signed in as ${me.name}.` : data.summary.school;
+  $("subtitle").textContent = view === "pay" || view === "dash" ? `${data.summary.school}. Signed in as ${me.name}.` : data.summary.school;
   const actions = $("head-actions");
   actions.replaceChildren(view === "students" ? el("button", { class: "btn", type: "button", onclick: () => openStudentDialog(null) }, "Add student") : "");
 }
+
+/* ---------- dashboard ---------- */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function renderDash() {
+  const { today, month } = data.summary;
+  const total = Number(month.total), last = Number(month.last_total);
+  const change = last ? Math.round(((total - last) / last) * 100) : null;
+  statCards($("dash-stats"), [
+    { icon: "bag", tone: 1, label: "Collected today", value: fmt(today.total), caption: today.count ? `${plural(today.count, "receipt")} posted today` : "No receipts yet today" },
+    { icon: "wallet", tone: 2, label: "This month", value: fmt(month.total), trend: change == null ? undefined : change >= 0 ? "up" : "down",
+      caption: change == null ? (total ? "No payments last month to compare" : "No payments this month yet") : `${Math.abs(change)}% ${change >= 0 ? "more" : "less"} than last month` },
+    { icon: "receipt", tone: 3, label: "Receipts this month", value: String(month.count), caption: month.voided ? `${plural(month.voided, "receipt")} voided this month` : "None voided this month" },
+    { icon: "users", tone: 4, label: "Active students", value: String(month.active_students), caption: `${plural(data.students.length, "student")} on file` },
+  ]);
+  $("sr-note").textContent = String(month.year_label);
+  area($("chart-main"), MONTHS, month.year.map(Number), fmt);
+  pie($("chart-side"), month.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), fmt);
+  const rows = data.payments.slice(0, 8);
+  $("dash-rows").replaceChildren(...rows.map((p) => el("tr", {},
+    el("td", { "data-label": "Receipt" }, p.receipt),
+    el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `No. ${p.student_no}`)),
+    el("td", { "data-label": "For" }, summary(p)),
+    el("td", { class: `num ${p.status === "Voided" ? "void-amt" : ""}`, "data-label": "Amount" }, fmt(p.amount)),
+    el("td", { "data-label": "Status" }, el("span", { class: `status status-${p.status}` }, p.status)),
+    el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, el("button", { class: "btn btn-sm", type: "button", "aria-label": `Open receipt ${p.receipt}`, onclick: () => showReceipt(p) }, "Receipt"))))));
+  $("dash-empty").hidden = rows.length > 0;
+}
+$("dash-pay").addEventListener("click", () => setView("pay"));
+document.addEventListener("bell", () => setView("payments"));
+document.addEventListener("topsearch", (e) => { setView("payments"); $("pf-q").value = e.detail; renderPayments(); });
 
 /* ---------- take a payment ---------- */
 function renderToday() {
@@ -309,7 +339,7 @@ function bindDialog(d) {
 }
 ["student-dialog", "void-dialog", "receipt-dialog"].forEach((id) => bindDialog($(id)));
 
-function render() { renderItems(); renderRail(); renderHead(); renderToday(); renderLatest(); renderCategories(); renderPicked(); renderPayments(); renderStudents(); }
+function render() { renderDash(); renderItems(); renderRail(); renderHead(); renderToday(); renderLatest(); renderCategories(); renderPicked(); renderPayments(); renderStudents(); }
 
 $("method").append(...METHODS.map((m) => el("option", {}, m)));
 $("signout").addEventListener("click", async (e) => {
@@ -334,5 +364,5 @@ $("signout").addEventListener("click", async (e) => {
     return;
   }
   document.body.hidden = false;
-  setView("pay");
+  setView("dash");
 })();
