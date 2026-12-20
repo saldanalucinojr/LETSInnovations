@@ -126,11 +126,11 @@ lockDialog(dialog);
 async function openDialog(s) {
   editing = s;
   const sections = await api("GET", "/portal/registrar/sections/").catch(() => []);
-  setSection($("rg-grade"), $("rg-section"), sections, s?.section, (x) => x.school_year);
   $("rg-title").textContent = s ? "Edit student" : "Add student";
   $("rg-submit").textContent = s ? "Save changes" : "Add student";
   $("rg-status-label").hidden = !s;
   $("rg-name").value = s?.name ?? ""; $("rg-no").value = s?.student_no ?? ""; setGrade($("rg-grade"), s?.grade ?? "");
+  setSection($("rg-grade"), $("rg-section"), sections, s?.section, (x) => x.school_year);
   $("rg-guardian").value = s?.guardian_name ?? ""; $("rg-phone").value = s?.guardian_phone ?? ""; $("rg-status").value = s?.status ?? "Active";
   $("rg-error").textContent = "";
   dialog.showModal();
