@@ -571,3 +571,28 @@ class UrlAccessTests(ApiTestCase):
     def test_api_answers_are_never_cached(self):
         self.assertEqual(self.client.get("/api/v1/auth/csrf/")["Cache-Control"], "no-store")
         self.assertEqual(self.client.get("/api/v1/users/")["Cache-Control"], "no-store")
+
+
+class QaFixTests(ApiTestCase):
+    def test_school_admin_create_user_ignores_a_status_field_instead_of_crashing(self):
+        c = APIClient(); sign_in_as(c, self.admin_a)
+        r = c.post("/api/v1/school/users/", {"name": "T", "email": "teach3", "role": "Teacher", "status": "Active"}, format="json")
+        self.assertEqual((r.status_code, User.objects.get(email="teach3").status), (201, "Invited"))
+
+    def test_signed_in_user_needs_the_current_password_to_change_it(self):
+        c = APIClient(); sign_in_as(c, self.admin_a)
+        url = "/api/v1/auth/password/change/"
+        self.assertEqual(c.post(url, {"password": "Brand-New-Pass-77"}, format="json").status_code, 400)
+        self.assertEqual(c.post(url, {"password": "Brand-New-Pass-77", "current_password": "wrong"}, format="json").status_code, 400)
+        self.assertEqual(c.post(url, {"password": "Brand-New-Pass-77", "current_password": PASSWORD}, format="json").status_code, 200)
+
+    def test_a_busy_school_office_is_not_locked_out_but_one_account_cannot_be_guessed_at(self):
+        for i in range(15):  # 15 different people from one address
+            r = self.client.post("/api/v1/auth/login/", {"email": f"user{i}", "password": "x"}, format="json")
+            self.assertEqual(r.status_code, 401)
+        for _ in range(10):
+            self.client.post("/api/v1/auth/login/", {"email": "admin@a.example", "password": "bad"}, format="json")
+        self.assertEqual(self.client.post("/api/v1/auth/login/", {"email": "admin@a.example", "password": PASSWORD}, format="json").status_code, 429)
+
+    def test_pages_cannot_be_framed_by_other_sites(self):
+        self.assertEqual(self.client.get("/api/v1/auth/csrf/")["X-Frame-Options"], "SAMEORIGIN")

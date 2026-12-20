@@ -16,6 +16,7 @@ from schools import selectors as school_selectors
 from schools.serializers import SchoolSerializer
 
 from .permissions import IsSchoolAdmin, IsSuperAdmin
+from .throttles import LoginIpThrottle, LoginNameThrottle
 from .serializers import (
     AuditEventSerializer,
     LoginSerializer,
@@ -69,8 +70,7 @@ class CsrfView(APIView):
 class LoginView(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "login"
+    throttle_classes = [LoginNameThrottle, LoginIpThrottle]
 
     @extend_schema(request=LoginSerializer, responses={200: MeSerializer, 401: None, 403: None, 429: None})
     def post(self, request):
@@ -205,6 +205,7 @@ class OwnSchoolUsersView(APIView):
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
         children = data.pop("students", [])
+        data.pop("status", None)  # a new user always starts Invited
         user, temporary = services.create_user_in_own_school(actor=request.user, **data)
         if children and data["role"] == "Parent":
             from cashier import services as cashier_services
@@ -321,6 +322,8 @@ class PasswordChangeView(APIView):
         serializer = PasswordChangeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = request.user
+        if not user.must_change_password and not user.check_password(serializer.validated_data.get("current_password", "")):
+            return Response({"current_password": ["Enter your current password."]}, status=status.HTTP_400_BAD_REQUEST)
         try:
             services.change_own_password(user=user, password=serializer.validated_data["password"])
         except DjangoValidationError as e:

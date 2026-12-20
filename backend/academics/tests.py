@@ -292,3 +292,17 @@ class TeacherScopeTests(AcademicsTestCase):
         sid = post({"grade": "Grade 1", "section": self.rose}).json()["id"]
         self.assertEqual(self.client.patch(f"/api/v1/school/students/{sid}/", {"section": self.tulip}, format="json").status_code, 400)  # grade stays Grade 1
         self.assertEqual(self.client.patch(f"/api/v1/school/students/{sid}/", {"grade": "Grade 2", "section": self.tulip}, format="json").status_code, 200)
+
+    def test_recorded_grades_block_deleting_their_section_subject_or_assignment(self):
+        self.t.put("/api/v1/portal/teacher/grades/", {"section_subject": self.link, "student": self.k_lily.pk, "quarter": 1, "score": "90"}, format="json")
+        from .models import Grade, Subject
+        for url in (f"section-subjects/{self.link}/", f"sections/{self.lily}/", f"subjects/{Subject.objects.get(name='Math').pk}/"):
+            r = self.client.delete(f"/api/v1/school/academics/{url}")
+            self.assertEqual(r.status_code, 400, url)
+            self.assertIn("recorded grades", r.json()["detail"])
+        self.assertEqual(Grade.objects.count(), 1)
+        self.assertEqual(self.client.delete(f"/api/v1/school/academics/sections/{self.tulip}/").status_code, 204)  # no grades there
+
+    def test_section_grade_level_must_be_a_real_grade_level(self):
+        y = self.year("2033-2034")
+        self.assertEqual(self.client.post("/api/v1/school/academics/sections/", {"school_year": y, "grade_level": "Grade 77", "name": "Q"}, format="json").status_code, 400)

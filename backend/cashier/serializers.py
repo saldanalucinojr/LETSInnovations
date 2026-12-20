@@ -6,6 +6,8 @@ from accounts import selectors as accounts_selectors
 from accounts.serializers import LoginIdField
 
 from . import selectors
+from drf_spectacular.utils import extend_schema_field
+
 from .models import GRADE_LEVELS, Payment, PaymentLine, Student
 
 
@@ -14,6 +16,7 @@ class SectionFields(serializers.ModelSerializer):
 
     section_name = serializers.SerializerMethodField()
 
+    @extend_schema_field(serializers.CharField())
     def get_section_name(self, obj):
         return f"{obj.section.grade_level} {obj.section.name}" if obj.section_id else ""
 
@@ -32,9 +35,10 @@ class StudentSerializer(SectionFields):
 class StudentWriteSerializer(serializers.Serializer):
     student_no = serializers.CharField(max_length=32)
     name = serializers.CharField(max_length=150)
-    grade = serializers.CharField(max_length=50, required=False, allow_blank=True)
+    grade = serializers.ChoiceField(choices=GRADE_LEVELS, required=False, allow_blank=True)
     guardian_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
-    guardian_phone = serializers.CharField(max_length=40, required=False, allow_blank=True)
+    guardian_phone = serializers.RegexField(r"^\+?[0-9][0-9 ()-]{5,22}[0-9]$", max_length=40, required=False, allow_blank=True,
+                                            error_messages={"invalid": "Enter a phone number, like +63 912 345 6789."})
     status = serializers.ChoiceField(choices=Student.Status.choices, required=False)
 
     def validate_student_no(self, value):
@@ -42,6 +46,13 @@ class StudentWriteSerializer(serializers.Serializer):
         if selectors.student_no_taken(self.context["school_id"], value, exclude_id=self.context.get("student_id")):
             raise serializers.ValidationError("Another student in this school already has this number.")
         return value
+
+    def validate(self, attrs):
+        if "grade" in attrs and "section" not in attrs and self.context.get("student_id"):
+            old = Student.objects.filter(pk=self.context["student_id"]).select_related("section").first()
+            if old and old.section_id and old.section.grade_level != attrs["grade"]:
+                attrs["section"] = None  # a new grade level leaves the old grade's section
+        return attrs
 
 
 class GradeLevelSerializer(serializers.Serializer):
@@ -77,7 +88,8 @@ class StaffStudentWriteSerializer(StudentWriteSerializer):
             grade = attrs["grade"] if "grade" in attrs else (Student.objects.filter(pk=self.context.get("student_id")).values_list("grade", flat=True).first() or "")
             if grade != section.grade_level:
                 raise serializers.ValidationError({"section": f"{section.grade_level} {section.name} is a section of {section.grade_level}. Set the student's grade level to {section.grade_level} first."})
-        return attrs
+            return attrs
+        return super().validate(attrs)
 
 
 class SchoolStudentWriteSerializer(StaffStudentWriteSerializer):

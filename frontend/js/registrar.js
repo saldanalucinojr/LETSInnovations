@@ -65,7 +65,7 @@ function enrollmentView() {
           draw();
         } catch (e) { go.disabled = false; announce(e instanceof ApiError ? e.message : "Could not reach the server. Check your connection and try again."); }
       } }, "Change grade level");
-      return el("li", {}, el("span", { class: "who" }, el("strong", {}, s.name), el("small", {}, `No. ${s.student_no}, now ${s.grade || "no grade"}${s.grade ? `, ${s.section_name || "no section yet"}` : ""}${s.status === "Inactive" ? ", inactive" : ""}`)), pick, go);
+      return el("li", {}, el("span", { class: "who" }, el("strong", {}, s.name), el("small", {}, `No. ${s.student_no}, now ${s.grade || "no grade"}`, ...(s.grade ? [", ", s.section_name ? s.section_name : el("span", { class: "no-section" }, "no section yet")] : []), s.status === "Inactive" ? ", inactive" : "")), pick, go);
     }));
   };
   q.addEventListener("input", draw);

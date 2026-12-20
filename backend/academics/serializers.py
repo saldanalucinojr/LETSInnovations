@@ -1,7 +1,10 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from . import selectors
 from decimal import Decimal
+
+from cashier.models import GRADE_LEVELS
 
 from .models import Section, SectionSubject, SchoolYear, Subject, TimetableSlot
 
@@ -76,7 +79,7 @@ class SubjectWriteSerializer(serializers.Serializer):
 
 class SectionWriteSerializer(serializers.Serializer):
     school_year = serializers.IntegerField()
-    grade_level = serializers.CharField(max_length=20)
+    grade_level = serializers.ChoiceField(choices=GRADE_LEVELS)
     name = serializers.CharField(max_length=60)
     adviser = _TeacherField(required=False)
 
@@ -139,6 +142,7 @@ class SlotSerializer(serializers.ModelSerializer):
         model = TimetableSlot
         fields = ["id", "section_subject", "section", "section_name", "subject_name", "teacher", "teacher_name", "day", "start_time", "end_time", "room"]
 
+    @extend_schema_field(serializers.CharField())
     def get_section_name(self, obj):
         s = obj.section_subject.section
         return f"{s.grade_level} {s.name}"

@@ -31,7 +31,9 @@ MIDDLEWARE = [
     "config.middleware.NoStoreApiMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+X_FRAME_OPTIONS = "SAMEORIGIN"
 
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
@@ -92,7 +94,7 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
-    "DEFAULT_THROTTLE_RATES": {"login": "20/min", "password": "10/min", "signup": "5/hour"},
+    "DEFAULT_THROTTLE_RATES": {"login": "10/min", "login_ip": "300/min", "password": "10/min", "signup": "5/hour"},
     # How many proxies sit in front of Django. 0 trusts only the connecting address; X-Forwarded-For is then ignored,
     # so a caller cannot dodge the throttles by inventing it. Set 1 behind Render, Railway or a single load balancer.
     "NUM_PROXIES": env.int("NUM_PROXIES", default=0),
@@ -103,4 +105,12 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "School Information System. Super admin dashboard endpoints.",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    # Choice sets spelled out here because models cannot be imported while settings load.
+    "ENUM_NAME_OVERRIDES": {
+        "UserStatusEnum": [("Active", "Active"), ("Invited", "Invited"), ("Suspended", "Suspended")],
+        "SchoolStatusEnum": [("Active", "Active"), ("Suspended", "Suspended")],
+        "StudentStatusEnum": [("Active", "Active"), ("Inactive", "Inactive")],
+        "PaymentStatusEnum": [("Posted", "Posted"), ("Voided", "Voided")],
+        "GradeLevelEnum": "cashier.models.GRADE_LEVELS",
+    },
 }

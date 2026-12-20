@@ -87,7 +87,10 @@ class SectionDetailView(APIView):
 
     @extend_schema(responses={204: None})
     def delete(self, request, pk):
-        services.delete_section(actor=request.user, section=selectors.get_section_or_404(request.user.school_id, pk))
+        try:
+            services.delete_section(actor=request.user, section=selectors.get_section_or_404(request.user.school_id, pk))
+        except services.InUse as e:
+            return Response({"detail": str(e)}, status=IN_USE)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -111,7 +114,10 @@ class SubjectDetailView(APIView):
 
     @extend_schema(responses={204: None})
     def delete(self, request, pk):
-        services.delete_subject(actor=request.user, subject=selectors.get_subject_or_404(request.user.school_id, pk))
+        try:
+            services.delete_subject(actor=request.user, subject=selectors.get_subject_or_404(request.user.school_id, pk))
+        except services.InUse as e:
+            return Response({"detail": str(e)}, status=IN_USE)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -140,7 +146,10 @@ class SectionSubjectDetailView(APIView):
 
     @extend_schema(responses={204: None})
     def delete(self, request, pk):
-        services.remove_section_subject(actor=request.user, link=selectors.get_section_subject_or_404(request.user.school_id, pk))
+        try:
+            services.remove_section_subject(actor=request.user, link=selectors.get_section_subject_or_404(request.user.school_id, pk))
+        except services.InUse as e:
+            return Response({"detail": str(e)}, status=IN_USE)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

@@ -61,8 +61,14 @@ def update_section(*, actor, section, data):
     return section
 
 
+def _guard_grades(grades, what):
+    if grades.exists():  # deleting would erase the teachers' recorded grades with it
+        raise InUse(f"{what} has recorded grades, so it cannot be removed. Grades must stay on file.")
+
+
 @transaction.atomic
 def delete_section(*, actor, section):
+    _guard_grades(Grade.objects.filter(section_subject__section=section), "This section")
     section.delete()  # its subject assignments go with it
 
 
@@ -80,6 +86,7 @@ def update_subject(*, actor, subject, data):
 
 @transaction.atomic
 def delete_subject(*, actor, subject):
+    _guard_grades(Grade.objects.filter(section_subject__subject=subject), "This subject")
     subject.delete()  # also leaves every section it was in
 
 
@@ -100,6 +107,7 @@ def update_section_subject(*, actor, link, data):
 
 @transaction.atomic
 def remove_section_subject(*, actor, link):
+    _guard_grades(link.grades.all(), "This subject in this section")
     link.delete()
 
 

@@ -107,7 +107,7 @@ class TenantIsolationTests(CashierTestCase):
 class StudentTests(CashierTestCase):
     def test_create_edit_and_duplicate_number(self):
         admin = self.admin_client(self.admin_a)
-        r = admin.post("/api/v1/school/students/", {"student_no": " A-002 ", "name": "Cy Lim", "grade": "Grade 5", "guardian_phone": "0917"}, format="json")
+        r = admin.post("/api/v1/school/students/", {"student_no": " A-002 ", "name": "Cy Lim", "grade": "Grade 5", "guardian_phone": "0917 123 4567"}, format="json")
         self.assertEqual((r.status_code, r.json()["student_no"], r.json()["total_paid"]), (201, "A-002", "0.00"))
         dup = admin.post("/api/v1/school/students/", {"student_no": "a-001", "name": "Dup"}, format="json")
         self.assertEqual(dup.status_code, 400)
@@ -451,3 +451,23 @@ class RegistrarPortalTests(CashierTestCase):
             client = APIClient()
             base.sign_in_as(client, user)
             self.assertEqual(client.get("/api/v1/portal/registrar/students/").status_code, 403, user.email)
+
+
+class GradeChangeClearsSectionTests(CashierTestCase):
+    def test_changing_only_the_grade_clears_a_section_of_the_old_grade_and_grade_must_be_real(self):
+        from academics.models import SchoolYear, Section
+
+        year = SchoolYear.objects.create(school=self.school_a, name="2026-2027", is_current=True)
+        sec = Section.objects.create(school=self.school_a, school_year=year, grade_level="Grade 7", name="Rose")
+        student = Student.objects.create(school=self.school_a, student_no="77", name="Seven", grade="Grade 7", section=sec)
+        url = f"/api/v1/school/students/{student.pk}/"
+        admin = self.admin_client(self.admin_a)
+        self.assertEqual(admin.patch(url, {"grade": "Grade 99"}, format="json").status_code, 400)
+        self.assertEqual(admin.patch(url, {"grade": "Grade 8"}, format="json").status_code, 200)
+        student.refresh_from_db()
+        self.assertEqual((student.grade, student.section_id), ("Grade 8", None))
+
+    def test_guardian_phone_must_look_like_a_phone_number(self):
+        admin = self.admin_client(self.admin_a)
+        post = lambda no, phone: admin.post("/api/v1/school/students/", {"student_no": no, "name": "Phone", "guardian_phone": phone}, format="json").status_code
+        self.assertEqual((post("P1", "abc!!"), post("P2", "+63 912 345 6789"), post("P3", "")), (400, 201, 201))

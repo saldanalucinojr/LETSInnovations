@@ -32,6 +32,7 @@ class LoginIdField(serializers.CharField):
 
 class PasswordChangeSerializer(serializers.Serializer):
     password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
+    current_password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True, required=False)  # not needed at the first log in
 
 
 class SignupSerializer(serializers.Serializer):

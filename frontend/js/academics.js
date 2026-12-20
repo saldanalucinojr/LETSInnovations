@@ -88,7 +88,7 @@ export function makeAcademics(h) {
     },
   });
   const removeSection = async (s) => {
-    if (!(await ask(`Remove ${s.grade_level} ${s.name}?`, "The section, its subject teachers and its timetable periods are removed. Students and subjects stay.", "Remove section"))) return;
+    if (!(await ask(`Remove ${s.grade_level} ${s.name}?`, "The section, its subject teachers and its timetable periods are removed. Students and subjects stay. A section with recorded grades cannot be removed.", "Remove section"))) return;
     if (await commit(() => api("DELETE", `/school/academics/sections/${s.id}/`), failToast)) toast("Section removed");
   };
 
@@ -98,7 +98,7 @@ export function makeAcademics(h) {
     save: async (v) => { await api(s ? "PATCH" : "POST", `/school/academics/subjects/${s ? s.id + "/" : ""}`, v); toast(s ? "Subject saved" : `${v.name} added`); },
   });
   const removeSubject = async (s) => {
-    if (!(await ask(`Remove ${s.name}?`, "It is removed from every section that has it.", "Remove subject"))) return;
+    if (!(await ask(`Remove ${s.name}?`, "It is removed from every section that has it. A subject with recorded grades cannot be removed.", "Remove subject"))) return;
     if (await commit(() => api("DELETE", `/school/academics/subjects/${s.id}/`), failToast)) toast(`${s.name} removed`);
   };
 
