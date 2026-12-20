@@ -1,5 +1,6 @@
 // Cashier dashboard. The API only ever returns this school's students and payments; this page never sends a school id.
 import { api, ApiError } from "./api.js";
+import "./guard.js";
 import { lockDialog } from "./dialogs.js";
 import { area, icon, pie, statCards } from "./charts.js";
 

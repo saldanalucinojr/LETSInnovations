@@ -1,5 +1,6 @@
 // School admin dashboard. The API only ever returns this school's data; this page never sends a school id.
 import { api, ApiError } from "./api.js";
+import "./guard.js";
 import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
 import { pie, statCards } from "./charts.js";

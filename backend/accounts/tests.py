@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from django.contrib.auth.models import Group
 from django.core.cache import cache
+from django.urls import URLPattern, get_resolver
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
@@ -511,3 +512,58 @@ class SignupTests(ApiTestCase):
         sign_in_as(self.client, self.super_admin)
         self.assertEqual(self.client.get("/api/v1/signup-requests/").json(), [])
         self.assertEqual(SignupRequest.objects.count(), 0)
+
+
+def _routes(patterns, prefix=""):
+    found = []
+    for p in patterns:
+        route = prefix + str(p.pattern)
+        found += [route.replace("<int:pk>", "1")] if isinstance(p, URLPattern) else _routes(p.url_patterns, route)
+    return found
+
+
+def _api_paths():
+    """Every route under /api/v1/, with path converters filled in."""
+    return [f"/{r}" for r in _routes(get_resolver().url_patterns) if r.startswith("api/v1/")]
+
+
+class UrlAccessTests(ApiTestCase):
+    """Typing a URL by hand must never get anyone further than their log in allows."""
+
+    PUBLIC = {"/api/v1/auth/csrf/", "/api/v1/auth/login/", "/api/v1/auth/refresh/", "/api/v1/auth/logout/", "/api/v1/auth/signup/"}
+    METHODS = ("get", "post", "patch", "delete")
+
+    def csrf(self, client):
+        client.get("/api/v1/auth/csrf/")
+        return {"HTTP_X_CSRFTOKEN": client.cookies["csrftoken"].value}
+
+    def statuses(self, client, paths):
+        headers = self.csrf(client)
+        return {(m, p): getattr(client, m)(p, **headers).status_code for p in paths for m in self.METHODS}
+
+    def test_the_route_list_is_found(self):
+        self.assertGreater(len(_api_paths()), 20)
+
+    def test_nobody_logged_out_reaches_a_private_route(self):
+        private = [p for p in _api_paths() if p not in self.PUBLIC]
+        bad = {k: s for k, s in self.statuses(self.client, private).items() if s not in (401, 403)}
+        self.assertEqual(bad, {})
+
+    def test_each_role_is_kept_to_its_own_routes(self):
+        cashier = make_user("till@a.example", self.school_a, "Cashier")
+        paths = [p for p in _api_paths() if p not in self.PUBLIC and p != "/api/v1/auth/me/" and p != "/api/v1/auth/password/change/"]
+        own = {
+            self.super_admin: ("/api/v1/users/", "/api/v1/schools/", "/api/v1/signup-requests/", "/api/v1/activity/", "/api/v1/schema/"),
+            self.admin_a: ("/api/v1/school/",),
+            cashier: ("/api/v1/cashier/",),
+        }
+        for user, allowed in own.items():
+            client = APIClient()
+            sign_in_as(client, user)
+            others = [p for p in paths if not p.startswith(allowed)]
+            bad = {k: s for k, s in self.statuses(client, others).items() if s != 403}
+            self.assertEqual(bad, {}, user.email)
+
+    def test_api_answers_are_never_cached(self):
+        self.assertEqual(self.client.get("/api/v1/auth/csrf/")["Cache-Control"], "no-store")
+        self.assertEqual(self.client.get("/api/v1/users/")["Cache-Control"], "no-store")

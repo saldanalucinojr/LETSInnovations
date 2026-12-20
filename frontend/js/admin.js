@@ -1,5 +1,6 @@
 // Super admin dashboard. All data comes from /api/v1/; the API decides who may see it, this page only shows what it is given.
 import { api, ApiError } from "./api.js";
+import "./guard.js";
 import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
 import { bars, pie, statCards } from "./charts.js";

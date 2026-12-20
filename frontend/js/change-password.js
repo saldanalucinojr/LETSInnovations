@@ -1,4 +1,5 @@
 import { api, ApiError } from "./api.js";
+import "./guard.js";
 import "./password-eye.js";
 
 const $ = (id) => document.getElementById(id);
