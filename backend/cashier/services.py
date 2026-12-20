@@ -19,6 +19,26 @@ def create_student(*, actor, **data):
 
 
 @transaction.atomic
+def create_student_with_login(*, actor, login=None, **data):
+    """School admin adds a student. With a log in name the student also gets a Student account (random password, shown once)."""
+    from accounts import roles, services as account_services
+
+    student = create_student(actor=actor, **data)
+    temporary = None
+    if login:
+        user, temporary = account_services.create_school_user(actor=actor, name=student.name, email=login, school=actor.school, role=roles.STUDENT)
+        student.user = user
+        student.save(update_fields=["user"])
+    return student, temporary
+
+
+@transaction.atomic
+def link_parent(*, school_id, parent, student_ids):
+    """Point these students (of the same school only) at a parent account."""
+    Student.objects.filter(school_id=school_id, pk__in=student_ids).update(parent=parent)
+
+
+@transaction.atomic
 def update_student(*, student, data):
     for key, value in data.items():
         setattr(student, key, value)

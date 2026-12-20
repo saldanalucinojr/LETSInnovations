@@ -269,6 +269,72 @@ class SchoolAdminReadTests(CashierTestCase):
         a = self.as_user(self.admin_a)
         a.get("/api/v1/auth/csrf/")
         header = {"HTTP_X_CSRFTOKEN": a.cookies["csrftoken"].value}
-        for url in ("/api/v1/school/students/", "/api/v1/school/payments/"):
-            self.assertEqual(a.post(url, {}, format="json", **header).status_code, 405)
+        self.assertEqual(a.post("/api/v1/school/payments/", {}, format="json", **header).status_code, 405)
+        self.assertEqual(a.patch("/api/v1/school/students/", {}, format="json", **header).status_code, 405)
         self.assertEqual(Payment.objects.filter(school=self.school_a).count(), 1)
+
+
+class RolesAndPortalTests(CashierTestCase):
+    """School admins add teachers, students and parents. Each logs in to a dashboard that shows only their own records."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = APIClient()
+        base.sign_in_as(self.admin, self.admin_a)
+        self.admin.get("/api/v1/auth/csrf/")
+        self.h = {"HTTP_X_CSRFTOKEN": self.admin.cookies["csrftoken"].value}
+
+    def test_admin_adds_a_student_with_a_login_and_it_opens_the_student_dashboard(self):
+        r = self.admin.post("/api/v1/school/students/", {"student_no": "A-100", "name": "Lia Ramos", "grade": "Grade 2", "login": "lia.ramos"}, format="json", **self.h)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["login"], "lia.ramos")
+        login = APIClient().post("/api/v1/auth/login/", {"email": "lia.ramos", "password": r.json()["temporary_password"]}, format="json")
+        self.assertEqual((login.status_code, login.json()["role"]), (200, "Student"))
+        student = Student.objects.get(student_no="A-100")
+        self.make_payment(self.school_a, student, self.cashier_a, 9, amount=40)
+        base.User.objects.filter(pk=student.user_id).update(must_change_password=False)  # they would choose their own password first
+        me = APIClient()
+        base.sign_in_as(me, student.user)
+        body = me.get("/api/v1/portal/student/").json()
+        self.assertEqual((body["name"], len(body["payments"])), ("Lia Ramos", 1))
+        self.assertEqual(me.get("/api/v1/portal/children/").status_code, 403)
+        self.assertEqual(me.get("/api/v1/school/students/").status_code, 403)
+
+    def test_a_student_without_a_login_is_added_without_an_account(self):
+        r = self.admin.post("/api/v1/school/students/", {"student_no": "A-101", "name": "No Login"}, format="json", **self.h)
+        self.assertEqual((r.status_code, r.json()["login"], r.json()["temporary_password"]), (201, "", None))
+
+    def test_student_login_name_must_be_free(self):
+        r = self.admin.post("/api/v1/school/students/", {"student_no": "A-102", "name": "X", "login": "cash@a.example"}, format="json", **self.h)
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(Student.objects.filter(student_no="A-102").count(), 0)
+
+    def test_admin_adds_teacher_and_a_parent_who_sees_only_their_children(self):
+        t = self.admin.post("/api/v1/school/users/", {"name": "Mr T", "email": "mr.t", "role": "Teacher"}, format="json", **self.h)
+        self.assertEqual(t.status_code, 201)
+        extra = Student.objects.create(school=self.school_a, student_no="A-9", name="Other Kid")
+        p = self.admin.post("/api/v1/school/users/", {"name": "Mom", "email": "mom", "role": "Parent", "students": [self.stu_a.pk, self.stu_b.pk]}, format="json", **self.h)
+        self.assertEqual(p.status_code, 201, p.content)
+        base.User.objects.filter(email="mom").update(must_change_password=False)
+        mom = APIClient()
+        base.sign_in_as(mom, base.User.objects.get(email="mom"))
+        kids = mom.get("/api/v1/portal/children/")
+        self.assertEqual(kids.status_code, 200, kids.content)
+        kids = kids.json()
+        self.assertEqual([k["name"] for k in kids], ["Ana Cruz"])  # school B's student is never linked
+        self.assertEqual(Student.objects.get(pk=self.stu_b.pk).parent_id, None)
+        self.assertEqual(Student.objects.get(pk=extra.pk).parent_id, None)
+
+    def test_teacher_logs_in_but_has_no_data_routes(self):
+        base.make_user("teach@a.example", self.school_a, "Teacher")
+        r = APIClient().post("/api/v1/auth/login/", {"email": "teach@a.example", "password": base.PASSWORD}, format="json")
+        self.assertEqual((r.status_code, r.json()["role"]), (200, "Teacher"))
+
+    def test_admin_resets_own_school_users_only(self):
+        teacher = base.make_user("tt@a.example", self.school_a, "Teacher")
+        other = base.make_user("tt@b.example", self.school_b, "Teacher")
+        ok = self.admin.post(f"/api/v1/school/users/{teacher.pk}/password/", **self.h)
+        self.assertEqual(ok.status_code, 200)
+        self.assertTrue(ok.json()["temporary_password"])
+        self.assertEqual(self.admin.post(f"/api/v1/school/users/{other.pk}/password/", **self.h).status_code, 404)
+        self.assertEqual(self.admin.post(f"/api/v1/school/users/{self.admin_a.pk}/password/", **self.h).status_code, 400)

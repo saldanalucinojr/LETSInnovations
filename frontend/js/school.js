@@ -1,11 +1,14 @@
 // School admin dashboard. The API only ever returns this school's data; this page never sends a school id.
 import { api, ApiError } from "./api.js";
 import "./guard.js";
+import { homeFor } from "./home.js";
 import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
 import { area, bars, icon, statCards } from "./charts.js";
 
-const ROLES = ["School admin", "Accountant", "Registrar", "Cashier"];
+const ROLES = ["School admin", "Teacher", "Registrar", "Accountant", "Cashier", "Student", "Parent"];
+const STAFF_ROLES = ["Teacher", "Registrar", "Accountant", "Cashier"]; // what "Add staff" offers; Teacher has its own button
+const OTHER_STAFF = ["Registrar", "Accountant", "Cashier"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -25,7 +28,7 @@ const VIEWS = {
   dashboard: { title: "Dashboard", sub: "School overview and statistics", icon: "grid" },
   students: { title: "Students", sub: "Student profiles and records", icon: "users" },
   enrollment: { title: "Enrollment", sub: "Applications and admissions", icon: "clipboard", soon: "Enrollment is not built yet. It will hold applications and admissions. Until then, your cashiers add students on their Students screen.", go: ["students", "See students"] },
-  staff: { title: "Teachers & Staff", sub: "Employee accounts and roles", icon: "cap" },
+  staff: { title: "Teachers & Staff", sub: "Teachers, registrars, cashiers and other employees", icon: "cap" },
   attendance: { title: "Attendance", sub: "Student and teacher attendance", icon: "calendar", soon: "Attendance is not built yet. It will record who was present each day, for students and for teachers.", go: ["students", "See students"] },
   finance: { title: "Accounting & Finance", sub: "Tuition, payments and receipts", icon: "wallet" },
   academics: { title: "Academics", sub: "School year, sections, subjects and grades", icon: "book", soon: "Academics is not built yet. It will hold the school year, sections, subjects and grades.", go: ["dashboard", "Back to the dashboard"] },
@@ -48,7 +51,7 @@ async function loadCore() {
 // Each section loads what it shows every time it opens, so cashiers' new receipts appear without a reload.
 const LOADERS = {
   dashboard: async () => { [state.summary, state.latest] = await Promise.all([api("GET", "/school/summary/"), api("GET", "/school/payments/?limit=6"), loadCore()]); },
-  students: async () => { state.students = await api("GET", "/school/students/"); }, // shortcut: whole list, add paging when a school has thousands of students
+  students: async () => { [state.students] = await Promise.all([api("GET", "/school/students/"), loadCore()]); }, // shortcut: whole list, add paging when a school has thousands of students
   staff: loadCore,
   finance: async () => { [state.summary, state.payments] = await Promise.all([api("GET", "/school/summary/"), api("GET", "/school/payments/?limit=100")]); },
   settings: loadCore,
@@ -96,7 +99,8 @@ function renderHead() {
   $("subtitle").textContent = current === "dashboard" && s
     ? (s.status === "Suspended" ? "This school is suspended. Contact LETS Solution to restore access." : `${s.name}. ${s.plan} plan.`)
     : v.sub;
-  $("add-user").hidden = current !== "staff";
+  $("add-student").hidden = $("add-parent").hidden = current !== "students";
+  $("add-teacher").hidden = $("add-staff").hidden = current !== "staff";
   document.title = `${v.title} — ${s ? s.name : "School admin"}`;
 }
 
@@ -153,17 +157,45 @@ function renderStudents() {
     el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.student_no)),
     el("td", { "data-label": "Grade" }, s.grade || "None"),
     el("td", { "data-label": "Guardian" }, s.guardian_name ? `${s.guardian_name}${s.guardian_phone ? `, ${s.guardian_phone}` : ""}` : "None"),
+    el("td", { "data-label": "Log in" }, s.login ? el("span", {}, s.login, el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Reset password for ${s.name}`, onclick: () => resetPassword({ id: s.user_id, name: s.name, email: s.login }) }, "Reset password")) : "None"),
     el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
     el("td", { class: "num", "data-label": "Total paid" }, money(s.total_paid)))));
   $("stu-empty").hidden = rows.length > 0;
+  renderParents();
   $("stu-empty-text").textContent = q || status ? "No students match these filters." : "No students yet. Your cashiers add them from the cashier screen.";
+}
+
+const userActions = (u) => {
+  const self = u.id === me.id;
+  return el("div", { class: "row-actions" },
+    el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${u.name}`, onclick: () => openUserDialog(u) }, "Edit"),
+    el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: self, "aria-label": `Reset password for ${u.name}`, onclick: () => resetPassword(u) }, "Reset password"),
+    el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: self, title: self ? "You cannot suspend yourself" : null,
+      "aria-label": `${u.status === "Suspended" ? "Reactivate" : "Suspend"} ${u.name}`, onclick: () => toggleUser(u) }, u.status === "Suspended" ? "Reactivate" : "Suspend"),
+    el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: self, title: self ? "You cannot remove yourself" : null,
+      "aria-label": `Remove ${u.name}`, onclick: () => removeUser(u) }, "Remove"));
+};
+
+function renderParents() {
+  const parents = state.users.filter((u) => u.role === "Parent");
+  $("par-note").textContent = parents.length ? `${plural(parents.length, "parent")}` : "";
+  $("par-rows").replaceChildren(...parents.map((u) => {
+    const kids = state.students.filter((s) => s.parent === u.id).map((s) => s.name);
+    return el("tr", {},
+      el("td", {}, el("span", { class: "u-name" }, u.name), el("span", { class: "u-email" }, u.email)),
+      el("td", { "data-label": "Children" }, kids.length ? kids.join(", ") : "None linked"),
+      el("td", { "data-label": "Status" }, el("span", { class: `status status-${u.status}` }, u.status)),
+      el("td", { "data-label": "Last active" }, ago(u.last)),
+      el("td", { class: "cell-actions" }, userActions(u)));
+  }));
+  $("par-empty").hidden = parents.length > 0;
 }
 
 function renderStaff() {
   const q = $("q").value.trim().toLowerCase();
   const role = $("f-role").value;
   const status = $("f-status").value;
-  const rows = state.users.filter((u) =>
+  const rows = state.users.filter((u) => u.role !== "Student" && u.role !== "Parent" &&
     (!q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)) && (!role || u.role === role) && (!status || u.status === status));
   $("rows").replaceChildren(...rows.map((u) => {
     const self = u.id === me.id;
@@ -172,16 +204,11 @@ function renderStaff() {
       el("td", { "data-label": "Role" }, u.role),
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${u.status}` }, u.status)),
       el("td", { "data-label": "Last active" }, ago(u.last)),
-      el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
-        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${u.name}`, onclick: () => openUserDialog(u) }, "Edit"),
-        el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: self, title: self ? "You cannot suspend yourself" : null,
-          "aria-label": `${u.status === "Suspended" ? "Reactivate" : "Suspend"} ${u.name}`, onclick: () => toggleUser(u) }, u.status === "Suspended" ? "Reactivate" : "Suspend"),
-        el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: self, title: self ? "You cannot remove yourself" : null,
-          "aria-label": `Remove ${u.name}`, onclick: () => removeUser(u) }, "Remove"))));
+      el("td", { class: "cell-actions" }, userActions(u)));
   }));
   const filtered = !!(q || role || status);
   $("empty").hidden = rows.length > 0;
-  $("empty-text").textContent = filtered ? "No users match these filters." : "No users yet. Select Add user to invite the first one.";
+  $("empty-text").textContent = filtered ? "No users match these filters." : "No teachers or staff yet. Select Add teacher to add the first one.";
   $("clear-filters").hidden = !filtered;
 }
 
@@ -246,7 +273,7 @@ const RENDERS = {
 };
 
 /* ---------- dialogs ---------- */
-["user-dialog", "confirm-dialog"].forEach((id) => lockDialog($(id)));
+["user-dialog", "student-dialog", "confirm-dialog"].forEach((id) => lockDialog($(id)));
 
 function ask(title, text, ok) {
   return new Promise((resolve) => {
@@ -265,7 +292,7 @@ function ask(title, text, ok) {
 async function commit(action, fail) {
   try {
     await action();
-    await loadCore();
+    await (LOADERS[current] ?? loadCore)();
     RENDERS[current]();
     return true;
   } catch (e) {
@@ -276,17 +303,30 @@ async function commit(action, fail) {
 }
 
 let editingId = null;
-function openUserDialog(user) {
+let newRole = null; // Teacher, Parent, or null when the role is picked in the dialog
+async function openUserDialog(user, role = null) {
   editingId = user ? user.id : null;
-  $("user-title").textContent = user ? "Edit user" : "Add user";
-  $("user-submit").textContent = user ? "Save changes" : "Add user";
-  // New staff can be any role except School admin; only the super admin adds school admins.
-  $("u-role").replaceChildren(...ROLES.filter((r) => user || r !== "School admin").map((r) => el("option", {}, r)));
+  newRole = user ? null : role;
+  const label = user ? "Edit user" : role === "Teacher" ? "Add teacher" : role === "Parent" ? "Add parent" : "Add staff";
+  $("user-title").textContent = label;
+  $("user-submit").textContent = user ? "Save changes" : label;
+  // Roles you can pick: any role when editing (School admin only for the school admins themselves), staff roles for "Add staff".
+  const choices = user ? ROLES.filter((r) => r !== "School admin" || user.role === "School admin") : OTHER_STAFF;
+  $("u-role").replaceChildren(...choices.map((r) => el("option", {}, r)));
+  $("u-role-label").hidden = !!newRole && !user;
   $("u-name").value = user ? user.name : "";
   $("u-email").value = user ? user.email : "";
-  $("u-role").value = user ? user.role : "Accountant";
+  $("u-role").value = user ? user.role : OTHER_STAFF[0];
   $("u-role").disabled = !!user && user.id === me.id; // you cannot change your own role
   $("user-error").textContent = "";
+  const kids = $("u-kids");
+  kids.hidden = role !== "Parent" || !!user;
+  if (!kids.hidden) {
+    const students = await api("GET", "/school/students/").catch(() => []);
+    $("u-kids-list").replaceChildren(...(students.length
+      ? students.map((s) => el("label", {}, el("input", { type: "checkbox", value: s.id }), `${s.name} (${s.student_no})`))
+      : [el("small", { class: "hint" }, "No students yet. Add students first, or link the parent later.")]));
+  }
   $("user-dialog").showModal();
   $("u-name").focus();
 }
@@ -299,7 +339,9 @@ $("user-form").addEventListener("submit", async (e) => {
   if (!name) { err.textContent = "Enter the user’s full name."; $("u-name").focus(); return; }
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(email)) { err.textContent = "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."; $("u-email").focus(); return; }
   const body = { name, email };
-  if (!$("u-role").disabled) body.role = $("u-role").value;
+  if (newRole) body.role = newRole;
+  else if (!$("u-role").disabled) body.role = $("u-role").value;
+  if (newRole === "Parent") body.students = [...$("u-kids-list").querySelectorAll("input:checked")].map((i) => Number(i.value));
   let created;
   const ok = await commit(async () => {
     if (editingId) await api("PATCH", `/school/users/${editingId}/`, body);
@@ -310,7 +352,30 @@ $("user-form").addEventListener("submit", async (e) => {
   toast(editingId ? `Saved changes to ${name}` : `Added ${name}`);
   if (created) showCredentials({ title: `Log in details for ${name}`, user: created, password: created.temporary_password });
 });
-$("add-user").addEventListener("click", () => openUserDialog(null));
+$("add-teacher").addEventListener("click", () => openUserDialog(null, "Teacher"));
+$("add-staff").addEventListener("click", () => openUserDialog(null));
+$("add-parent").addEventListener("click", () => openUserDialog(null, "Parent"));
+$("add-student").addEventListener("click", () => {
+  for (const id of ["st-name", "st-no", "st-grade", "st-guardian", "st-phone", "st-login"]) $(id).value = "";
+  $("student-error").textContent = "";
+  $("student-dialog").showModal();
+  $("st-name").focus();
+});
+$("student-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("student-error");
+  const name = $("st-name").value.trim(), no = $("st-no").value.trim(), login = $("st-login").value.trim();
+  if (!name) { err.textContent = "Enter the student’s full name."; $("st-name").focus(); return; }
+  if (!no) { err.textContent = "Enter the student number."; $("st-no").focus(); return; }
+  if (login && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(login) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(login)) { err.textContent = "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."; $("st-login").focus(); return; }
+  const body = { name, student_no: no, grade: $("st-grade").value.trim(), guardian_name: $("st-guardian").value.trim(), guardian_phone: $("st-phone").value.trim() };
+  if (login) body.login = login;
+  let created;
+  if (!(await commit(async () => { created = await api("POST", "/school/students/", body); }, (m) => { err.textContent = m; }))) return;
+  $("student-dialog").close();
+  toast(`Added ${name}`);
+  if (created.temporary_password) showCredentials({ title: `Log in details for ${name}`, user: { name, email: created.login }, password: created.temporary_password });
+});
 
 /* ---------- actions ---------- */
 const actionFailed = (m) => toast(m);
@@ -324,8 +389,15 @@ async function removeUser(u) {
   if (await commit(() => api("DELETE", `/school/users/${u.id}/`), actionFailed)) toast(`${u.name} removed`);
 }
 
+async function resetPassword(u) {
+  if (!(await ask(`Reset password for ${u.name}?`, `${u.name} is signed out everywhere. You get a new random password to pass on, and they choose their own at their next log in.`, "Reset password"))) return;
+  let password;
+  if (await commit(async () => { ({ temporary_password: password } = await api("POST", `/school/users/${u.id}/password/`)); }, actionFailed))
+    showCredentials({ title: `New password for ${u.name}`, user: u, password });
+}
+
 /* ---------- filters ---------- */
-$("f-role").append(...ROLES.map((r) => el("option", {}, r)));
+$("f-role").append(...["School admin", ...STAFF_ROLES].map((r) => el("option", {}, r)));
 $("filters").addEventListener("input", renderStaff);
 $("filters").addEventListener("submit", (e) => e.preventDefault());
 $("clear-filters").addEventListener("click", () => { $("q").value = ""; $("f-role").value = ""; $("f-status").value = ""; renderStaff(); });
@@ -347,8 +419,7 @@ addEventListener("hashchange", () => show(location.hash.slice(1)));
   try {
     me = await api("GET", "/auth/me/");
     if (me.is_super_admin) return location.replace("admin.html");
-    if (me.role === "Cashier") return location.replace("cashier.html");
-    if (me.role !== "School admin") throw new ApiError(403, null);
+    if (me.role !== "School admin") return location.replace(homeFor(me));
     await loadCore();
   } catch (e) {
     if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return location.replace("index.html");

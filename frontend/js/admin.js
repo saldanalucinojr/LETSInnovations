@@ -1,6 +1,7 @@
 // Super admin dashboard. All data comes from /api/v1/; the API decides who may see it, this page only shows what it is given.
 import { api, ApiError } from "./api.js";
 import "./guard.js";
+import { homeFor } from "./home.js";
 import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
 import { bars, icon, pie, statCards } from "./charts.js";
@@ -400,7 +401,7 @@ function fillSchoolFilter() {
 (async () => {
   try {
     me = await api("GET", "/auth/me/");
-    if (!me.is_super_admin) return location.replace(me.role === "School admin" ? "school.html" : me.role === "Cashier" ? "cashier.html" : "index.html");
+    if (!me.is_super_admin) return location.replace(homeFor(me));
     await loadAll();
   } catch (e) {
     if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return location.replace("index.html");

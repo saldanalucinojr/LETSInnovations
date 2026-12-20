@@ -2,16 +2,22 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from accounts import selectors as accounts_selectors
+from accounts.serializers import LoginIdField
+
 from . import selectors
 from .models import Payment, PaymentLine, Student
 
 
 class StudentSerializer(serializers.ModelSerializer):
     total_paid = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True, default="0.00")
+    login = serializers.CharField(source="user.email", read_only=True, default="")
+    user_id = serializers.IntegerField(read_only=True, default=None)
+    parent = serializers.IntegerField(source="parent_id", read_only=True, default=None)
 
     class Meta:
         model = Student
-        fields = ["id", "student_no", "name", "grade", "guardian_name", "guardian_phone", "status", "total_paid"]
+        fields = ["id", "student_no", "name", "grade", "guardian_name", "guardian_phone", "status", "total_paid", "login", "user_id", "parent"]
 
 
 class StudentWriteSerializer(serializers.Serializer):
@@ -26,6 +32,17 @@ class StudentWriteSerializer(serializers.Serializer):
         value = value.strip()
         if selectors.student_no_taken(self.context["school_id"], value, exclude_id=self.context.get("student_id")):
             raise serializers.ValidationError("Another student in this school already has this number.")
+        return value
+
+
+class SchoolStudentWriteSerializer(StudentWriteSerializer):
+    """What a school admin may send: the student's details, plus an optional log in name for the student."""
+
+    login = LoginIdField(required=False)
+
+    def validate_login(self, value):
+        if accounts_selectors.email_taken(value):
+            raise serializers.ValidationError("That email or username already belongs to another user. Use a different one.")
         return value
 
 

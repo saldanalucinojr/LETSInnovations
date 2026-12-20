@@ -203,7 +203,13 @@ class OwnSchoolUsersView(APIView):
     def post(self, request):
         serializer = OwnSchoolUserWriteSerializer(data=request.data, context={"creating": True})
         serializer.is_valid(raise_exception=True)
-        user, temporary = services.create_user_in_own_school(actor=request.user, **serializer.validated_data)
+        data = dict(serializer.validated_data)
+        children = data.pop("students", [])
+        user, temporary = services.create_user_in_own_school(actor=request.user, **data)
+        if children and data["role"] == "Parent":
+            from cashier import services as cashier_services
+
+            cashier_services.link_parent(school_id=request.user.school_id, parent=user, student_ids=children)
         body = {**SchoolUserSerializer(selectors.get_user_of_school_or_404(request.user.school_id, user.pk)).data, "temporary_password": temporary}
         return Response(body, status=status.HTTP_201_CREATED)
 
@@ -230,6 +236,19 @@ class OwnSchoolUserDetailView(APIView):
         except services.SelfChange:
             return Response({"detail": "You cannot remove your own account."}, status=status.HTTP_400_BAD_REQUEST)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class OwnSchoolUserPasswordView(APIView):
+    """A school admin gives one of their own school's users a new random password, shown once."""
+
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(request=None, responses={200: None})
+    def post(self, request, pk):
+        user = selectors.get_user_of_school_or_404(request.user.school_id, pk)
+        if user.pk == request.user.pk:
+            return Response({"detail": "Change your own password from your profile."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"temporary_password": services.reset_user_password(actor=request.user, user=user)})
 
 
 class OwnSchoolActivityView(APIView):

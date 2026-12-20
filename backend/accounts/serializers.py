@@ -143,6 +143,7 @@ class OwnSchoolUserWriteSerializer(serializers.Serializer):
     email = LoginIdField()
     role = serializers.CharField()
     status = serializers.ChoiceField(choices=[User.Status.ACTIVE, User.Status.SUSPENDED], required=False)
+    students = serializers.ListField(child=serializers.IntegerField(), required=False, allow_empty=True, max_length=20)  # a Parent's children
 
     def validate_email(self, value):
         if selectors.email_taken(value, exclude_id=self.context.get("user_id")):

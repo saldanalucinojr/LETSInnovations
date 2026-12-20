@@ -1,6 +1,7 @@
 // Cashier dashboard. The API only ever returns this school's students and payments; this page never sends a school id.
 import { api, ApiError } from "./api.js";
 import "./guard.js";
+import { homeFor } from "./home.js";
 import { lockDialog } from "./dialogs.js";
 import { area, icon, pie, statCards } from "./charts.js";
 
@@ -377,9 +378,7 @@ $("signout").addEventListener("click", async (e) => {
 (async () => {
   try {
     me = await api("GET", "/auth/me/");
-    if (me.is_super_admin) return location.replace("admin.html");
-    if (me.role === "School admin") return location.replace("school.html");
-    if (me.role !== "Cashier") throw new ApiError(403, null);
+    if (me.is_super_admin || me.role !== "Cashier") return location.replace(homeFor(me));
     await loadAll();
   } catch (e) {
     if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return location.replace("index.html");

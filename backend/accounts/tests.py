@@ -66,8 +66,8 @@ class LoginTests(ApiTestCase):
         self.assertEqual(r.status_code, 401)
         self.assertEqual(r.json()["detail"], "Email, username or password is wrong.")
 
-    def test_registrar_with_correct_password_is_refused_with_no_session(self):
-        make_user("reg@a.example", self.school_a, "Registrar")
+    def test_accountant_with_correct_password_is_refused_with_no_session(self):
+        make_user("reg@a.example", self.school_a, "Accountant")
         r = self.client.post(self.url, {"email": "reg@a.example", "password": PASSWORD}, format="json")
         self.assertEqual(r.status_code, 403)
         self.assertIn("cannot open a dashboard", r.json()["detail"])
@@ -120,7 +120,7 @@ class SessionTests(ApiTestCase):
         self.assertEqual(replay.post("/api/v1/auth/refresh/").status_code, 401)
 
     def test_user_without_a_dashboard_cannot_refresh_into_a_session(self):
-        sign_in_as(self.client, make_user("reg@a.example", self.school_a, "Registrar"))
+        sign_in_as(self.client, make_user("reg@a.example", self.school_a, "Accountant"))
         self.assertEqual(self.client.post("/api/v1/auth/refresh/").status_code, 401)
 
     def test_authenticated_writes_need_a_csrf_token(self):
@@ -556,11 +556,15 @@ class UrlAccessTests(ApiTestCase):
             self.super_admin: ("/api/v1/users/", "/api/v1/schools/", "/api/v1/signup-requests/", "/api/v1/activity/", "/api/v1/schema/"),
             self.admin_a: ("/api/v1/school/",),
             cashier: ("/api/v1/cashier/",),
+            make_user("stu@a.example", self.school_a, "Student"): ("/api/v1/portal/student/",),
+            make_user("par@a.example", self.school_a, "Parent"): ("/api/v1/portal/children/",),
+            make_user("teach@a.example", self.school_a, "Teacher"): (),
+            make_user("regi@a.example", self.school_a, "Registrar"): (),
         }
         for user, allowed in own.items():
             client = APIClient()
             sign_in_as(client, user)
-            others = [p for p in paths if not p.startswith(allowed)]
+            others = [p for p in paths if not p.startswith(allowed or "\0")]
             bad = {k: s for k, s in self.statuses(client, others).items() if s != 403}
             self.assertEqual(bad, {}, user.email)
 

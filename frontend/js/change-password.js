@@ -1,11 +1,12 @@
 import { api, ApiError } from "./api.js";
 import "./guard.js";
 import "./password-eye.js";
+import { homeFor } from "./home.js";
 
 const $ = (id) => document.getElementById(id);
 const saved = localStorage.getItem("lets-theme");
 document.documentElement.dataset.theme = (saved ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
-const home = (me) => (me.is_super_admin ? "admin.html" : me.role === "Cashier" ? "cashier.html" : "school.html");
+const home = homeFor;
 
 // Only a user who still has an admin-made password belongs here.
 try {

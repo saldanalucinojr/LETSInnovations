@@ -19,6 +19,7 @@ urlpatterns = [
     path("school/", views.OwnSchoolView.as_view(), name="own-school"),
     path("school/users/", views.OwnSchoolUsersView.as_view(), name="own-school-users"),
     path("school/users/<int:pk>/", views.OwnSchoolUserDetailView.as_view(), name="own-school-user-detail"),
+    path("school/users/<int:pk>/password/", views.OwnSchoolUserPasswordView.as_view(), name="own-school-user-password"),
     path("school/activity/", views.OwnSchoolActivityView.as_view(), name="own-school-activity"),
     path("activity/", views.ActivityView.as_view(), name="activity"),
 ]

@@ -12,7 +12,7 @@ from .models import Payment, PaymentLine, Student
 
 
 def students_of(school_id, q=""):
-    qs = Student.objects.filter(school_id=school_id).annotate(
+    qs = Student.objects.filter(school_id=school_id).select_related("user").annotate(
         total_paid=Coalesce(
             Sum("payments__amount", filter=Q(payments__status=Payment.Status.POSTED)),
             Value(Decimal("0.00")),
@@ -23,6 +23,14 @@ def students_of(school_id, q=""):
     if q:
         qs = qs.filter(Q(name__icontains=q) | Q(student_no__icontains=q) | Q(guardian_name__icontains=q))
     return qs
+
+
+def student_of_user(school_id, user_id):
+    return students_of(school_id).filter(user_id=user_id).first()
+
+
+def children_of(school_id, parent_id):
+    return students_of(school_id).filter(parent_id=parent_id)
 
 
 def get_student_or_404(school_id, pk):

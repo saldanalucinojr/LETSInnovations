@@ -3,13 +3,14 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsCashier, IsSchoolAdmin
+from accounts.permissions import IsCashier, IsParent, IsSchoolAdmin, IsStudent
 
 from . import selectors, services
 from .models import Payment
 from .serializers import (
     PaymentSerializer,
     PaymentWriteSerializer,
+    SchoolStudentWriteSerializer,
     StudentSerializer,
     StudentWriteSerializer,
     VoidSerializer,
@@ -47,6 +48,15 @@ class SchoolStudentsView(APIView):
         return Response(StudentSerializer(selectors.students_of(request.user.school_id, request.query_params.get("q", "")), many=True).data)
 
 
+    @extend_schema(request=SchoolStudentWriteSerializer, responses={201: StudentSerializer})
+    def post(self, request):
+        serializer = SchoolStudentWriteSerializer(data=request.data, context=_ctx(request))
+        serializer.is_valid(raise_exception=True)
+        student, temporary = services.create_student_with_login(actor=request.user, **serializer.validated_data)
+        body = StudentSerializer(selectors.get_student_or_404(request.user.school_id, student.pk)).data
+        return Response({**body, "temporary_password": temporary}, status=status.HTTP_201_CREATED)
+
+
 class SchoolPaymentsView(APIView):
     permission_classes = [IsSchoolAdmin]
 
@@ -56,6 +66,31 @@ class SchoolPaymentsView(APIView):
         limit = min(int(p["limit"]), 200) if p.get("limit", "").isdigit() else 100
         rows = selectors.payments_of(request.user.school_id, status=p.get("status") or None, limit=limit)
         return Response(PaymentSerializer(rows, many=True).data)
+
+
+# Student and parent dashboards. Each sees only the records tied to their own account.
+def _with_payments(student):
+    data = StudentSerializer(student).data
+    return {**data, "payments": PaymentSerializer(selectors.payments_of(student.school_id, student_id=student.pk, limit=50), many=True).data}
+
+
+class PortalStudentView(APIView):
+    permission_classes = [IsStudent]
+
+    @extend_schema(responses=None)
+    def get(self, request):
+        student = selectors.student_of_user(request.user.school_id, request.user.pk)
+        if student is None:
+            return Response({"detail": "Your school has not linked a student record to this account yet."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(_with_payments(student))
+
+
+class PortalChildrenView(APIView):
+    permission_classes = [IsParent]
+
+    @extend_schema(responses=None)
+    def get(self, request):
+        return Response([_with_payments(s) for s in selectors.children_of(request.user.school_id, request.user.pk)])
 
 
 class StudentListCreateView(APIView):

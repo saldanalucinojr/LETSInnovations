@@ -19,6 +19,10 @@ class Student(models.Model):
     guardian_phone = models.CharField(max_length=40, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     created_at = models.DateTimeField(auto_now_add=True)
+    # The student's own log in, if the school gave one. A parent account sees the students pointing at it.
+    # shortcut: one parent account per student, add a many-to-many when a student needs two parent logins.
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="student_record")
+    parent = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="children")
 
     class Meta:
         ordering = ["name", "id"]

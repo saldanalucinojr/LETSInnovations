@@ -1,5 +1,6 @@
 import { api, ApiError } from "./api.js";
 import "./password-eye.js";
+import { homeFor } from "./home.js";
 const $ = (id) => document.getElementById(id);
 const money = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmt = (cents) => money.format(cents / 100);
@@ -103,7 +104,7 @@ $("login-form").addEventListener("submit", async (e) => {
   try {
     const me = await api("POST", "/auth/login/", { email: $("email").value.trim(), password: $("password").value });
     if (me.must_change_password) { location.href = "change-password.html"; return; }
-    location.href = me.is_super_admin ? "admin.html" : me.role === "Cashier" ? "cashier.html" : "school.html";
+    location.href = homeFor(me);
   } catch (err) {
     status.className = "status";
     status.textContent = err instanceof ApiError ? err.message : NO_SERVER;

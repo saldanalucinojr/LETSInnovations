@@ -30,6 +30,22 @@ class IsSchoolAdmin(BasePermission):
         )
 
 
+def _school_role(role, who):
+    class _Permission(BasePermission):
+        message = f"Only {who} can do this."
+
+        def has_permission(self, request, view):
+            user = request.user
+            return bool(user and user.is_authenticated and user.is_active and not user.is_superuser and user.school_id
+                        and user.groups.filter(name=role).exists())
+
+    return _Permission
+
+
+IsStudent = _school_role(roles.STUDENT, "a student")
+IsParent = _school_role(roles.PARENT, "a parent")
+
+
 class IsCashier(BasePermission):
     """An active Cashier who belongs to a school. Every cashier query is then filtered by that school."""
 
