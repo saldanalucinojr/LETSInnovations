@@ -1,6 +1,7 @@
 // Student dashboard. The API only ever returns the record linked to this student's own account.
 import { api, ApiError } from "./api.js";
 import { icon, statCards } from "./charts.js";
+import { keepFresh, weekGrid } from "./timetable.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -20,14 +21,14 @@ const VIEWS = {
   dashboard: { title: "Dashboard", sub: "Overview of academic activities", icon: "grid" },
   profile: { title: "My Profile", sub: "Personal information and student details", icon: "user" },
   subjects: { title: "My Subjects", sub: "Enrolled subjects and teachers", icon: "book", soon: "My Subjects is not built yet. It will list the subjects you are enrolled in and who teaches them." },
-  schedule: { title: "Class Schedule", sub: "Daily and weekly class schedules", icon: "calendar", soon: "Class Schedule is not built yet. It will show your classes for each day and week." },
+  schedule: { title: "Class Schedule", sub: "Daily and weekly class schedules", icon: "calendar" },
   attendance: { title: "My Attendance", sub: "Attendance and absence records", icon: "check", soon: "My Attendance is not built yet. It will show the days you were present or absent." },
   grades: { title: "My Grades", sub: "Subject grades and report cards", icon: "cap", soon: "My Grades is not built yet. Your subject grades and report cards will appear here." },
   payments: { title: "My Payments", sub: "Tuition fees, balances and payment history", icon: "wallet" },
   announcements: { title: "Announcements", sub: "School news and announcements", icon: "bell", soon: "Announcements are not built yet. News from your school will appear here." },
 };
 
-let me, rec, current = "dashboard";
+let me, rec, tt = null, current = "dashboard";
 
 function renderNav() {
   $("nav-list").replaceChildren(...Object.entries(VIEWS).map(([name, v]) => el("li", {}, el("a", { class: "nav-item", href: `#${name}`, "aria-current": current === name ? "page" : null },
@@ -77,16 +78,25 @@ function payments() {
     el("p", { class: "read-note" }, "Balances and amounts due are not tracked yet. This shows what the school has received.")];
 }
 
+const schedule = () => [tt?.slots.length
+  ? el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, `Section ${tt.section}`), el("span", { class: "panel-note" }, plural(tt.slots.length, "class period") + " a week")),
+      weekGrid(tt.slots, { line: (s) => s.teacher_name }),
+      el("p", { class: "read-note" }, "This is your section's timetable. When the school changes it, this page updates by itself."))
+  : el("section", { class: "panel soon-card" }, el("h2", {}, tt?.section ? "No classes on the timetable yet" : "You are not in a section yet"),
+      el("p", {}, tt?.section ? "Your school has not added classes for your section. They appear here as soon as it does." : "Your school office puts each student in a section. Your timetable appears here once it does."))];
+
 const soon = (v) => [el("section", { class: "panel soon-card" }, el("h2", {}, `${v.title} is coming`), el("p", {}, v.soon), el("a", { class: "btn btn-outline", href: "#dashboard" }, "Back to the dashboard"))];
 
-function show() {
+async function show() {
   current = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard";
   const v = VIEWS[current];
   renderNav();
   $("title").textContent = current === "dashboard" ? `Welcome, ${rec.name.split(/\s+/)[0]}` : v.title;
   $("subtitle").textContent = v.sub;
   document.title = `${v.title} — Student`;
-  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, profile, payments }[current]()));
+  if (current === "schedule") tt = await api("GET", "/portal/student/timetable/");
+  if (current !== (VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard")) return; // moved on while loading
+  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, profile, payments, schedule }[current]()));
 }
 
 export async function startStudent(user) {
@@ -102,5 +112,6 @@ export async function startStudent(user) {
     throw e;
   }
   addEventListener("hashchange", show);
+  keepFresh(() => current === "schedule", show);
   show();
 }

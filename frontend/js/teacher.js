@@ -1,6 +1,7 @@
 // Teacher dashboard. The API gives a teacher the school's students without money or log in details.
 import { api } from "./api.js";
 import { bars, icon, statCards } from "./charts.js";
+import { keepFresh, weekGrid } from "./timetable.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -20,12 +21,12 @@ const VIEWS = {
   students: { title: "My Students", sub: "View student profiles and records", icon: "users" },
   attendance: { title: "Attendance", sub: "Record and manage student attendance", icon: "check", soon: "Attendance is not built yet. It will let you mark who is present in each class, every day." },
   grades: { title: "Grades & Exams", sub: "Encode grades and manage assessments", icon: "clipboard", soon: "Grades & Exams is not built yet. It will let you encode grades and set up assessments." },
-  schedule: { title: "Class Schedule", sub: "View teaching schedule", icon: "calendar", soon: "Class Schedule is not built yet. It will show when and where you teach each week." },
+  schedule: { title: "Class Schedule", sub: "View teaching schedule", icon: "calendar" },
   announcements: { title: "Announcements", sub: "View school announcements", icon: "bell", soon: "Announcements are not built yet. Notices from your school will appear here." },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
 
-let me, students = [], current = "dashboard";
+let me, students = [], slots = [], current = "dashboard";
 
 function renderNav() {
   const item = (name, v, sub = true) => el("a", { class: "nav-item", href: `#${name}`, "aria-current": current === name ? "page" : null },
@@ -59,7 +60,7 @@ function dashboard() {
     el("div", { class: "panels even" },
       el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Students by grade")), chart),
       el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Newest students"), el("a", { class: "panel-note", href: "#students" }, "See all")), list)),
-    el("p", { class: "read-note" }, "Classes, attendance, grades and your schedule are marked Soon in the menu. They show here when your school turns them on.")];
+    el("p", { class: "read-note" }, "Classes, attendance and grades are marked Soon in the menu. They show here when your school turns them on.")];
 }
 
 function studentsView() {
@@ -95,6 +96,13 @@ function studentsView() {
 const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")),
   el("dl", { class: "kv" }, ...[["Name", me.name], ["Log in name", me.email], ["Role", "Teacher"], ["School", me.school_name]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])))];
 
+const schedule = () => [slots.length
+  ? el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your week"), el("span", { class: "panel-note" }, plural(slots.length, "class period") + " a week")),
+      weekGrid(slots, { line: (s) => s.section_name }),
+      el("p", { class: "read-note" }, "Only the subjects the school assigned to you. When the school changes the timetable, this page updates by itself."))
+  : el("section", { class: "panel soon-card" }, el("h2", {}, "No classes on your schedule yet"),
+      el("p", {}, "The school admin builds the timetable and assigns you to subjects. Your classes appear here as soon as they do."))];
+
 const soon = (v) => [el("section", { class: "panel soon-card" }, el("h2", {}, `${v.title} is coming`), el("p", {}, v.soon), el("a", { class: "btn btn-outline", href: "#dashboard" }, "Back to the dashboard"))];
 
 async function show() {
@@ -106,8 +114,9 @@ async function show() {
   $("subtitle").textContent = current === "dashboard" ? `${me.school_name}. ${v.sub}.` : v.sub;
   document.title = `${v.title} — Teacher`;
   if (current === "dashboard" || current === "students") students = await api("GET", "/portal/teacher/students/");
+  if (current === "schedule") slots = await api("GET", "/portal/teacher/timetable/");
   if (current !== (VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard")) return; // moved on while loading
-  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, students: studentsView, profile }[current]()));
+  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, students: studentsView, schedule, profile }[current]()));
 }
 
 export async function startTeacher(user) {
@@ -115,5 +124,6 @@ export async function startTeacher(user) {
   $("school-tag").textContent = "Teacher Portal";
   $("signout").prepend(icon("logout", 22));
   addEventListener("hashchange", show);
+  keepFresh(() => current === "schedule", show);
   await show();
 }

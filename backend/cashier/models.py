@@ -23,6 +23,8 @@ class Student(models.Model):
     # shortcut: one parent account per student, add a many-to-many when a student needs two parent logins.
     user = models.OneToOneField(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="student_record")
     parent = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="children")
+    # The section the student sits in. It decides which timetable the student and their parent see.
+    section = models.ForeignKey("academics.Section", null=True, blank=True, on_delete=models.SET_NULL, related_name="students")
 
     class Meta:
         ordering = ["name", "id"]

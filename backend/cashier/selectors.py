@@ -12,7 +12,7 @@ from .models import Payment, PaymentLine, Student
 
 
 def students_of(school_id, q=""):
-    qs = Student.objects.filter(school_id=school_id).select_related("user").annotate(
+    qs = Student.objects.filter(school_id=school_id).select_related("user", "section").annotate(
         total_paid=Coalesce(
             Sum("payments__amount", filter=Q(payments__status=Payment.Status.POSTED)),
             Value(Decimal("0.00")),

@@ -1,0 +1,163 @@
+from rest_framework import serializers
+
+from . import selectors
+from .models import Section, SectionSubject, SchoolYear, Subject, TimetableSlot
+
+
+class YearSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = SchoolYear
+        fields = ["id", "name", "is_current"]
+
+
+class SubjectSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Subject
+        fields = ["id", "name"]
+
+
+class SectionSubjectSerializer(serializers.ModelSerializer):
+    subject_name = serializers.CharField(source="subject.name", read_only=True)
+    teacher_name = serializers.CharField(source="teacher.name", read_only=True, default=None)
+
+    class Meta:
+        model = SectionSubject
+        fields = ["id", "subject", "subject_name", "teacher", "teacher_name"]
+
+
+class SectionSerializer(serializers.ModelSerializer):
+    adviser_name = serializers.CharField(source="adviser.name", read_only=True, default=None)
+    subjects = SectionSubjectSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Section
+        fields = ["id", "school_year", "grade_level", "name", "adviser", "adviser_name", "subjects"]
+
+
+# ---- input ----
+class _TeacherField(serializers.IntegerField):
+    """A teacher id; it must be a Teacher of the caller's own school."""
+
+    def __init__(self, **kw):
+        super().__init__(allow_null=True, **kw)
+
+    def to_internal_value(self, data):
+        pk = super().to_internal_value(data)
+        teacher = selectors.teachers_of(self.context["school_id"]).filter(pk=pk).first()
+        if teacher is None:
+            raise serializers.ValidationError("Choose a teacher of this school.")
+        return teacher
+
+
+class YearWriteSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=20)
+    is_current = serializers.BooleanField(required=False)
+
+    def validate_name(self, value):
+        value = value.strip()
+        clash = selectors.years_of(self.context["school_id"]).filter(name__iexact=value).exclude(pk=self.context.get("exclude_id"))
+        if clash.exists():
+            raise serializers.ValidationError("This school year already exists.")
+        return value
+
+
+class SubjectWriteSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=80)
+
+    def validate_name(self, value):
+        value = value.strip()
+        clash = selectors.subjects_of(self.context["school_id"]).filter(name__iexact=value).exclude(pk=self.context.get("exclude_id"))
+        if clash.exists():
+            raise serializers.ValidationError("This subject already exists.")
+        return value
+
+
+class SectionWriteSerializer(serializers.Serializer):
+    school_year = serializers.IntegerField()
+    grade_level = serializers.CharField(max_length=20)
+    name = serializers.CharField(max_length=60)
+    adviser = _TeacherField(required=False)
+
+    def validate_school_year(self, value):
+        return selectors.get_year_or_404(self.context["school_id"], value)
+
+    def validate(self, attrs):
+        section = self.context.get("section")
+        year = attrs.get("school_year") or (section and section.school_year)
+        grade = attrs.get("grade_level", section and section.grade_level)
+        name = attrs.get("name", section and section.name)
+        clash = year.sections.filter(grade_level=grade, name__iexact=name.strip())
+        if section:
+            clash = clash.exclude(pk=section.pk)
+        if clash.exists():
+            raise serializers.ValidationError({"name": "This section already exists for that grade level and school year."})
+        adviser = attrs["adviser"] if "adviser" in attrs else (section and section.adviser)
+        if adviser and ("adviser" in attrs or "school_year" in attrs):  # one adviser section per teacher in a school year
+            has = year.sections.filter(adviser=adviser)
+            if section:
+                has = has.exclude(pk=section.pk)
+            other = has.first()
+            if other:
+                raise serializers.ValidationError({"adviser": f"{adviser.name} is already the adviser of {other.grade_level} {other.name}. Choose another teacher."})
+        return attrs
+
+
+class SectionSubjectWriteSerializer(serializers.Serializer):
+    section = serializers.IntegerField(required=False)
+    subject = serializers.IntegerField(required=False)
+    teacher = _TeacherField(required=False)
+
+    def validate_section(self, value):
+        return selectors.get_section_or_404(self.context["school_id"], value)
+
+    def validate_subject(self, value):
+        return selectors.get_subject_or_404(self.context["school_id"], value)
+
+    def validate(self, attrs):
+        if self.context.get("creating"):
+            if "section" not in attrs or "subject" not in attrs:
+                raise serializers.ValidationError("Choose a section and a subject.")
+            if SectionSubject.objects.filter(section=attrs["section"], subject=attrs["subject"]).exists():
+                raise serializers.ValidationError({"subject": "This subject is already in the section."})
+        return attrs
+
+
+class SlotSerializer(serializers.ModelSerializer):
+    """A period as every dashboard shows it. The teacher and subject come from the section, so a change there shows here."""
+
+    section = serializers.IntegerField(source="section_subject.section_id", read_only=True)
+    section_name = serializers.SerializerMethodField()
+    subject_name = serializers.CharField(source="section_subject.subject.name", read_only=True)
+    teacher = serializers.IntegerField(source="section_subject.teacher_id", read_only=True)
+    teacher_name = serializers.CharField(source="section_subject.teacher.name", read_only=True, default=None)
+    start_time = serializers.TimeField(format="%H:%M")
+    end_time = serializers.TimeField(format="%H:%M")
+
+    class Meta:
+        model = TimetableSlot
+        fields = ["id", "section_subject", "section", "section_name", "subject_name", "teacher", "teacher_name", "day", "start_time", "end_time", "room"]
+
+    def get_section_name(self, obj):
+        s = obj.section_subject.section
+        return f"{s.grade_level} {s.name}"
+
+
+class SlotWriteSerializer(serializers.Serializer):
+    section_subject = serializers.IntegerField(required=False)
+    day = serializers.IntegerField(min_value=0, max_value=5, required=False)
+    start_time = serializers.TimeField(required=False)
+    end_time = serializers.TimeField(required=False)
+    room = serializers.CharField(max_length=40, required=False, allow_blank=True)
+
+    def validate_section_subject(self, value):
+        return selectors.get_section_subject_or_404(self.context["school_id"], value)
+
+    def validate(self, attrs):
+        slot = self.context.get("slot")
+        if not slot and not {"section_subject", "day", "start_time", "end_time"} <= attrs.keys():
+            raise serializers.ValidationError("Choose a subject, a day, a start time and an end time.")
+        start = attrs.get("start_time", slot and slot.start_time)
+        end = attrs.get("end_time", slot and slot.end_time)
+        if end <= start:
+            raise serializers.ValidationError({"end_time": "The period must end after it starts."})
+        return attrs

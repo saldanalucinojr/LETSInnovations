@@ -7,6 +7,8 @@ import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
 import { area, bars, icon, statCards } from "./charts.js";
+import { makeAcademics } from "./academics.js";
+import { setSection } from "./sections.js";
 
 const ROLES = ["School admin", "Teacher", "Registrar", "Cashier", "Student", "Parent"];
 const STAFF_ROLES = ["Teacher", "Registrar", "Cashier"]; // the employees the school admin adds on Teachers & Staff, one button each
@@ -33,7 +35,7 @@ const VIEWS = {
   staff: { title: "Teachers & Staff", sub: "Teachers, registrars, school cashiers and other employees", icon: "cap" },
   attendance: { title: "Attendance", sub: "Student and teacher attendance", icon: "calendar", soon: "Attendance is not built yet. It will record who was present each day, for students and for teachers.", go: ["students", "See students"] },
   finance: { title: "Accounting & Finance", sub: "Tuition, payments and receipts", icon: "wallet" },
-  academics: { title: "Academics", sub: "School year, sections, subjects and grades", icon: "book", soon: "Academics is not built yet. It will hold the school year, sections, subjects and grades.", go: ["dashboard", "Back to the dashboard"] },
+  academics: { title: "Academics", sub: "School year, sections, subjects and grades", icon: "book" },
   reports: { title: "Reports", sub: "Student, academic and financial reports", icon: "chart", soon: "Reports are not built yet. Until then, Accounting & Finance shows what you collected, by month and by category.", go: ["finance", "Open Accounting & Finance"] },
   settings: { title: "Settings", sub: "School profile, accounts and permissions", icon: "gear" },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
@@ -53,8 +55,9 @@ async function loadCore() {
 // Each section loads what it shows every time it opens, so cashiers' new receipts appear without a reload.
 const LOADERS = {
   dashboard: async () => { [state.summary, state.latest] = await Promise.all([api("GET", "/school/summary/"), api("GET", "/school/payments/?limit=6"), loadCore()]); },
-  students: async () => { [state.students] = await Promise.all([api("GET", "/school/students/"), loadCore()]); }, // shortcut: whole list, add paging when a school has thousands of students
+  students: async () => { [state.students, state.academics] = await Promise.all([api("GET", "/school/students/"), api("GET", "/school/academics/"), loadCore()]); }, // shortcut: whole list, add paging when a school has thousands of students
   staff: loadCore,
+  academics: async () => { await Promise.all([academics.load(), loadCore()]); },
   finance: async () => { [state.summary, state.payments] = await Promise.all([api("GET", "/school/summary/"), api("GET", "/school/payments/?limit=100")]); },
   settings: loadCore,
 };
@@ -103,6 +106,7 @@ function renderHead() {
     : v.sub;
   $("add-student").hidden = $("add-parent").hidden = current !== "students";
   $("add-teacher").hidden = $("add-registrar").hidden = $("add-cashier").hidden = current !== "staff";
+  $("add-section").hidden = $("add-subject").hidden = $("add-year").hidden = current !== "academics";
   document.title = `${v.title} — ${s ? s.name : "School admin"}`;
 }
 
@@ -169,7 +173,7 @@ function renderStudents() {
     (!q || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(q))) && (!status || s.status === status) && (!gradeSel.value || s.grade === gradeSel.value));
   $("stu-rows").replaceChildren(...rows.map((s) => el("tr", {},
     el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.student_no)),
-    el("td", { "data-label": "Grade" }, s.grade || "None"),
+    el("td", { "data-label": "Grade" }, s.grade || "None", s.section_name ? el("span", { class: "u-email" }, s.section_name) : ""),
     el("td", { "data-label": "Guardian" }, s.guardian_name ? `${s.guardian_name}${s.guardian_phone ? `, ${s.guardian_phone}` : ""}` : "None"),
     el("td", { "data-label": "Log in" }, s.login || "None"),
     el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
@@ -289,11 +293,11 @@ function renderSoon() {
 
 const RENDERS = {
   dashboard: renderDashboard, students: renderStudents, staff: renderStaff, finance: renderFinance, settings: renderSettings, profile: renderProfile,
-  enrollment: renderSoon, attendance: renderSoon, academics: renderSoon, reports: renderSoon,
+  enrollment: renderSoon, attendance: renderSoon, academics: () => academics.render(), reports: renderSoon,
 };
 
 /* ---------- dialogs ---------- */
-["user-dialog", "student-dialog", "confirm-dialog"].forEach((id) => lockDialog($(id)));
+["user-dialog", "student-dialog", "confirm-dialog", "ac-dialog", "ac-sub-dialog"].forEach((id) => lockDialog($(id)));
 
 function ask(title, text, ok) {
   return new Promise((resolve) => {
@@ -375,6 +379,11 @@ $("user-form").addEventListener("submit", async (e) => {
 $("add-teacher").addEventListener("click", () => openUserDialog(null, "Teacher"));
 $("add-registrar").addEventListener("click", () => openUserDialog(null, "Registrar"));
 $("add-cashier").addEventListener("click", () => openUserDialog(null, "Cashier"));
+
+const academics = makeAcademics({ $, el, commit, ask, toast, teachers: () => state.users.filter((u) => u.role === "Teacher" && u.status !== "Suspended") });
+$("add-section").addEventListener("click", () => academics.addSection());
+$("add-subject").addEventListener("click", () => academics.addSubject());
+$("add-year").addEventListener("click", () => academics.addYear());
 $("add-parent").addEventListener("click", () => openUserDialog(null, "Parent"));
 let editingStudent = null;
 function openStudentDialog(s = null) {
@@ -384,6 +393,8 @@ function openStudentDialog(s = null) {
   $("st-name").value = s?.name ?? ""; $("st-no").value = s?.student_no ?? "";
   $("st-guardian").value = s?.guardian_name ?? ""; $("st-phone").value = s?.guardian_phone ?? ""; $("st-login").value = "";
   setGrade($("st-grade"), s?.grade ?? "");
+  const yr = new Map((state.academics?.years ?? []).map((y) => [y.id, y.name]));
+  setSection($("st-section"), state.academics?.sections ?? [], s?.section, (x) => yr.get(x.school_year));
   $("st-login-label").hidden = !!s; // a log in is set when the student is added; afterwards use Reset password
   $("student-error").textContent = "";
   $("student-dialog").showModal();
@@ -397,7 +408,7 @@ $("student-form").addEventListener("submit", async (e) => {
   if (!name) { err.textContent = "Enter the student’s full name."; $("st-name").focus(); return; }
   if (!no) { err.textContent = "Enter the student number."; $("st-no").focus(); return; }
   if (login && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(login) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(login)) { err.textContent = "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."; $("st-login").focus(); return; }
-  const body = { name, student_no: no, grade: $("st-grade").value.trim(), guardian_name: $("st-guardian").value.trim(), guardian_phone: $("st-phone").value.trim() };
+  const body = { name, student_no: no, grade: $("st-grade").value.trim(), guardian_name: $("st-guardian").value.trim(), guardian_phone: $("st-phone").value.trim(), section: $("st-section").value ? Number($("st-section").value) : null };
   if (login && !editingStudent) body.login = login;
   let created;
   if (!(await commit(async () => {

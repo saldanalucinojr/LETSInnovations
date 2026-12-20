@@ -9,7 +9,16 @@ from . import selectors
 from .models import Payment, PaymentLine, Student
 
 
-class StudentSerializer(serializers.ModelSerializer):
+class SectionFields(serializers.ModelSerializer):
+    """Adds the section a student sits in to a student's output."""
+
+    section_name = serializers.SerializerMethodField()
+
+    def get_section_name(self, obj):
+        return f"{obj.section.grade_level} {obj.section.name}" if obj.section_id else ""
+
+
+class StudentSerializer(SectionFields):
     total_paid = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True, default="0.00")
     login = serializers.CharField(source="user.email", read_only=True, default="")
     user_id = serializers.IntegerField(read_only=True, default=None)
@@ -17,7 +26,7 @@ class StudentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Student
-        fields = ["id", "student_no", "name", "grade", "guardian_name", "guardian_phone", "status", "total_paid", "login", "user_id", "parent"]
+        fields = ["id", "student_no", "name", "grade", "guardian_name", "guardian_phone", "status", "total_paid", "login", "user_id", "parent", "section", "section_name"]
 
 
 class StudentWriteSerializer(serializers.Serializer):
@@ -35,15 +44,31 @@ class StudentWriteSerializer(serializers.Serializer):
         return value
 
 
-class TeacherStudentSerializer(serializers.ModelSerializer):
+class TeacherStudentSerializer(SectionFields):
     """What a teacher sees of a student. No money and no log in details."""
 
     class Meta:
         model = Student
-        fields = ["id", "student_no", "name", "grade", "guardian_name", "guardian_phone", "status"]
+        fields = ["id", "student_no", "name", "grade", "guardian_name", "guardian_phone", "status", "section", "section_name"]
 
 
-class SchoolStudentWriteSerializer(StudentWriteSerializer):
+class StaffStudentWriteSerializer(StudentWriteSerializer):
+    """What the school admin and the registrar may send: the student's details, plus the section (cashiers cannot set it)."""
+
+    section = serializers.IntegerField(required=False, allow_null=True)
+
+    def validate_section(self, value):
+        if value is None:
+            return None
+        from academics.models import Section
+
+        section = Section.objects.filter(school_id=self.context["school_id"], pk=value).first()
+        if section is None:
+            raise serializers.ValidationError("Choose a section of this school.")
+        return section
+
+
+class SchoolStudentWriteSerializer(StaffStudentWriteSerializer):
     """What a school admin may send: the student's details, plus an optional log in name for the student."""
 
     login = LoginIdField(required=False)

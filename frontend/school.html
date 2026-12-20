@@ -65,6 +65,9 @@
         <button class="btn" type="button" id="add-teacher" hidden>Add teacher</button>
         <button class="btn btn-outline" type="button" id="add-registrar" hidden>Add registrar</button>
         <button class="btn btn-outline" type="button" id="add-cashier" hidden>Add school cashier</button>
+        <button class="btn" type="button" id="add-section" hidden>Add section</button>
+        <button class="btn btn-outline" type="button" id="add-subject" hidden>Add subject</button>
+        <button class="btn btn-outline" type="button" id="add-year" hidden>Add school year</button>
       </div>
     </header>
 
@@ -112,6 +115,50 @@
           <div class="empty" id="par-empty" hidden><p>No parents yet. Select Add parent and choose their children.</p></div>
         </div>
       </section>
+    </section>
+
+    <section class="view" id="view-academics" hidden aria-label="Academics">
+      <div class="year-bar">
+        <label>School year <select id="ac-year"></select></label>
+        <div class="cell-actions" id="ac-year-actions"></div>
+      </div>
+      <div class="empty panel" id="ac-empty-year" hidden>
+        <p>Add the school year first. Sections belong to a school year.</p>
+        <button class="btn" type="button" id="ac-empty-add">Add school year</button>
+      </div>
+      <div id="ac-main">
+        <section class="panel" aria-labelledby="acs-h">
+          <div class="panel-head"><h2 id="acs-h">Sections</h2><span class="panel-note" id="ac-sections-note"></span></div>
+          <div class="table-wrap">
+            <table class="single">
+              <caption class="sr">Sections of the selected school year</caption>
+              <thead><tr><th scope="col">Grade level</th><th scope="col">Section</th><th scope="col">Adviser</th><th scope="col">Subjects and teachers</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+              <tbody id="ac-sections"></tbody>
+            </table>
+            <div class="empty" id="ac-sections-empty" hidden><p>No sections in this school year. Select Add section, then choose an adviser and add its subjects.</p></div>
+          </div>
+        </section>
+        <section class="panel" aria-labelledby="actt-h">
+          <div class="panel-head"><h2 id="actt-h">Master timetable</h2><button class="btn" type="button" id="ac-add-period">Add period</button></div>
+          <div class="tt-bar">
+            <label>Show <select id="ac-tt-filter"></select></label>
+            <p class="panel-note" id="ac-tt-note"></p>
+          </div>
+          <div id="ac-tt-grid"></div>
+          <p class="read-note">One timetable for the whole school. Each teacher sees their own classes, and each student and parent sees their section's classes. Every change shows on their dashboards by itself.</p>
+        </section>
+        <section class="panel" aria-labelledby="acj-h">
+          <div class="panel-head"><h2 id="acj-h">Subjects</h2><span class="panel-note">The school's subject list, used by every section</span></div>
+          <div class="table-wrap">
+            <table class="single">
+              <caption class="sr">Subjects</caption>
+              <thead><tr><th scope="col">Subject</th><th scope="col">Taught in</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+              <tbody id="ac-subjects"></tbody>
+            </table>
+            <div class="empty" id="ac-subjects-empty" hidden><p>No subjects yet. Select Add subject, then put it in a section and choose its teacher.</p></div>
+          </div>
+        </section>
+      </div>
     </section>
 
     <section class="view" id="view-staff" hidden aria-label="Teachers and staff">
@@ -239,6 +286,7 @@
     <label>Full name <input id="st-name" required autocomplete="off"></label>
     <label>Student number <input id="st-no" required autocomplete="off"></label>
     <label>Grade <select id="st-grade"></select></label>
+    <label>Section <select id="st-section"></select></label>
     <label>Guardian name <input id="st-guardian" autocomplete="off"></label>
     <label>Guardian phone <input id="st-phone" autocomplete="off" inputmode="tel"></label>
     <label id="st-login-label">Student log in name <input id="st-login" autocomplete="off" autocapitalize="none" spellcheck="false">
@@ -248,6 +296,29 @@
       <button class="btn btn-outline" type="button" data-close>Cancel</button>
       <button class="btn" type="submit" id="student-submit">Add student</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="ac-dialog" aria-labelledby="ac-title">
+  <form id="ac-form" novalidate>
+    <h2 id="ac-title"></h2>
+    <div id="ac-fields"></div>
+    <p class="form-error" id="ac-error" role="alert"></p>
+    <div class="dlg-actions">
+      <button class="btn btn-danger" type="button" id="ac-remove" hidden>Remove period</button>
+      <button class="btn btn-outline" type="button" data-close>Cancel</button>
+      <button class="btn" type="submit" id="ac-submit"></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="ac-sub-dialog" class="wide" aria-labelledby="ac-sub-title">
+  <form method="dialog" novalidate>
+    <h2 id="ac-sub-title"></h2>
+    <ul class="sub-list" id="ac-sub-list"></ul>
+    <div class="sub-add" id="ac-sub-add"></div>
+    <p class="form-error" id="ac-sub-error" role="alert"></p>
+    <div class="dlg-actions"><button class="btn btn-outline" type="button" data-close>Close</button></div>
   </form>
 </dialog>
 

@@ -11,6 +11,7 @@ from .serializers import (
     PaymentSerializer,
     PaymentWriteSerializer,
     SchoolStudentWriteSerializer,
+    StaffStudentWriteSerializer,
     StudentSerializer,
     StudentWriteSerializer,
     TeacherStudentSerializer,
@@ -61,10 +62,10 @@ class SchoolStudentsView(APIView):
 class SchoolStudentDetailView(APIView):
     permission_classes = [IsSchoolAdmin]
 
-    @extend_schema(request=StudentWriteSerializer, responses=StudentSerializer)
+    @extend_schema(request=StaffStudentWriteSerializer, responses=StudentSerializer)
     def patch(self, request, pk):
         student = selectors.get_student_or_404(request.user.school_id, pk)
-        serializer = StudentWriteSerializer(data=request.data, partial=True, context=_ctx(request, student_id=student.pk))
+        serializer = StaffStudentWriteSerializer(data=request.data, partial=True, context=_ctx(request, student_id=student.pk))
         serializer.is_valid(raise_exception=True)
         services.update_student_as_admin(actor=request.user, student=student, data=serializer.validated_data)
         return Response(StudentSerializer(selectors.get_student_or_404(request.user.school_id, pk)).data)
@@ -125,9 +126,9 @@ class RegistrarStudentsView(APIView):
     def get(self, request):
         return Response(TeacherStudentSerializer(selectors.students_of(request.user.school_id, request.query_params.get("q", "")), many=True).data)
 
-    @extend_schema(request=StudentWriteSerializer, responses={201: TeacherStudentSerializer})
+    @extend_schema(request=StaffStudentWriteSerializer, responses={201: TeacherStudentSerializer})
     def post(self, request):
-        serializer = StudentWriteSerializer(data=request.data, context=_ctx(request))
+        serializer = StaffStudentWriteSerializer(data=request.data, context=_ctx(request))
         serializer.is_valid(raise_exception=True)
         student = services.create_student(actor=request.user, **serializer.validated_data)
         return Response(TeacherStudentSerializer(student).data, status=status.HTTP_201_CREATED)
@@ -136,10 +137,10 @@ class RegistrarStudentsView(APIView):
 class RegistrarStudentDetailView(APIView):
     permission_classes = [IsRegistrar]
 
-    @extend_schema(request=StudentWriteSerializer, responses=TeacherStudentSerializer)
+    @extend_schema(request=StaffStudentWriteSerializer, responses=TeacherStudentSerializer)
     def patch(self, request, pk):
         student = selectors.get_student_or_404(request.user.school_id, pk)
-        serializer = StudentWriteSerializer(data=request.data, partial=True, context=_ctx(request, student_id=student.pk))
+        serializer = StaffStudentWriteSerializer(data=request.data, partial=True, context=_ctx(request, student_id=student.pk))
         serializer.is_valid(raise_exception=True)
         services.update_student(student=student, data=serializer.validated_data)
         return Response(TeacherStudentSerializer(student).data)

@@ -1,0 +1,218 @@
+from rest_framework.test import APIClient
+
+from accounts import tests as base
+from academics.models import Section, SectionSubject, SchoolYear, Subject
+
+BASE = "/api/v1/school/academics/"
+
+
+class AcademicsTestCase(base.ApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.teacher_a = base.make_user("t@a.example", self.school_a, "Teacher")
+        self.teacher_b = base.make_user("t@b.example", self.school_b, "Teacher")
+        self.admin_b = base.make_user("admin@b.example", self.school_b, "School admin")
+        base.sign_in_as(self.client, self.admin_a)
+        self.client_b = APIClient()
+        base.sign_in_as(self.client_b, self.admin_b)
+
+    def post(self, path, body, client=None):
+        return (client or self.client).post(BASE + path, body, format="json")
+
+    def year(self, name="2026-2027", client=None):
+        return self.post("years/", {"name": name}, client).json()["id"]
+
+
+class YearTests(AcademicsTestCase):
+    def test_first_year_is_current_and_only_one_stays_current(self):
+        a = self.post("years/", {"name": "2025-2026"}).json()
+        b = self.post("years/", {"name": "2026-2027", "is_current": True}).json()
+        self.assertTrue(a["is_current"] and b["is_current"])  # a was current when returned
+        self.assertEqual(list(SchoolYear.objects.filter(school=self.school_a, is_current=True).values_list("name", flat=True)), ["2026-2027"])
+
+    def test_duplicate_name_refused_but_other_school_may_reuse_it(self):
+        self.year()
+        self.assertEqual(self.post("years/", {"name": "2026-2027"}).status_code, 400)
+        self.assertEqual(self.post("years/", {"name": "2026-2027"}, self.client_b).status_code, 201)
+
+    def test_year_with_sections_cannot_be_deleted(self):
+        y = self.year()
+        self.post("sections/", {"school_year": y, "grade_level": "Grade 1", "name": "Rose"})
+        self.assertEqual(self.client.delete(f"{BASE}years/{y}/").status_code, 400)
+        Section.objects.all().delete()
+        self.assertEqual(self.client.delete(f"{BASE}years/{y}/").status_code, 204)
+
+
+class SectionTests(AcademicsTestCase):
+    def test_section_with_adviser_and_subjects(self):
+        y = self.year()
+        s = self.post("sections/", {"school_year": y, "grade_level": "Grade 1", "name": "Rose", "adviser": self.teacher_a.pk})
+        self.assertEqual((s.status_code, s.json()["adviser_name"]), (201, self.teacher_a.name))
+        sid = s.json()["id"]
+        sub = self.post("subjects/", {"name": "Math"}).json()["id"]
+        link = self.post("section-subjects/", {"section": sid, "subject": sub, "teacher": self.teacher_a.pk})
+        self.assertEqual((link.status_code, link.json()["subject_name"]), (201, "Math"))
+        self.assertEqual(self.post("section-subjects/", {"section": sid, "subject": sub}).status_code, 400)  # already in
+        body = self.client.get(BASE).json()
+        self.assertEqual(body["sections"][0]["subjects"][0]["teacher_name"], self.teacher_a.name)
+        self.assertEqual(self.client.patch(f"{BASE}section-subjects/{link.json()['id']}/", {"teacher": None}, format="json").json()["teacher"], None)
+
+    def test_duplicate_section_refused(self):
+        y = self.year()
+        self.post("sections/", {"school_year": y, "grade_level": "Grade 1", "name": "Rose"})
+        self.assertEqual(self.post("sections/", {"school_year": y, "grade_level": "Grade 1", "name": "rose"}).status_code, 400)
+        self.assertEqual(self.post("sections/", {"school_year": y, "grade_level": "Grade 2", "name": "Rose"}).status_code, 201)
+
+    def test_adviser_must_be_a_teacher_of_this_school(self):
+        y = self.year()
+        for bad in (self.teacher_b.pk, self.admin_a.pk):
+            self.assertEqual(self.post("sections/", {"school_year": y, "grade_level": "Grade 1", "name": "X", "adviser": bad}).status_code, 400)
+
+    def test_removing_a_teacher_leaves_the_section_unassigned(self):
+        y = self.year()
+        sid = self.post("sections/", {"school_year": y, "grade_level": "Grade 1", "name": "Rose", "adviser": self.teacher_a.pk}).json()["id"]
+        self.teacher_a.delete()
+        self.assertIsNone(Section.objects.get(pk=sid).adviser)
+
+    def test_deleting_a_section_or_subject_clears_the_links(self):
+        y = self.year()
+        sid = self.post("sections/", {"school_year": y, "grade_level": "Grade 1", "name": "Rose"}).json()["id"]
+        sub = self.post("subjects/", {"name": "Math"}).json()["id"]
+        self.post("section-subjects/", {"section": sid, "subject": sub})
+        self.assertEqual(self.client.delete(f"{BASE}subjects/{sub}/").status_code, 204)
+        self.assertEqual(SectionSubject.objects.count(), 0)
+        self.assertEqual(self.client.delete(f"{BASE}sections/{sid}/").status_code, 204)
+
+
+class IsolationTests(AcademicsTestCase):
+    def test_other_school_cannot_read_or_change_anything(self):
+        y = self.year()
+        sid = self.post("sections/", {"school_year": y, "grade_level": "Grade 1", "name": "Rose"}).json()["id"]
+        sub = self.post("subjects/", {"name": "Math"}).json()["id"]
+        body = self.client_b.get(BASE).json()
+        self.assertEqual((body["years"], body["sections"], body["subjects"]), ([], [], []))
+        for method, path in (("patch", f"years/{y}/"), ("delete", f"years/{y}/"), ("patch", f"sections/{sid}/"), ("delete", f"sections/{sid}/"),
+                             ("patch", f"subjects/{sub}/"), ("delete", f"subjects/{sub}/")):
+            self.assertEqual(getattr(self.client_b, method)(BASE + path, {"name": "x"}, format="json").status_code, 404, path)
+        self.assertEqual(self.post("sections/", {"school_year": y, "grade_level": "Grade 1", "name": "Mine"}, self.client_b).status_code, 404)
+        yb = self.year("2026-2027", self.client_b)
+        self.assertEqual(self.post("section-subjects/", {"section": sid, "subject": sub}, self.client_b).status_code, 404)
+        self.assertEqual(Section.objects.filter(school=self.school_b).count(), 0)
+        self.assertTrue(yb)
+
+    def test_only_the_school_admin_may_use_it(self):
+        for role in ("Teacher", "Cashier", "Registrar"):
+            c = APIClient()
+            base.sign_in_as(c, base.make_user(f"{role}@a.example", self.school_a, role))
+            self.assertEqual(c.get(BASE).status_code, 403, role)
+            self.assertEqual(c.post(BASE + "years/", {"name": "2030"}, format="json").status_code, 403, role)
+
+
+class TimetableTests(AcademicsTestCase):
+    def setUp(self):
+        super().setUp()
+        from cashier.models import Student
+        self.Student = Student
+        y = self.year()
+        self.s1 = self.post("sections/", {"school_year": y, "grade_level": "Grade 1", "name": "Rose"}).json()["id"]
+        self.s2 = self.post("sections/", {"school_year": y, "grade_level": "Grade 1", "name": "Lily"}).json()["id"]
+        self.math = self.post("subjects/", {"name": "Math"}).json()["id"]
+        self.sci = self.post("subjects/", {"name": "Science"}).json()["id"]
+        self.l1 = self.post("section-subjects/", {"section": self.s1, "subject": self.math, "teacher": self.teacher_a.pk}).json()["id"]
+        self.l1b = self.post("section-subjects/", {"section": self.s1, "subject": self.sci}).json()["id"]
+        self.l2 = self.post("section-subjects/", {"section": self.s2, "subject": self.math, "teacher": self.teacher_a.pk}).json()["id"]
+
+    def slot(self, link, day=0, start="08:00", end="09:00", client=None, **kw):
+        return self.post("slots/", {"section_subject": link, "day": day, "start_time": start, "end_time": end, **kw}, client)
+
+    def test_admin_builds_and_edits_the_master_timetable(self):
+        r = self.slot(self.l1, room="R1")
+        self.assertEqual((r.status_code, r.json()["subject_name"], r.json()["start_time"], r.json()["teacher_name"]), (201, "Math", "08:00", self.teacher_a.name))
+        sid = r.json()["id"]
+        self.assertEqual(self.client.patch(f"{BASE}slots/{sid}/", {"start_time": "08:30"}, format="json").json()["start_time"], "08:30")
+        self.assertEqual(len(self.client.get(BASE).json()["slots"]), 1)
+        self.assertEqual(self.client.delete(f"{BASE}slots/{sid}/").status_code, 204)
+
+    def test_bad_times_and_clashes_are_refused(self):
+        self.assertEqual(self.slot(self.l1, start="09:00", end="08:00").status_code, 400)
+        self.assertEqual(self.slot(self.l1, day=7).status_code, 400)
+        self.assertEqual(self.slot(self.l1).status_code, 201)
+        self.assertEqual(self.slot(self.l1b, start="08:30", end="09:30").status_code, 400)  # same section, overlapping
+        self.assertEqual(self.slot(self.l2, start="08:30", end="09:30").status_code, 400)  # same teacher, other section
+        self.assertEqual(self.slot(self.l2, start="09:00", end="10:00").status_code, 201)  # back to back is fine
+
+    def test_changing_the_teacher_cannot_double_book_them(self):
+        self.slot(self.l1)  # teacher_a, Mon 08:00 in Rose
+        t2 = base.make_user("t2@a.example", self.school_a, "Teacher")
+        link = self.post("section-subjects/", {"section": self.s2, "subject": self.sci, "teacher": t2.pk}).json()["id"]
+        self.assertEqual(self.slot(link).status_code, 201)  # t2, same time, other section: fine
+        bad = self.client.patch(f"{BASE}section-subjects/{link}/", {"teacher": self.teacher_a.pk}, format="json")
+        self.assertEqual(bad.status_code, 400)
+        self.assertEqual(self.client.patch(f"{BASE}section-subjects/{link}/", {"teacher": None}, format="json").status_code, 200)
+
+    def test_each_role_sees_only_its_own_schedule(self):
+        self.slot(self.l1, day=0)
+        self.slot(self.l2, day=1, start="10:00", end="11:00")
+        t2 = base.make_user("t2@a.example", self.school_a, "Teacher")
+        stu = base.make_user("stu@a.example", self.school_a, "Student")
+        par = base.make_user("par@a.example", self.school_a, "Parent")
+        mine = self.Student.objects.create(school=self.school_a, student_no="1", name="Kid", user=stu, parent=par, section_id=self.s1)
+        self.Student.objects.create(school=self.school_a, student_no="2", name="Other", section_id=self.s2)
+
+        def get(user, path):
+            c = APIClient(); base.sign_in_as(c, user); return c.get("/api/v1/portal/" + path)
+
+        days = lambda r: sorted(s["day"] for s in r.json())
+        self.assertEqual(days(get(self.teacher_a, "teacher/timetable/")), [0, 1])  # both sections he teaches
+        self.assertEqual(get(t2, "teacher/timetable/").json(), [])
+        s = get(stu, "student/timetable/").json()
+        self.assertEqual((s["section"], [x["day"] for x in s["slots"]]), ("Grade 1 Rose", [0]))
+        p = get(par, "children/timetable/").json()
+        self.assertEqual([(c["name"], len(c["slots"])) for c in p], [("Kid", 1)])
+        # a student with no section sees an empty week, not someone else's
+        self.Student.objects.filter(pk=mine.pk).update(section=None)
+        self.assertEqual(get(stu, "student/timetable/").json()["slots"], [])
+        # a change by the admin shows up on the next read
+        self.Student.objects.filter(pk=mine.pk).update(section_id=self.s2)
+        self.assertEqual([x["day"] for x in get(stu, "student/timetable/").json()["slots"]], [1])
+
+    def test_other_school_cannot_touch_slots_and_staff_cannot_write(self):
+        sid = self.slot(self.l1).json()["id"]
+        self.assertEqual(self.client_b.patch(f"{BASE}slots/{sid}/", {"room": "x"}, format="json").status_code, 404)
+        self.assertEqual(self.client_b.delete(f"{BASE}slots/{sid}/").status_code, 404)
+        self.assertEqual(self.slot(self.l1, day=2, client=self.client_b).status_code, 404)
+        c = APIClient(); base.sign_in_as(c, self.teacher_a)
+        self.assertEqual(c.post(BASE + "slots/", {}, format="json").status_code, 403)
+
+    def test_student_section_is_set_by_admin_and_registrar_only(self):
+        r = self.client.post("/api/v1/school/students/", {"student_no": "9", "name": "New", "section": self.s1}, format="json")
+        self.assertEqual((r.status_code, r.json()["section_name"]), (201, "Grade 1 Rose"))
+        sid = r.json()["id"]
+        other = self.post("years/", {"name": "2030-2031"}, self.client_b).json()["id"]
+        sec_b = self.post("sections/", {"school_year": other, "grade_level": "Grade 1", "name": "B"}, self.client_b).json()["id"]
+        self.assertEqual(self.client.patch(f"/api/v1/school/students/{sid}/", {"section": sec_b}, format="json").status_code, 400)
+        reg = APIClient(); base.sign_in_as(reg, base.make_user("reg@a.example", self.school_a, "Registrar"))
+        self.assertEqual(reg.patch(f"/api/v1/portal/registrar/students/{sid}/", {"section": self.s2}, format="json").json()["section_name"], "Grade 1 Lily")
+        cash = APIClient(); base.sign_in_as(cash, base.make_user("c@a.example", self.school_a, "Cashier"))
+        cash.patch(f"/api/v1/cashier/students/{sid}/", {"section": self.s1}, format="json")
+        self.assertEqual(self.Student.objects.get(pk=sid).section_id, self.s2)  # cashier cannot move a student
+
+
+class AdviserTests(AcademicsTestCase):
+    def test_a_teacher_advises_one_section_per_school_year(self):
+        y = self.year()
+        first = self.post("sections/", {"school_year": y, "grade_level": "Grade 1", "name": "Rose", "adviser": self.teacher_a.pk})
+        self.assertEqual(first.status_code, 201)
+        r = self.post("sections/", {"school_year": y, "grade_level": "Grade 1", "name": "Lily", "adviser": self.teacher_a.pk})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Grade 1 Rose", r.json()["adviser"][0])
+        lily = self.post("sections/", {"school_year": y, "grade_level": "Grade 1", "name": "Lily"}).json()["id"]
+        self.assertEqual(self.client.patch(f"{BASE}sections/{lily}/", {"adviser": self.teacher_a.pk}, format="json").status_code, 400)
+        # saving the section the teacher already advises is fine, and so is a new school year
+        self.assertEqual(self.client.patch(f"{BASE}sections/{first.json()['id']}/", {"name": "Rose A"}, format="json").status_code, 200)
+        self.assertEqual(self.client.patch(f"{BASE}sections/{first.json()['id']}/", {"adviser": self.teacher_a.pk}, format="json").status_code, 200)
+        y2 = self.year("2027-2028")
+        self.assertEqual(self.post("sections/", {"school_year": y2, "grade_level": "Grade 1", "name": "Rose", "adviser": self.teacher_a.pk}).status_code, 201)
+        # free the teacher and they can advise another section
+        self.client.patch(f"{BASE}sections/{first.json()['id']}/", {"adviser": None}, format="json")
+        self.assertEqual(self.client.patch(f"{BASE}sections/{lily}/", {"adviser": self.teacher_a.pk}, format="json").status_code, 200)

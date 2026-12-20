@@ -1,6 +1,7 @@
 // Parent dashboard. The API only returns the students linked to this parent's own account.
 import { api } from "./api.js";
 import { icon, statCards } from "./charts.js";
+import { keepFresh, weekGrid } from "./timetable.js";
 import { $, el, money, when, plural, kv, drawNav, soonCard, setHead } from "./portal-kit.js";
 
 const VIEWS = {
@@ -8,7 +9,7 @@ const VIEWS = {
   children: { title: "My Children", sub: "View and switch between children's profiles", icon: "users" },
   performance: { title: "Academic Performance", sub: "View grades and report cards", icon: "cap", soon: "Academic Performance is not built yet. Your children's grades and report cards will appear here." },
   attendance: { title: "Attendance", sub: "Monitor attendance and absences", icon: "check", soon: "Attendance is not built yet. It will show the days your children were present or absent." },
-  schedule: { title: "Class Schedule", sub: "View children's class schedules", icon: "calendar", soon: "Class Schedule is not built yet. It will show each child's classes by day and week." },
+  schedule: { title: "Class Schedule", sub: "View children's class schedules", icon: "calendar" },
   payments: { title: "Payments & Fees", sub: "View tuition balances and payment history", icon: "wallet" },
   announcements: { title: "Announcements", sub: "School news and important updates", icon: "bell", soon: "Announcements are not built yet. News from the school will appear here." },
   notifications: { title: "Notifications", sub: "Receive school alerts and reminders", icon: "bell", soon: "Notifications are not built yet. Alerts and reminders from the school will appear here." },
@@ -16,7 +17,7 @@ const VIEWS = {
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
 
-let me, kids = [], current = "dashboard", childId = null;
+let me, kids = [], tts = [], current = "dashboard", childId = null;
 const posted = (c) => c.payments.filter((p) => p.status === "Posted");
 const items = (p) => p.items.map((i) => i.description ? `${i.category} (${i.description})` : i.category).join(", ");
 const totalPaid = () => kids.reduce((n, c) => n + Number(c.total_paid), 0);
@@ -52,6 +53,20 @@ function childrenView() {
     el("p", { class: "read-note" }, "Wrong details? Tell the school office."))];
 }
 
+function scheduleView() {
+  if (!kids.length) return noKids();
+  const c = child();
+  const t = tts.find((x) => x.student_id === c.id);
+  const tabs = el("div", { class: "child-tabs", role: "group", "aria-label": "Choose a child" }, ...kids.map((k) =>
+    el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-pressed": String(k.id === c.id), onclick: () => { childId = k.id; show(); } }, k.name)));
+  return [kids.length > 1 ? tabs : "", t?.slots.length
+    ? el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, `${c.name}, ${t.section}`), el("span", { class: "panel-note" }, plural(t.slots.length, "class period") + " a week")),
+        weekGrid(t.slots, { line: (s) => s.teacher_name }),
+        el("p", { class: "read-note" }, "When the school changes the timetable, this page updates by itself."))
+    : el("section", { class: "panel soon-card" }, el("h2", {}, t?.section ? "No classes on the timetable yet" : `${c.name} is not in a section yet`),
+        el("p", {}, t?.section ? "The school has not added classes for this section. They appear here as soon as it does." : "The school office puts each student in a section. The timetable appears here once it does."))];
+}
+
 function paymentsView() {
   if (!kids.length) return noKids();
   const rows = kids.flatMap((c) => c.payments.map((p) => ({ ...p, child: c.name }))).sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -78,8 +93,9 @@ async function show() {
   current = VIEWS[name] ? name : "dashboard";
   const v = VIEWS[current];
   drawNav(VIEWS, current);
+  if (current === "schedule") tts = await api("GET", "/portal/children/timetable/");
   setHead(current === "dashboard" ? `Welcome, ${me.name.split(/\s+/)[0]}` : v.title, v.sub);
-  $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, children: childrenView, payments: paymentsView, profile }[current]()));
+  $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, children: childrenView, payments: paymentsView, schedule: scheduleView, profile }[current]()));
 }
 
 export async function startParent(user) {
@@ -88,5 +104,6 @@ export async function startParent(user) {
   $("signout").prepend(icon("logout", 22));
   kids = await api("GET", "/portal/children/");
   addEventListener("hashchange", show);
+  keepFresh(() => current === "schedule", show);
   await show();
 }
