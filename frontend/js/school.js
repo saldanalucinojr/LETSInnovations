@@ -3,9 +3,10 @@ import { api, ApiError } from "./api.js";
 import "./guard.js";
 import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
-import { pie, statCards } from "./charts.js";
+import { area, bars, icon, statCards } from "./charts.js";
 
 const ROLES = ["School admin", "Accountant", "Registrar", "Cashier"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -19,16 +20,42 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 
+// The sections. "soon" ones have no data behind them yet and say so.
+const VIEWS = {
+  dashboard: { title: "Dashboard", sub: "School overview and statistics", icon: "grid" },
+  students: { title: "Students", sub: "Student profiles and records", icon: "users" },
+  enrollment: { title: "Enrollment", sub: "Applications and admissions", icon: "clipboard", soon: "Enrollment is not built yet. It will hold applications and admissions. Until then, your cashiers add students on their Students screen.", go: ["students", "See students"] },
+  staff: { title: "Teachers & Staff", sub: "Employee accounts and roles", icon: "cap" },
+  attendance: { title: "Attendance", sub: "Student and teacher attendance", icon: "calendar", soon: "Attendance is not built yet. It will record who was present each day, for students and for teachers.", go: ["students", "See students"] },
+  finance: { title: "Accounting & Finance", sub: "Tuition, payments and receipts", icon: "wallet" },
+  academics: { title: "Academics", sub: "School year, sections, subjects and grades", icon: "book", soon: "Academics is not built yet. It will hold the school year, sections, subjects and grades.", go: ["dashboard", "Back to the dashboard"] },
+  reports: { title: "Reports", sub: "Student, academic and financial reports", icon: "chart", soon: "Reports are not built yet. Until then, Accounting & Finance shows what you collected, by month and by category.", go: ["finance", "Open Accounting & Finance"] },
+  settings: { title: "Settings", sub: "School profile, accounts and permissions", icon: "gear" },
+  profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
+};
+
 let me = null;
-let state = { school: null, users: [], log: [] };
-let roleFilter = ""; // "" = everyone
+let current = "dashboard";
+let state = { school: null, users: [], log: [], summary: null, latest: [], students: [], payments: [] };
 
 const toTime = (iso) => (iso ? Date.parse(iso) : null);
-async function loadAll() {
+async function loadCore() {
   const [school, users, log] = await Promise.all([api("GET", "/school/"), api("GET", "/school/users/"), api("GET", "/school/activity/")]);
-  state = { school, users: users.map((u) => ({ ...u, last: toTime(u.last_active) })), log: log.map((e) => ({ t: toTime(e.created_at), text: e.text })) };
+  state.school = school;
+  state.users = users.map((u) => ({ ...u, last: toTime(u.last_active) }));
+  state.log = log.map((e) => ({ t: toTime(e.created_at), text: e.text }));
 }
+// Each section loads what it shows every time it opens, so cashiers' new receipts appear without a reload.
+const LOADERS = {
+  dashboard: async () => { [state.summary, state.latest] = await Promise.all([api("GET", "/school/summary/"), api("GET", "/school/payments/?limit=6"), loadCore()]); },
+  students: async () => { state.students = await api("GET", "/school/students/"); }, // shortcut: whole list, add paging when a school has thousands of students
+  staff: loadCore,
+  finance: async () => { [state.summary, state.payments] = await Promise.all([api("GET", "/school/summary/"), api("GET", "/school/payments/?limit=100")]); },
+  settings: loadCore,
+};
 
+const money = (v) => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 function ago(ts) {
   if (ts == null) return "Never";
   const m = Math.floor((Date.now() - ts) / 60000);
@@ -49,37 +76,90 @@ function toast(msg) {
   toastTimer = setTimeout(() => t.classList.remove("show"), 3500);
 }
 
-/* ---------- render ---------- */
-function renderRail() {
-  const item = (role, label, n) =>
-    el("li", {}, el("button", { class: "school-btn", type: "button", "aria-current": roleFilter === role ? "true" : null, onclick: () => { roleFilter = role; $("f-role").value = role; render(); } },
-      el("span", { class: "school-name" }, label), el("span", { class: "school-sub" }, plural(n, "user"))));
-  $("role-list").replaceChildren(
-    item("", "Everyone", state.users.length),
-    ...ROLES.map((r) => item(r, r, state.users.filter((u) => u.role === r).length))
-  );
+/* ---------- navigation ---------- */
+function navItem(name, v) {
+  const a = el("a", { class: "nav-item", href: `#${name}`, "aria-current": current === name ? "page" : null },
+    icon(v.icon, 22), el("span", { class: "nav-title" }, v.title), v.soon ? el("span", { class: "nav-soon" }, "Soon") : "", el("span", { class: "nav-sub" }, v.sub));
+  return a;
+}
+function renderNav() {
+  $("nav-list").replaceChildren(...Object.entries(VIEWS).filter(([, v]) => !v.own).map(([name, v]) => el("li", {}, navItem(name, v))));
+  $("nav-profile").replaceChildren(navItem("profile", VIEWS.profile));
+  $("nav-profile").querySelector(".nav-sub").remove();
+  const out = $("signout"); if (!out.querySelector("svg")) out.prepend(icon("logout", 22));
 }
 
 function renderHead() {
+  const v = VIEWS[current];
+  $("title").textContent = v.title;
   const s = state.school;
-  $("title").textContent = s.name;
-  $("subtitle").textContent = s.status === "Suspended" ? "This school is suspended. Contact LETS Solution to restore access." : `${s.plan} plan. Signed in as ${me.name}. You manage users for this school only.`;
+  $("subtitle").textContent = current === "dashboard" && s
+    ? (s.status === "Suspended" ? "This school is suspended. Contact LETS Solution to restore access." : `${s.name}. ${s.plan} plan.`)
+    : v.sub;
+  $("add-user").hidden = current !== "staff";
+  document.title = `${v.title} — ${s ? s.name : "School admin"}`;
 }
 
-function renderStats() {
-  const n = state.users.length;
-  const count = (st) => state.users.filter((u) => u.status === st).length;
-  const pct = (x) => (n ? `${Math.round((x / n) * 100)}% of your users` : "No users yet");
+async function show(name) {
+  if (!VIEWS[name]) name = "dashboard";
+  current = name;
+  document.querySelectorAll(".view").forEach((s) => { s.hidden = s.id !== `view-${VIEWS[name].soon ? "soon" : name}`; });
+  renderNav();
+  renderHead();
+  try {
+    await LOADERS[name]?.();
+  } catch (e) {
+    return loadFailed(e);
+  }
+  if (current !== name) return; // the user moved on while this was loading
+  $("load-error").hidden = true;
+  renderHead();
+  RENDERS[name]();
+}
+function loadFailed(e) {
+  if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return location.replace("index.html");
+  $("load-error").textContent = "Could not load this section. Check the server is running, then try again.";
+  $("load-error").hidden = false;
+}
+
+/* ---------- sections ---------- */
+function renderDashboard() {
+  const { today, month } = state.summary;
+  const active = state.users.filter((u) => u.status === "Active").length;
+  const diff = Number(month.total) - Number(month.last_total);
   statCards($("stats"), [
-    { icon: "users", tone: 1, label: "Users", value: String(n), caption: `${state.school.plan} plan` },
-    { icon: "check", tone: 2, label: "Active", value: String(count("Active")), caption: pct(count("Active")) },
-    { icon: "clock", tone: 3, label: "Invited", value: String(count("Invited")), caption: "Waiting for their first log in" },
-    { icon: "ban", tone: 4, label: "Suspended", value: String(count("Suspended")), caption: pct(count("Suspended")) },
+    { icon: "users", tone: 2, label: "Active students", value: String(month.active_students), caption: "On the student list" },
+    { icon: "cap", tone: 1, label: "Staff accounts", value: String(state.users.length), caption: `${active} active` },
+    { icon: "wallet", tone: 3, label: "Collected today", value: money(today.total), caption: plural(today.count, "receipt") },
+    { icon: "chart", tone: 4, label: "Collected this month", value: money(month.total), trend: diff > 0 ? "up" : diff < 0 ? "down" : undefined,
+      caption: Number(month.last_total) > 0 ? `${money(Math.abs(diff))} ${diff >= 0 ? "more" : "less"} than last month` : "Nothing collected last month" },
   ]);
-  pie($("chart-side"), ROLES.map((r) => ({ label: r, value: state.users.filter((u) => u.role === r).length })));
+  $("year-note").textContent = String(month.year_label);
+  area($("chart-year"), MONTHS, month.year.map(Number), money);
+  bars($("chart-cat"), month.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), money);
+  $("latest").replaceChildren(...(state.latest.length ? state.latest.map(paymentRow) : [el("li", {}, "No payments yet. They appear here when a cashier posts one.")]));
+  $("activity").replaceChildren(...state.log.slice(0, 6).map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, ago(e.t)))));
+}
+const paymentRow = (p) => el("li", {},
+  el("span", {}, p.student_name, el("small", {}, `${p.receipt}, ${when(p.created_at)}`)),
+  el("span", { class: p.status === "Voided" ? "amt voided" : "amt" }, money(p.amount)));
+
+function renderStudents() {
+  const q = $("stu-q").value.trim().toLowerCase();
+  const status = $("stu-status").value;
+  const rows = state.students.filter((s) =>
+    (!q || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(q))) && (!status || s.status === status));
+  $("stu-rows").replaceChildren(...rows.map((s) => el("tr", {},
+    el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.student_no)),
+    el("td", { "data-label": "Grade" }, s.grade || "None"),
+    el("td", { "data-label": "Guardian" }, s.guardian_name ? `${s.guardian_name}${s.guardian_phone ? `, ${s.guardian_phone}` : ""}` : "None"),
+    el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
+    el("td", { class: "num", "data-label": "Total paid" }, money(s.total_paid)))));
+  $("stu-empty").hidden = rows.length > 0;
+  $("stu-empty-text").textContent = q || status ? "No students match these filters." : "No students yet. Your cashiers add them from the cashier screen.";
 }
 
-function renderTable() {
+function renderStaff() {
   const q = $("q").value.trim().toLowerCase();
   const role = $("f-role").value;
   const status = $("f-status").value;
@@ -105,11 +185,65 @@ function renderTable() {
   $("clear-filters").hidden = !filtered;
 }
 
-function renderLog() {
-  $("activity").replaceChildren(...state.log.slice(0, 6).map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, ago(e.t)))));
+function renderFinance() {
+  const { today, month } = state.summary;
+  statCards($("fin-stats"), [
+    { icon: "wallet", tone: 3, label: "Collected today", value: money(today.total), caption: plural(today.count, "receipt") },
+    { icon: "chart", tone: 4, label: "Collected this month", value: money(month.total), caption: plural(month.count, "receipt") },
+    { icon: "clock", tone: 2, label: "Collected last month", value: money(month.last_total), caption: "For comparison" },
+    { icon: "ban", tone: 1, label: "Voided this month", value: String(month.voided), caption: "Receipts cancelled by a cashier" },
+  ]);
+  bars($("fin-cats"), month.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), money);
+  $("fin-note").textContent = "A mistake is never deleted. A cashier voids the receipt, and the reason stays on file.";
+  renderPayments();
+}
+function renderPayments() {
+  const q = $("pay-q").value.trim().toLowerCase();
+  const status = $("pay-status").value;
+  const rows = state.payments.filter((p) =>
+    (!q || [p.student_name, p.student_no, p.receipt, p.received_by].some((x) => x.toLowerCase().includes(q))) && (!status || p.status === status));
+  $("pay-rows").replaceChildren(...rows.map((p) => el("tr", {},
+    el("td", {}, el("span", { class: "u-name" }, p.receipt), el("span", { class: "u-email" }, when(p.created_at))),
+    el("td", { "data-label": "Student" }, p.student_name),
+    el("td", { class: "items-cell", "data-label": "Items" }, p.items.map((i) => i.description ? `${i.category} (${i.description})` : i.category).join(", ")),
+    el("td", { "data-label": "Method" }, p.method),
+    el("td", { "data-label": "Received by" }, p.received_by || "Unknown"),
+    el("td", { "data-label": "Status" }, el("span", { class: `status status-${p.status}`, title: p.void_reason || null }, p.status)),
+    el("td", { class: "num", "data-label": "Amount" }, money(p.amount)))));
+  $("pay-empty").hidden = rows.length > 0;
+  $("pay-empty-text").textContent = q || status ? "No payments match these filters." : "No payments yet. They appear here when a cashier posts one.";
 }
 
-function render() { renderRail(); renderHead(); renderStats(); renderTable(); renderLog(); }
+const ROLE_INFO = [
+  ["School admin", "Adds and manages staff accounts. Sees students, payments and activity.", "Yes"],
+  ["Cashier", "Adds students, takes payments, prints and voids receipts.", "Yes"],
+  ["Accountant", "Not set up yet.", "Not yet"],
+  ["Registrar", "Not set up yet.", "Not yet"],
+];
+function renderSettings() {
+  const s = state.school;
+  $("school-profile").replaceChildren(...[
+    ["School name", s.name], ["School email", s.email || "Not set"], ["Contact number", s.phone || "Not set"],
+    ["Plan", s.plan], ["Status", s.status], ["Registered", new Date(s.created_at).toLocaleDateString("en-US", { dateStyle: "medium" })],
+  ].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
+  $("accounts-note").textContent = `${plural(state.users.length, "staff account")}. Add people, suspend them or reset what they can do on the Teachers & Staff screen.`;
+  $("role-rows").replaceChildren(...ROLE_INFO.map(([r, what, dash]) => el("tr", {}, el("td", {}, el("span", { class: "u-name" }, r)), el("td", { "data-label": "What they can do" }, what), el("td", { "data-label": "Dashboard" }, dash))));
+}
+function renderProfile() {
+  $("profile-card").replaceChildren(...[["Name", me.name], ["Log in name", me.email], ["Role", me.role], ["School", state.school?.name ?? ""]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
+}
+function renderSoon() {
+  const v = VIEWS[current];
+  $("soon-h").textContent = `${v.title} is coming`;
+  $("soon-text").textContent = v.soon;
+  $("soon-link").href = `#${v.go[0]}`;
+  $("soon-link").textContent = v.go[1];
+}
+
+const RENDERS = {
+  dashboard: renderDashboard, students: renderStudents, staff: renderStaff, finance: renderFinance, settings: renderSettings, profile: renderProfile,
+  enrollment: renderSoon, attendance: renderSoon, academics: renderSoon, reports: renderSoon,
+};
 
 /* ---------- dialogs ---------- */
 ["user-dialog", "confirm-dialog"].forEach((id) => lockDialog($(id)));
@@ -131,8 +265,8 @@ function ask(title, text, ok) {
 async function commit(action, fail) {
   try {
     await action();
-    await loadAll();
-    render();
+    await loadCore();
+    RENDERS[current]();
     return true;
   } catch (e) {
     if (e instanceof ApiError && (e.status === 401 || e.status === 403)) { location.replace("index.html"); return false; }
@@ -192,15 +326,21 @@ async function removeUser(u) {
 
 /* ---------- filters ---------- */
 $("f-role").append(...ROLES.map((r) => el("option", {}, r)));
-$("filters").addEventListener("input", () => { roleFilter = $("f-role").value; render(); });
+$("filters").addEventListener("input", renderStaff);
 $("filters").addEventListener("submit", (e) => e.preventDefault());
-$("clear-filters").addEventListener("click", () => { $("q").value = ""; $("f-role").value = ""; $("f-status").value = ""; roleFilter = ""; render(); });
+$("clear-filters").addEventListener("click", () => { $("q").value = ""; $("f-role").value = ""; $("f-status").value = ""; renderStaff(); });
+$("stu-q").addEventListener("input", renderStudents);
+$("stu-status").addEventListener("input", renderStudents);
+$("pay-q").addEventListener("input", renderPayments);
+$("pay-status").addEventListener("input", renderPayments);
+document.addEventListener("bell", () => { if (current !== "dashboard") location.hash = "dashboard"; });
 
 $("signout").addEventListener("click", async (e) => {
   e.preventDefault();
   try { await api("POST", "/auth/logout/"); } catch { /* cookies already gone or expired */ }
   location.href = "index.html";
 });
+addEventListener("hashchange", () => show(location.hash.slice(1)));
 
 // Start-up: the page stays hidden until the API confirms a school admin session.
 (async () => {
@@ -209,7 +349,7 @@ $("signout").addEventListener("click", async (e) => {
     if (me.is_super_admin) return location.replace("admin.html");
     if (me.role === "Cashier") return location.replace("cashier.html");
     if (me.role !== "School admin") throw new ApiError(403, null);
-    await loadAll();
+    await loadCore();
   } catch (e) {
     if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return location.replace("index.html");
     document.body.hidden = false;
@@ -218,5 +358,5 @@ $("signout").addEventListener("click", async (e) => {
     return;
   }
   document.body.hidden = false;
-  render();
+  show(location.hash.slice(1));
 })();

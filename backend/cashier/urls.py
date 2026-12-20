@@ -3,6 +3,9 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path("school/summary/", views.SchoolSummaryView.as_view(), name="school-summary"),
+    path("school/students/", views.SchoolStudentsView.as_view(), name="school-students"),
+    path("school/payments/", views.SchoolPaymentsView.as_view(), name="school-payments"),
     path("cashier/summary/", views.SummaryView.as_view(), name="cashier-summary"),
     path("cashier/students/", views.StudentListCreateView.as_view(), name="cashier-students"),
     path("cashier/students/<int:pk>/", views.StudentDetailView.as_view(), name="cashier-student-detail"),

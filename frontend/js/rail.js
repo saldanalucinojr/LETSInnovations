@@ -10,7 +10,7 @@ function setOpen(open) {
 }
 toggle.addEventListener("click", () => setOpen(!rail.classList.contains("open")));
 // Choosing a school or role closes the menu so the list is visible straight away.
-rail.addEventListener("click", (e) => { if (e.target.closest(".school-btn")) setOpen(false); });
+rail.addEventListener("click", (e) => { if (e.target.closest(".school-btn, .nav-item")) setOpen(false); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && rail.classList.contains("open")) { setOpen(false); toggle.focus(); } });
 narrow.addEventListener("change", () => setOpen(false));
 

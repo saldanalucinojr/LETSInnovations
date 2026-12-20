@@ -230,3 +230,45 @@ class MonthSummaryTests(CashierTestCase):
         self.assertEqual(len(m["year"]), 12)
         self.assertEqual(m["year"][timezone.localdate().month - 1], "150.50")
         self.assertEqual({c["category"]: c["total"] for c in m["by_category"]}["Books"], "100.00")
+
+
+class SchoolAdminReadTests(CashierTestCase):
+    """The school admin sees the school's students and money, never another school's, and cannot change them."""
+
+    def setUp(self):
+        super().setUp()
+        self.make_payment(self.school_a, self.stu_a, self.cashier_a, 1, amount=100)
+        self.make_payment(self.school_b, self.stu_b, self.cashier_b, 1, amount=999)
+        self.admin_b = base.make_user("admin@b.example", self.school_b, "School admin")
+
+    def as_user(self, user):
+        client = APIClient()
+        base.sign_in_as(client, user)
+        return client
+
+    def test_each_school_admin_sees_only_their_own_school(self):
+        a, b = self.as_user(self.admin_a), self.as_user(self.admin_b)
+        self.assertEqual([s["name"] for s in a.get("/api/v1/school/students/").json()], ["Ana Cruz"])
+        self.assertEqual([s["name"] for s in b.get("/api/v1/school/students/").json()], ["Ben Diaz"])
+        self.assertEqual([p["amount"] for p in a.get("/api/v1/school/payments/").json()], ["100.00"])
+        self.assertEqual([p["amount"] for p in b.get("/api/v1/school/payments/").json()], ["999.00"])
+        self.assertEqual(a.get("/api/v1/school/summary/").json()["month"]["total"], "100.00")
+        self.assertEqual(b.get("/api/v1/school/summary/").json()["month"]["total"], "999.00")
+
+    def test_search_stays_inside_the_school(self):
+        a = self.as_user(self.admin_a)
+        self.assertEqual(a.get("/api/v1/school/students/?q=Ben").json(), [])
+
+    def test_cashiers_and_super_admins_do_not_use_these_routes(self):
+        for user in (self.cashier_a, self.super_admin):
+            client = self.as_user(user)
+            for url in ("/api/v1/school/students/", "/api/v1/school/payments/", "/api/v1/school/summary/"):
+                self.assertEqual(client.get(url).status_code, 403, (user.email, url))
+
+    def test_the_school_admin_cannot_write_students_or_payments(self):
+        a = self.as_user(self.admin_a)
+        a.get("/api/v1/auth/csrf/")
+        header = {"HTTP_X_CSRFTOKEN": a.cookies["csrftoken"].value}
+        for url in ("/api/v1/school/students/", "/api/v1/school/payments/"):
+            self.assertEqual(a.post(url, {}, format="json", **header).status_code, 405)
+        self.assertEqual(Payment.objects.filter(school=self.school_a).count(), 1)

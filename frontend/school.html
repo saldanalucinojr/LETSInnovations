@@ -10,6 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/admin.css">
 <link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/school.css">
 <link rel="stylesheet" href="css/dark.css">
 </head>
 <body hidden>
@@ -30,11 +31,14 @@
       <button class="rail-toggle" type="button" id="rail-toggle" aria-expanded="false" aria-controls="rail-panel">Menu</button>
     </div>
     <div class="rail-panel" id="rail-panel">
-      <nav aria-label="Filter by role">
-        <ul id="role-list" class="school-list"></ul>
+      <nav aria-label="School sections">
+        <ul id="nav-list" class="nav-list"></ul>
       </nav>
       <div class="rail-bottom">
-        <a class="signout" href="index.html" id="signout">Sign out</a>
+        <ul class="nav-list">
+          <li id="nav-profile"></li>
+          <li><a class="nav-item nav-out" href="index.html" id="signout"><span class="nav-title">Logout</span></a></li>
+        </ul>
       </div>
     </div>
   </aside>
@@ -57,60 +61,149 @@
       <div class="me"><span class="avatar" id="me-avatar" aria-hidden="true"></span><span class="me-text"><strong id="me-name"></strong><small id="me-role"></small></span></div>
     </div>
 
-
     <header class="page-head">
       <div>
         <h1 id="title"></h1>
         <p id="subtitle" class="subtitle"></p>
       </div>
       <div class="head-actions">
-        <button class="btn" type="button" id="add-user">Add user</button>
+        <button class="btn" type="button" id="add-user" hidden>Add user</button>
       </div>
     </header>
 
-    <dl class="stats" id="stats"></dl>
-
-    <div class="panels">
-      <section class="panel" aria-labelledby="c1-h"><div class="panel-head"><h2 id="c1-h">Recent activity</h2></div>
-        <div class="activity"><ol id="activity"></ol></div></section>
-      <section class="panel" aria-labelledby="c2-h"><div class="panel-head"><h2 id="c2-h">Users by role</h2></div><div id="chart-side"></div></section>
-    </div>
-
-    <form class="toolbar" id="filters" role="search" aria-label="Filter users">
-      <label class="search">Search users
-        <input id="q" type="search" placeholder="Name or email" autocomplete="off">
-      </label>
-      <label>Role
-        <select id="f-role"><option value="">All roles</option></select>
-      </label>
-      <label>Status
-        <select id="f-status">
-          <option value="">All statuses</option>
-          <option>Active</option><option>Invited</option><option>Suspended</option>
-        </select>
-      </label>
-    </form>
-
-    <div class="table-wrap">
-      <table id="users" class="single">
-        <caption class="sr">Users</caption>
-        <thead>
-          <tr>
-            <th scope="col">User</th>
-            <th scope="col">Role</th>
-            <th scope="col">Status</th>
-            <th scope="col">Last active</th>
-            <th scope="col"><span class="sr">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody id="rows"></tbody>
-      </table>
-      <div id="empty" class="empty" hidden>
-        <p id="empty-text"></p>
-        <button class="btn btn-outline" type="button" id="clear-filters">Clear filters</button>
+    <section class="view" id="view-dashboard" hidden aria-label="Dashboard">
+      <dl class="stats" id="stats"></dl>
+      <div class="panels">
+        <section class="panel" aria-labelledby="y-h"><div class="panel-head"><h2 id="y-h">Collections this year</h2><span class="panel-note" id="year-note"></span></div><div id="chart-year"></div></section>
+        <section class="panel" aria-labelledby="k-h"><div class="panel-head"><h2 id="k-h">This month by category</h2></div><div id="chart-cat"></div></section>
       </div>
-    </div>
+      <div class="panels even">
+        <section class="panel" aria-labelledby="l-h"><div class="panel-head"><h2 id="l-h">Latest payments</h2><a class="panel-note" href="#finance">See all</a></div><ul class="mini-list" id="latest"></ul></section>
+        <section class="panel" aria-labelledby="c1-h"><div class="panel-head"><h2 id="c1-h">Recent activity</h2></div><div class="activity"><ol id="activity"></ol></div></section>
+      </div>
+    </section>
 
+    <section class="view" id="view-students" hidden aria-label="Students">
+      <form class="toolbar two" role="search" aria-label="Filter students" onsubmit="return false">
+        <label class="search">Search students
+          <input id="stu-q" type="search" placeholder="Name, student number or guardian" autocomplete="off">
+        </label>
+        <label>Status
+          <select id="stu-status"><option value="">All statuses</option><option>Active</option><option>Inactive</option></select>
+        </label>
+      </form>
+      <div class="table-wrap">
+        <table class="single">
+          <caption class="sr">Students</caption>
+          <thead><tr><th scope="col">Student</th><th scope="col">Grade</th><th scope="col">Guardian</th><th scope="col">Status</th><th scope="col" class="num">Total paid</th></tr></thead>
+          <tbody id="stu-rows"></tbody>
+        </table>
+        <div class="empty" id="stu-empty" hidden><p id="stu-empty-text"></p></div>
+      </div>
+      <p class="read-note">Your cashiers add and edit students. You see the same list here.</p>
+    </section>
+
+    <section class="view" id="view-staff" hidden aria-label="Teachers and staff">
+      <form class="toolbar" id="filters" role="search" aria-label="Filter users">
+        <label class="search">Search users
+          <input id="q" type="search" placeholder="Name or email" autocomplete="off">
+        </label>
+        <label>Role
+          <select id="f-role"><option value="">All roles</option></select>
+        </label>
+        <label>Status
+          <select id="f-status">
+            <option value="">All statuses</option>
+            <option>Active</option><option>Invited</option><option>Suspended</option>
+          </select>
+        </label>
+      </form>
+      <div class="table-wrap">
+        <table id="users" class="single">
+          <caption class="sr">Users</caption>
+          <thead>
+            <tr>
+              <th scope="col">User</th>
+              <th scope="col">Role</th>
+              <th scope="col">Status</th>
+              <th scope="col">Last active</th>
+              <th scope="col"><span class="sr">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div id="empty" class="empty" hidden>
+          <p id="empty-text"></p>
+          <button class="btn btn-outline" type="button" id="clear-filters">Clear filters</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-finance" hidden aria-label="Accounting and finance">
+      <dl class="stats" id="fin-stats"></dl>
+      <div class="panels even">
+        <section class="panel" aria-labelledby="fc-h"><div class="panel-head"><h2 id="fc-h">This month by category</h2></div><div id="fin-cats"></div></section>
+        <section class="panel" aria-labelledby="fr-h"><div class="panel-head"><h2 id="fr-h">Receipts</h2></div><p class="panel-note" id="fin-note"></p></section>
+      </div>
+      <form class="toolbar two" role="search" aria-label="Filter payments" onsubmit="return false">
+        <label class="search">Search payments
+          <input id="pay-q" type="search" placeholder="Student, receipt or cashier" autocomplete="off">
+        </label>
+        <label>Status
+          <select id="pay-status"><option value="">All statuses</option><option>Posted</option><option>Voided</option></select>
+        </label>
+      </form>
+      <div class="table-wrap">
+        <table class="single">
+          <caption class="sr">Payments</caption>
+          <thead><tr><th scope="col">Receipt</th><th scope="col">Student</th><th scope="col">Items</th><th scope="col">Method</th><th scope="col">Received by</th><th scope="col">Status</th><th scope="col" class="num">Amount</th></tr></thead>
+          <tbody id="pay-rows"></tbody>
+        </table>
+        <div class="empty" id="pay-empty" hidden><p id="pay-empty-text"></p></div>
+      </div>
+      <p class="read-note">Cashiers post and void payments. This is a read-only view of the latest 100 receipts.</p>
+    </section>
+
+    <section class="view" id="view-settings" hidden aria-label="Settings">
+      <div class="panels even">
+        <section class="panel" aria-labelledby="sp-h">
+          <div class="panel-head"><h2 id="sp-h">School profile</h2></div>
+          <dl class="kv" id="school-profile"></dl>
+          <p class="read-note">To change the school name, contact details or plan, contact LETS Solution.</p>
+        </section>
+        <section class="panel" aria-labelledby="sa-h">
+          <div class="panel-head"><h2 id="sa-h">Accounts</h2></div>
+          <p id="accounts-note"></p>
+          <a class="btn btn-outline" href="#staff">Manage staff accounts</a>
+        </section>
+      </div>
+      <section class="panel" aria-labelledby="sr-h">
+        <div class="panel-head"><h2 id="sr-h">Roles and permissions</h2></div>
+        <div class="table-wrap">
+          <table class="single">
+            <caption class="sr">What each role can do</caption>
+            <thead><tr><th scope="col">Role</th><th scope="col">What they can do</th><th scope="col">Dashboard</th></tr></thead>
+            <tbody id="role-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+
+    <section class="view" id="view-profile" hidden aria-label="My profile">
+      <section class="panel" aria-labelledby="pf-h">
+        <div class="panel-head"><h2 id="pf-h">Your account</h2></div>
+        <dl class="kv" id="profile-card"></dl>
+        <p class="read-note">Forgot your password? Ask the super admin to reset it. You then choose a new one when you log in.</p>
+      </section>
+    </section>
+
+    <section class="view" id="view-soon" hidden aria-label="Not built yet">
+      <section class="panel soon-card" aria-labelledby="soon-h">
+        <h2 id="soon-h"></h2>
+        <p id="soon-text"></p>
+        <a class="btn btn-outline" id="soon-link" href="#dashboard"></a>
+      </section>
+    </section>
   </main>
 </div>
 

@@ -3,7 +3,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsCashier
+from accounts.permissions import IsCashier, IsSchoolAdmin
 
 from . import selectors, services
 from .models import Payment
@@ -27,6 +27,35 @@ class SummaryView(APIView):
     def get(self, request):
         sid = request.user.school_id
         return Response({"school": request.user.school.name, "today": selectors.today_summary(sid), "month": selectors.month_summary(sid)})
+
+
+# The school admin only reads the school's student and money records. Cashiers are the ones who write them.
+class SchoolSummaryView(APIView):
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(responses=None)
+    def get(self, request):
+        sid = request.user.school_id
+        return Response({"today": selectors.today_summary(sid), "month": selectors.month_summary(sid)})
+
+
+class SchoolStudentsView(APIView):
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(responses=StudentSerializer(many=True))
+    def get(self, request):
+        return Response(StudentSerializer(selectors.students_of(request.user.school_id, request.query_params.get("q", "")), many=True).data)
+
+
+class SchoolPaymentsView(APIView):
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(responses=PaymentSerializer(many=True))
+    def get(self, request):
+        p = request.query_params
+        limit = min(int(p["limit"]), 200) if p.get("limit", "").isdigit() else 100
+        rows = selectors.payments_of(request.user.school_id, status=p.get("status") or None, limit=limit)
+        return Response(PaymentSerializer(rows, many=True).data)
 
 
 class StudentListCreateView(APIView):

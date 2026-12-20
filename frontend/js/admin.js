@@ -3,7 +3,7 @@ import { api, ApiError } from "./api.js";
 import "./guard.js";
 import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
-import { bars, pie, statCards } from "./charts.js";
+import { bars, icon, pie, statCards } from "./charts.js";
 
 const ROLES = ["School admin", "Accountant", "Registrar", "Cashier"];
 const $ = (id) => document.getElementById(id);
@@ -19,8 +19,23 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 
+const VIEWS = {
+  dashboard: { title: "Dashboard", sub: "Overall platform statistics and activity", icon: "grid" },
+  schools: { title: "School Management", sub: "Register, approve, edit and manage schools", icon: "school" },
+  users: { title: "User Management", sub: "Manage users across all schools", icon: "users" },
+  billing: { title: "Subscription & Billing", sub: "Plans, payments, renewals and subscription status", icon: "wallet" },
+  plans: { title: "Plans & Pricing", sub: "Create and manage SaaS subscription packages", icon: "tag", soon: "Plans and pricing are not built yet. Today there are two fixed plans, Trial and Standard, and you set a school's plan on School Management.", go: ["schools", "Open School Management"] },
+  reports: { title: "Platform Reports", sub: "Revenue, schools, users and system analytics", icon: "chart", soon: "Platform reports are not built yet. The dashboard shows schools, users and recent activity in the meantime.", go: ["dashboard", "Back to the dashboard"] },
+  announcements: { title: "Announcements", sub: "Platform-wide notifications and announcements", icon: "bell", soon: "Announcements are not built yet. They will let you send a notice to every school.", go: ["dashboard", "Back to the dashboard"] },
+  roles: { title: "Roles & Permissions", sub: "Manage platform-level access and permissions", icon: "shield" },
+  monitoring: { title: "System Monitoring", sub: "System health, errors and activity logs", icon: "pulse" },
+  settings: { title: "Platform Settings", sub: "Global configuration and system settings", icon: "gear", soon: "Platform settings are not built yet. Configuration still lives in the server environment.", go: ["dashboard", "Back to the dashboard"] },
+  profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
+};
+
+let me = null;
+let current = "dashboard";
 let state = { schools: [], users: [], log: [], requests: [] };
-let selected = "all"; // "all" or a school id
 
 const toTime = (iso) => (iso ? Date.parse(iso) : null);
 async function loadAll() {
@@ -31,11 +46,12 @@ async function loadAll() {
     log: log.map((e) => ({ t: toTime(e.created_at), text: e.text })),
     requests: requests.map((r) => ({ ...r, t: toTime(r.created_at) })),
   };
-  if (selected !== "all" && !state.schools.some((s) => s.id === selected)) selected = "all";
 }
 
 const school = (id) => state.schools.find((s) => s.id === id);
 const effStatus = (u) => (school(u.schoolId)?.status === "Suspended" ? "Suspended" : u.status);
+const usersOf = (id) => state.users.filter((u) => u.schoolId === id);
+const adminOf = (id) => usersOf(id).find((u) => u.role === "School admin");
 
 function ago(ts) {
   if (ts == null) return "Never";
@@ -57,89 +73,50 @@ function toast(msg) {
   toastTimer = setTimeout(() => t.classList.remove("show"), 3500);
 }
 
-/* ---------- render ---------- */
-function renderRail() {
-  const item = (id, name, sub, badge) =>
-    el("li", {}, el("button", { class: "school-btn", type: "button", "aria-current": selected === id ? "true" : null, onclick: () => { selected = id; render(); } },
-      el("span", { class: "school-name" }, name),
-      badge ? el("span", { class: "badge-sm" }, badge) : "",
-      el("span", { class: "school-sub" }, sub)));
-  $("school-list").replaceChildren(
-    item("all", "All schools", `${plural(state.users.length, "user")} in ${plural(state.schools.length, "school")}`),
-    ...state.schools.map((s) => item(s.id, s.name, `${plural(state.users.filter((u) => u.schoolId === s.id).length, "user")}, ${s.plan} plan`, s.status === "Suspended" ? "Suspended" : s.plan === "Trial" ? "Trial" : ""))
-  );
+/* ---------- navigation ---------- */
+function navItem(name, v) {
+  return el("a", { class: "nav-item", href: `#${name}`, "aria-current": current === name ? "page" : null },
+    icon(v.icon, 22), el("span", { class: "nav-title" }, v.title), v.soon ? el("span", { class: "nav-soon" }, "Soon") : "", el("span", { class: "nav-sub" }, v.sub));
 }
-
-function scopedUsers() { return selected === "all" ? state.users : state.users.filter((u) => u.schoolId === selected); }
-
+function renderNav() {
+  $("nav-list").replaceChildren(...Object.entries(VIEWS).filter(([, v]) => !v.own).map(([name, v]) => el("li", {}, navItem(name, v))));
+  $("nav-profile").replaceChildren(navItem("profile", VIEWS.profile));
+  $("nav-profile").querySelector(".nav-sub").remove();
+  const out = $("signout"); if (!out.querySelector("svg")) out.prepend(icon("logout", 22));
+}
 function renderHead() {
-  const s = selected === "all" ? null : school(selected);
-  $("title").textContent = s ? s.name : "All schools";
-  if (s) {
-    const admin = state.users.find((u) => u.schoolId === s.id && u.role === "School admin");
-    $("subtitle").textContent = `${s.plan} plan.${s.email ? ` ${s.email}.` : ""} ${admin ? `School admin: ${admin.email}.` : "No school admin yet."} ${s.status === "Suspended" ? "Suspended: no one from this school can log in." : ""}`.trim();
-  } else {
-    $("subtitle").textContent = "Every school and every user on the School Information System.";
-  }
-  $("toggle-school").hidden = $("change-plan").hidden = !s;
-  if (s) $("toggle-school").textContent = s.status === "Suspended" ? "Reactivate school" : "Suspend school";
+  const v = VIEWS[current];
+  $("title").textContent = v.title;
+  $("subtitle").textContent = v.sub;
+  $("add-school").hidden = current !== "schools";
+  $("add-user").hidden = current !== "users";
+  document.title = `${v.title} — Super admin`;
 }
+function show(name) {
+  if (!VIEWS[name]) name = "dashboard";
+  current = name;
+  document.querySelectorAll(".view").forEach((s) => { s.hidden = s.id !== `view-${VIEWS[name].soon ? "soon" : name}`; });
+  renderNav();
+  renderHead();
+  RENDERS[name]();
+}
+function render() { renderHead(); RENDERS[current](); }
 
-function renderStats() {
-  const us = scopedUsers();
-  const count = (st) => us.filter((u) => effStatus(u) === st).length;
-  const pct = (n) => (us.length ? `${Math.round((n / us.length) * 100)}% of ${selected === "all" ? "all users" : "this school"}` : "No users yet");
-  const s = selected === "all" ? null : school(selected);
-  statCards($("stats"), selected === "all" ? [
-    { icon: "school", tone: 1, label: "Schools", value: String(state.schools.length), caption: `${state.schools.filter((x) => x.status === "Active").length} active, ${state.schools.filter((x) => x.status === "Suspended").length} suspended` },
-    { icon: "users", tone: 2, label: "Users", value: String(us.length), caption: `Across ${plural(state.schools.length, "school")}` },
-    { icon: "check", tone: 3, label: "Active users", value: String(count("Active")), caption: pct(count("Active")) },
-    { icon: "ban", tone: 4, label: "Suspended users", value: String(count("Suspended")), caption: "Includes users at suspended schools" },
-  ] : [
-    { icon: "users", tone: 1, label: "Users", value: String(us.length), caption: `${s.plan} plan` },
-    { icon: "check", tone: 2, label: "Active", value: String(count("Active")), caption: pct(count("Active")) },
-    { icon: "clock", tone: 3, label: "Invited", value: String(count("Invited")), caption: "Waiting for their first log in" },
-    { icon: "ban", tone: 4, label: "Suspended", value: String(count("Suspended")), caption: s.status === "Suspended" ? "The whole school is suspended" : pct(count("Suspended")) },
+/* ---------- sections ---------- */
+function renderDashboard() {
+  const sc = state.schools;
+  const us = state.users;
+  const active = us.filter((u) => effStatus(u) === "Active").length;
+  statCards($("stats"), [
+    { icon: "school", tone: 1, label: "Schools", value: String(sc.length), caption: `${sc.filter((x) => x.status === "Active").length} active, ${sc.filter((x) => x.status === "Suspended").length} suspended` },
+    { icon: "users", tone: 2, label: "Users", value: String(us.length), caption: `${active} active across ${plural(sc.length, "school")}` },
+    { icon: "wallet", tone: 3, label: "Standard plan", value: String(sc.filter((x) => x.plan === "Standard").length), caption: `${plural(sc.filter((x) => x.plan === "Trial").length, "school")} on Trial` },
+    { icon: "clipboard", tone: 4, label: "Applications", value: String(state.requests.length), caption: state.requests.length ? "Waiting for your answer" : "Nothing waiting" },
   ]);
-}
-
-function renderCharts() {
-  bars($("chart-main"), state.schools.map((s) => ({ label: s.name, value: state.users.filter((u) => u.schoolId === s.id).length, current: s.id === selected })), (n) => plural(n, "user"));
-  $("c2-note").textContent = selected === "all" ? "All schools" : school(selected).name;
-  pie($("chart-side"), ROLES.map((r) => ({ label: r, value: scopedUsers().filter((u) => u.role === r).length })));
-}
-
-function filters() { return { q: $("q").value.trim().toLowerCase(), role: $("f-role").value, status: $("f-status").value }; }
-
-function renderTable() {
-  const f = filters();
-  const rows = scopedUsers().filter((u) =>
-    (!f.q || u.name.toLowerCase().includes(f.q) || u.email.toLowerCase().includes(f.q)) &&
-    (!f.role || u.role === f.role) && (!f.status || effStatus(u) === f.status));
-  $("users").classList.toggle("single", selected !== "all");
-  $("rows").replaceChildren(...rows.map((u) => {
-    const st = effStatus(u);
-    const lockedBySchool = school(u.schoolId)?.status === "Suspended";
-    return el("tr", {},
-      el("td", {}, el("span", { class: "u-name" }, u.name), el("span", { class: "u-email" }, u.email)),
-      el("td", { class: "col-school", "data-label": "School" }, school(u.schoolId)?.name ?? ""),
-      el("td", { "data-label": "Role" }, u.role),
-      el("td", { "data-label": "Status" }, el("span", { class: `status status-${st}` }, st)),
-      el("td", { "data-label": "Last active" }, ago(u.last)),
-      el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
-        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${u.name}`, onclick: () => openUserDialog(u) }, "Edit"),
-        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Reset password for ${u.name}`, onclick: () => resetPassword(u) }, "Reset password"),
-        el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: lockedBySchool, title: lockedBySchool ? "Reactivate the school first" : null,
-          "aria-label": `${u.status === "Suspended" ? "Reactivate" : "Suspend"} ${u.name}`, onclick: () => toggleUser(u) }, u.status === "Suspended" ? "Reactivate" : "Suspend"),
-        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Remove ${u.name}`, onclick: () => removeUser(u) }, "Remove"))));
-  }));
-  const filtered = !!(f.q || f.role || f.status);
-  $("empty").hidden = rows.length > 0;
-  $("empty-text").textContent = filtered ? "No users match these filters." : "This school has no users yet. Select the + button to add its school admin.";
-  $("clear-filters").hidden = !filtered;
-}
-
-function renderLog() {
+  $("pending-note").hidden = !state.requests.length;
+  $("pending-text").textContent = `${plural(state.requests.length, "school")} applied and waiting for approval.`;
+  bars($("chart-main"), sc.map((s) => ({ label: s.name, value: usersOf(s.id).length })), (n) => plural(n, "user"));
+  pie($("chart-side"), ["Trial", "Standard"].map((p) => ({ label: p, value: sc.filter((s) => s.plan === p).length })));
   $("activity").replaceChildren(...state.log.slice(0, 6).map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, ago(e.t)))));
 }
 
@@ -157,7 +134,102 @@ function renderRequests() {
         el("button", { class: "btn btn-sm btn-outline", type: "button", "aria-label": `Deny ${r.school_name}`, onclick: () => denyRequest(r) }, "Deny")))));
 }
 
-function render() { renderRequests(); renderRail(); renderHead(); renderStats(); renderCharts(); renderTable(); renderLog(); }
+function renderSchools() {
+  renderRequests();
+  const q = $("sch-q").value.trim().toLowerCase();
+  const status = $("sch-status").value;
+  const rows = state.schools.filter((s) => (!q || s.name.toLowerCase().includes(q) || (s.email || "").toLowerCase().includes(q)) && (!status || s.status === status));
+  $("sch-rows").replaceChildren(...rows.map((s) => {
+    const admin = adminOf(s.id);
+    const susp = s.status === "Suspended";
+    return el("tr", {},
+      el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, [s.email, s.phone].filter(Boolean).join(", ") || "No contact details")),
+      el("td", { "data-label": "Plan" }, s.plan),
+      el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
+      el("td", { class: "num", "data-label": "Users" }, String(usersOf(s.id).length)),
+      el("td", { "data-label": "School admin" }, admin ? admin.email : "None yet"),
+      el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
+        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Add school admin to ${s.name}`, onclick: () => openUserDialog(null, s.id) }, "Add admin"),
+        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Change plan for ${s.name}`, onclick: () => openPlan(s) }, "Change plan"),
+        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `${susp ? "Reactivate" : "Suspend"} ${s.name}`, onclick: () => toggleSchool(s) }, susp ? "Reactivate" : "Suspend"))));
+  }));
+  $("sch-empty").hidden = rows.length > 0;
+  $("sch-empty-text").textContent = q || status ? "No schools match these filters." : "No schools yet. Approve an application or select Add school.";
+}
+
+function renderUsers() {
+  const q = $("q").value.trim().toLowerCase(), sid = $("f-school").value, role = $("f-role").value, status = $("f-status").value;
+  const rows = state.users.filter((u) =>
+    (!q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)) && (!sid || String(u.schoolId) === sid) &&
+    (!role || u.role === role) && (!status || effStatus(u) === status));
+  $("rows").replaceChildren(...rows.map((u) => {
+    const st = effStatus(u);
+    const lockedBySchool = school(u.schoolId)?.status === "Suspended";
+    return el("tr", {},
+      el("td", {}, el("span", { class: "u-name" }, u.name), el("span", { class: "u-email" }, u.email)),
+      el("td", { class: "col-school", "data-label": "School" }, school(u.schoolId)?.name ?? ""),
+      el("td", { "data-label": "Role" }, u.role),
+      el("td", { "data-label": "Status" }, el("span", { class: `status status-${st}` }, st)),
+      el("td", { "data-label": "Last active" }, ago(u.last)),
+      el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
+        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${u.name}`, onclick: () => openUserDialog(u) }, "Edit"),
+        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Reset password for ${u.name}`, onclick: () => resetPassword(u) }, "Reset password"),
+        el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: lockedBySchool, title: lockedBySchool ? "Reactivate the school first" : null,
+          "aria-label": `${u.status === "Suspended" ? "Reactivate" : "Suspend"} ${u.name}`, onclick: () => toggleUser(u) }, u.status === "Suspended" ? "Reactivate" : "Suspend"),
+        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Remove ${u.name}`, onclick: () => removeUser(u) }, "Remove"))));
+  }));
+  const filtered = !!(q || sid || role || status);
+  $("empty").hidden = rows.length > 0;
+  $("empty-text").textContent = filtered ? "No users match these filters." : "No users yet. Add a school, then add its school admin.";
+  $("clear-filters").hidden = !filtered;
+}
+
+function renderBilling() {
+  const sc = state.schools;
+  const n = (f) => sc.filter(f).length;
+  statCards($("bill-stats"), [
+    { icon: "wallet", tone: 3, label: "Standard", value: String(n((s) => s.plan === "Standard")), caption: "Schools on the paid plan" },
+    { icon: "clock", tone: 2, label: "Trial", value: String(n((s) => s.plan === "Trial")), caption: "Schools still trying it" },
+    { icon: "ban", tone: 4, label: "Suspended", value: String(n((s) => s.status === "Suspended")), caption: "Schools with no access" },
+  ]);
+  $("bill-rows").replaceChildren(...sc.map((s) => el("tr", {},
+    el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.email || "")),
+    el("td", { "data-label": "Plan" }, s.plan),
+    el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
+    el("td", { "data-label": "Client since" }, new Date(s.created_at).toLocaleDateString("en-US", { dateStyle: "medium" })),
+    el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
+      el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Change plan for ${s.name}`, onclick: () => openPlan(s) }, "Change plan"))))));
+  $("bill-empty").hidden = sc.length > 0;
+}
+
+const ROLE_INFO = [
+  ["Super admin", "Adds and approves schools, adds School admins, resets passwords, changes plans and suspends schools. Sees every school.", "Yes"],
+  ["School admin", "Adds the school's staff. Sees the school's students, payments and activity. Cannot see other schools.", "Yes"],
+  ["Cashier", "Adds students, takes payments, prints and voids receipts for one school.", "Yes"],
+  ["Accountant", "Not set up yet.", "Not yet"],
+  ["Registrar", "Not set up yet.", "Not yet"],
+];
+function renderRoles() {
+  $("role-rows").replaceChildren(...ROLE_INFO.map(([r, what, dash]) => el("tr", {}, el("td", {}, el("span", { class: "u-name" }, r)), el("td", { "data-label": "What they can do" }, what), el("td", { "data-label": "Dashboard" }, dash))));
+}
+function renderMonitoring() {
+  $("mon-note").textContent = plural(state.log.length, "recent event");
+  $("activity-all").replaceChildren(...(state.log.length ? state.log.map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, e.t ? new Date(e.t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""))) : [el("li", {}, "Nothing has happened yet.")]));
+}
+function renderProfile() {
+  $("profile-card").replaceChildren(...[["Name", me.name], ["Log in name", me.email], ["Role", "Super admin"]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
+}
+function renderSoon() {
+  const v = VIEWS[current];
+  $("soon-h").textContent = `${v.title} is coming`;
+  $("soon-text").textContent = v.soon;
+  $("soon-link").href = `#${v.go[0]}`;
+  $("soon-link").textContent = v.go[1];
+}
+const RENDERS = {
+  dashboard: renderDashboard, schools: renderSchools, users: renderUsers, billing: renderBilling, roles: renderRoles, monitoring: renderMonitoring, profile: renderProfile,
+  plans: renderSoon, reports: renderSoon, announcements: renderSoon, settings: renderSoon,
+};
 
 /* ---------- dialogs ---------- */
 ["user-dialog", "school-dialog", "plan-dialog", "confirm-dialog"].forEach((id) => lockDialog($(id)));
@@ -176,7 +248,7 @@ function ask(title, text, ok) {
 }
 
 let editingId = null;
-function openUserDialog(user) {
+function openUserDialog(user, lockSchoolId = null) {
   editingId = user ? user.id : null;
   $("user-title").textContent = user ? "Edit user" : "Add school admin";
   $("user-submit").textContent = user ? "Save changes" : "Add school admin";
@@ -185,9 +257,9 @@ function openUserDialog(user) {
   $("u-role").replaceChildren(...ROLES.map((r) => el("option", {}, r)));
   $("u-name").value = user ? user.name : "";
   $("u-email").value = user ? user.email : "";
-  $("u-school").value = String(user ? user.schoolId : selected === "all" ? state.schools[0].id : selected);
+  $("u-school").value = String(user ? user.schoolId : lockSchoolId ?? state.schools[0].id);
   // Opened from a school's own page, a new school admin goes to that school only.
-  const locked = !user && selected !== "all";
+  const locked = !user && lockSchoolId != null;
   $("u-school").disabled = locked;
   $("u-school-hint").hidden = !locked;
   $("u-role").value = user ? user.role : "School admin";
@@ -201,6 +273,7 @@ async function commit(action, fail) {
   try {
     await action();
     await loadAll();
+    fillSchoolFilter();
     render();
     return true;
   } catch (e) {
@@ -247,15 +320,16 @@ $("school-form").addEventListener("submit", async (e) => {
   let created;
   const ok = await commit(async () => { created = await api("POST", "/schools/", { name, plan: $("s-plan").value, email }); }, (m) => { err.textContent = m; });
   if (!ok) return;
-  selected = created.id;
   render();
+  newSchoolId = created.id;
   // The dialog stays open until the user closes it: it now offers the next step.
   $("school-form").hidden = true;
   $("school-done").hidden = false;
   $("school-done-text").textContent = `${name} is ready. It has no log ins yet. Add its school admin next.`;
   $("school-done-admin").focus();
 });
-$("school-done-admin").addEventListener("click", () => { $("school-dialog").close(); openUserDialog(null); });
+let newSchoolId = null;
+$("school-done-admin").addEventListener("click", () => { $("school-dialog").close(); openUserDialog(null, newSchoolId); });
 
 /* ---------- actions ---------- */
 const actionFailed = (m) => toast(m);
@@ -268,15 +342,17 @@ async function removeUser(u) {
   if (!(await ask(`Remove ${u.name}?`, `${u.name} will lose access to ${school(u.schoolId).name}. This cannot be undone.`, "Remove user"))) return;
   if (await commit(() => api("DELETE", `/users/${u.id}/`), actionFailed)) toast(`${u.name} removed`);
 }
-$("change-plan").addEventListener("click", () => {
-  $("p-plan").value = school(selected).plan;
+let planTarget = null;
+function openPlan(s) {
+  planTarget = s;
+  $("p-plan").value = s.plan;
   $("plan-error").textContent = "";
-  $("plan-title").textContent = `Change plan for ${school(selected).name}`;
+  $("plan-title").textContent = `Change plan for ${s.name}`;
   $("plan-dialog").showModal();
-});
+}
 $("plan-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const s = school(selected);
+  const s = planTarget;
   const plan = $("p-plan").value;
   if (plan === s.plan) { $("plan-dialog").close(); return; }
   if (await commit(() => api("PATCH", `/schools/${s.id}/`, { plan }), (m) => { $("plan-error").textContent = m; })) {
@@ -284,16 +360,15 @@ $("plan-form").addEventListener("submit", async (e) => {
     toast(`${s.name} is now on the ${plan} plan`);
   }
 });
-$("toggle-school").addEventListener("click", async () => {
-  const s = school(selected);
+async function toggleSchool(s) {
   const suspend = s.status === "Active";
   if (suspend) {
-    const n = state.users.filter((u) => u.schoolId === s.id).length;
+    const n = usersOf(s.id).length;
     if (!(await ask(`Suspend ${s.name}?`, `${plural(n, "user")} will lose access until you reactivate the school.`, "Suspend school"))) return;
   }
   if (await commit(() => api("PATCH", `/schools/${s.id}/`, { status: suspend ? "Suspended" : "Active" }), actionFailed))
     toast(`${s.name} ${suspend ? "suspended" : "reactivated"}`);
-});
+}
 $("add-user").addEventListener("click", () => {
   if (!state.schools.length) { toast("Add a school first, then add its school admin."); $("add-school").click(); return; }
   openUserDialog(null);
@@ -301,9 +376,13 @@ $("add-user").addEventListener("click", () => {
 
 /* ---------- filters ---------- */
 $("f-role").append(...ROLES.map((r) => el("option", {}, r)));
-$("filters").addEventListener("input", renderTable);
+$("filters").addEventListener("input", renderUsers);
 $("filters").addEventListener("submit", (e) => e.preventDefault());
-$("clear-filters").addEventListener("click", () => { $("q").value = ""; $("f-role").value = ""; $("f-status").value = ""; renderTable(); });
+$("clear-filters").addEventListener("click", () => { $("q").value = ""; $("f-school").value = ""; $("f-role").value = ""; $("f-status").value = ""; renderUsers(); });
+$("sch-q").addEventListener("input", renderSchools);
+$("sch-status").addEventListener("input", renderSchools);
+document.addEventListener("bell", () => { location.hash = "monitoring"; });
+addEventListener("hashchange", () => show(location.hash.slice(1)));
 
 $("signout").addEventListener("click", async (e) => {
   e.preventDefault();
@@ -311,10 +390,16 @@ $("signout").addEventListener("click", async (e) => {
   location.href = "index.html";
 });
 
+function fillSchoolFilter() {
+  const keep = $("f-school").value;
+  $("f-school").replaceChildren(el("option", { value: "" }, "All schools"), ...state.schools.map((s) => el("option", { value: s.id }, s.name)));
+  $("f-school").value = keep;
+}
+
 // Start-up: the page stays hidden until the API confirms a super admin session.
 (async () => {
   try {
-    const me = await api("GET", "/auth/me/");
+    me = await api("GET", "/auth/me/");
     if (!me.is_super_admin) return location.replace(me.role === "School admin" ? "school.html" : me.role === "Cashier" ? "cashier.html" : "index.html");
     await loadAll();
   } catch (e) {
@@ -324,8 +409,9 @@ $("signout").addEventListener("click", async (e) => {
     $("load-error").hidden = false;
     return;
   }
+  fillSchoolFilter();
   document.body.hidden = false;
-  render();
+  show(location.hash.slice(1));
 })();
 
 
