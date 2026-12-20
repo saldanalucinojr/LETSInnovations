@@ -159,3 +159,6 @@ button.period:hover { box-shadow: 0 0 0 2px var(--navy) inset; }
 .enroll-list select { border: 0; background: var(--paper); border-radius: 8px; }
 @media (max-width: 760px) { .enroll-list li { grid-template-columns: 1fr; } }
 .panel > p + .btn { margin-top: .25rem; }
+
+/* a student with a grade but no section yet */
+.u-email.no-section { color: var(--bad); font-weight: 500; }

@@ -71,6 +71,14 @@ class StaffStudentWriteSerializer(StudentWriteSerializer):
             raise serializers.ValidationError("Choose a section of this school.")
         return section
 
+    def validate(self, attrs):
+        section = attrs.get("section")
+        if section:  # a section belongs to one grade level, so the student must be in that grade
+            grade = attrs["grade"] if "grade" in attrs else (Student.objects.filter(pk=self.context.get("student_id")).values_list("grade", flat=True).first() or "")
+            if grade != section.grade_level:
+                raise serializers.ValidationError({"section": f"{section.grade_level} {section.name} is a section of {section.grade_level}. Set the student's grade level to {section.grade_level} first."})
+        return attrs
+
 
 class SchoolStudentWriteSerializer(StaffStudentWriteSerializer):
     """What a school admin may send: the student's details, plus an optional log in name for the student."""

@@ -65,7 +65,7 @@ function enrollmentView() {
           draw();
         } catch (e) { go.disabled = false; announce(e instanceof ApiError ? e.message : "Could not reach the server. Check your connection and try again."); }
       } }, "Change grade level");
-      return el("li", {}, el("span", { class: "who" }, el("strong", {}, s.name), el("small", {}, `No. ${s.student_no}, now ${s.grade || "no grade"}${s.section_name ? `, ${s.section_name}` : ""}${s.status === "Inactive" ? ", inactive" : ""}`)), pick, go);
+      return el("li", {}, el("span", { class: "who" }, el("strong", {}, s.name), el("small", {}, `No. ${s.student_no}, now ${s.grade || "no grade"}${s.grade ? `, ${s.section_name || "no section yet"}` : ""}${s.status === "Inactive" ? ", inactive" : ""}`)), pick, go);
     }));
   };
   q.addEventListener("input", draw);
@@ -92,7 +92,7 @@ function studentsView() {
     const rows = idle ? [] : students.filter((s) => (!n || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(n))) && (!grade.value || gradeOf(s) === grade.value) && (!status.value || s.status === status.value));
     body.replaceChildren(...rows.map((s) => el("tr", {},
       el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.student_no)),
-      el("td", { "data-label": "Grade" }, s.grade || "None"),
+      el("td", { "data-label": "Grade" }, s.grade || "None", s.grade ? el("span", { class: s.section_name ? "u-email" : "u-email no-section" }, s.section_name || "No section yet") : ""),
       el("td", { "data-label": "Guardian" }, s.guardian_name ? `${s.guardian_name}${s.guardian_phone ? `, ${s.guardian_phone}` : ""}` : "None"),
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
       el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => openDialog(s) }, "Edit"))))));
@@ -126,7 +126,7 @@ lockDialog(dialog);
 async function openDialog(s) {
   editing = s;
   const sections = await api("GET", "/portal/registrar/sections/").catch(() => []);
-  setSection($("rg-section"), sections, s?.section, (x) => x.school_year);
+  setSection($("rg-grade"), $("rg-section"), sections, s?.section, (x) => x.school_year);
   $("rg-title").textContent = s ? "Edit student" : "Add student";
   $("rg-submit").textContent = s ? "Save changes" : "Add student";
   $("rg-status-label").hidden = !s;

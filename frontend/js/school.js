@@ -173,7 +173,7 @@ function renderStudents() {
     (!q || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(q))) && (!status || s.status === status) && (!gradeSel.value || s.grade === gradeSel.value));
   $("stu-rows").replaceChildren(...rows.map((s) => el("tr", {},
     el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.student_no)),
-    el("td", { "data-label": "Grade" }, s.grade || "None", s.section_name ? el("span", { class: "u-email" }, s.section_name) : ""),
+    el("td", { "data-label": "Grade" }, s.grade || "None", s.grade ? el("span", { class: s.section_name ? "u-email" : "u-email no-section" }, s.section_name || "No section yet") : ""),
     el("td", { "data-label": "Guardian" }, s.guardian_name ? `${s.guardian_name}${s.guardian_phone ? `, ${s.guardian_phone}` : ""}` : "None"),
     el("td", { "data-label": "Log in" }, s.login || "None"),
     el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
@@ -394,7 +394,7 @@ function openStudentDialog(s = null) {
   $("st-guardian").value = s?.guardian_name ?? ""; $("st-phone").value = s?.guardian_phone ?? ""; $("st-login").value = "";
   setGrade($("st-grade"), s?.grade ?? "");
   const yr = new Map((state.academics?.years ?? []).map((y) => [y.id, y.name]));
-  setSection($("st-section"), state.academics?.sections ?? [], s?.section, (x) => yr.get(x.school_year));
+  setSection($("st-grade"), $("st-section"), state.academics?.sections ?? [], s?.section, (x) => yr.get(x.school_year));
   $("st-login-label").hidden = !!s; // a log in is set when the student is added; afterwards use Reset password
   $("student-error").textContent = "";
   $("student-dialog").showModal();

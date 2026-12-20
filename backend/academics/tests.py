@@ -185,7 +185,7 @@ class TimetableTests(AcademicsTestCase):
         self.assertEqual(c.post(BASE + "slots/", {}, format="json").status_code, 403)
 
     def test_student_section_is_set_by_admin_and_registrar_only(self):
-        r = self.client.post("/api/v1/school/students/", {"student_no": "9", "name": "New", "section": self.s1}, format="json")
+        r = self.client.post("/api/v1/school/students/", {"student_no": "9", "name": "New", "grade": "Grade 1", "section": self.s1}, format="json")
         self.assertEqual((r.status_code, r.json()["section_name"]), (201, "Grade 1 Rose"))
         sid = r.json()["id"]
         other = self.post("years/", {"name": "2030-2031"}, self.client_b).json()["id"]
@@ -283,3 +283,12 @@ class TeacherScopeTests(AcademicsTestCase):
         self.assertEqual([(x["section_name"], x["subject_name"], x["students"], len(x["periods"])) for x in c], [("Grade 1 Lily", "Math", 1, 1)])
         other = APIClient(); base.sign_in_as(other, base.make_user("t9@a.example", self.school_a, "Teacher"))
         self.assertEqual(other.get("/api/v1/portal/teacher/my-classes/").json(), {"advisory": [], "classes": []})
+
+    def test_section_must_match_the_students_grade_level(self):
+        post = lambda body: self.client.post("/api/v1/school/students/", {"student_no": "8", "name": "Mix", **body}, format="json")
+        self.assertEqual(post({"grade": "Grade 1", "section": self.tulip}).status_code, 400)  # Tulip is Grade 2
+        self.assertIn("section", post({"grade": "Grade 1", "section": self.tulip}).json())
+        self.assertEqual(post({"section": self.rose}).status_code, 400)  # no grade chosen
+        sid = post({"grade": "Grade 1", "section": self.rose}).json()["id"]
+        self.assertEqual(self.client.patch(f"/api/v1/school/students/{sid}/", {"section": self.tulip}, format="json").status_code, 400)  # grade stays Grade 1
+        self.assertEqual(self.client.patch(f"/api/v1/school/students/{sid}/", {"grade": "Grade 2", "section": self.tulip}, format="json").status_code, 200)
