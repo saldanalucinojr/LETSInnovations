@@ -2,6 +2,7 @@
 import { api, ApiError } from "./api.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
+import { setGrade } from "./grades.js";
 import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
 import { area, bars, icon, pie, statCards } from "./charts.js";
@@ -356,7 +357,7 @@ function openStudentDialog(s, inline = false) {
   editing = s; fromSlip = inline;
   $("student-title").textContent = s ? "Edit student" : "Add student";
   $("student-submit").textContent = s ? "Save changes" : "Add student";
-  $("st-no").value = s?.student_no ?? ""; $("st-name").value = s?.name ?? ""; $("st-grade").value = s?.grade ?? "";
+  $("st-no").value = s?.student_no ?? ""; $("st-name").value = s?.name ?? ""; setGrade($("st-grade"), s?.grade ?? "");
   $("st-guardian").value = s?.guardian_name ?? ""; $("st-phone").value = s?.guardian_phone ?? "";
   $("st-status-wrap").hidden = !s; $("st-status").value = s?.status ?? "Active";
   $("student-error").textContent = "";

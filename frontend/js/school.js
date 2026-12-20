@@ -2,6 +2,7 @@
 import { api, ApiError } from "./api.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
+import { setGrade } from "./grades.js";
 import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
@@ -360,7 +361,8 @@ $("add-registrar").addEventListener("click", () => openUserDialog(null, "Registr
 $("add-cashier").addEventListener("click", () => openUserDialog(null, "Cashier"));
 $("add-parent").addEventListener("click", () => openUserDialog(null, "Parent"));
 $("add-student").addEventListener("click", () => {
-  for (const id of ["st-name", "st-no", "st-grade", "st-guardian", "st-phone", "st-login"]) $(id).value = "";
+  for (const id of ["st-name", "st-no", "st-guardian", "st-phone", "st-login"]) $(id).value = "";
+  setGrade($("st-grade"));
   $("student-error").textContent = "";
   $("student-dialog").showModal();
   $("st-name").focus();

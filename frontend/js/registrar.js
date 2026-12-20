@@ -1,6 +1,7 @@
 // Registrar dashboard. Registrars keep student profiles; the API never gives them payment details.
 import { api, ApiError } from "./api.js";
 import { lockDialog } from "./dialogs.js";
+import { setGrade } from "./grades.js";
 import { bars, icon, statCards } from "./charts.js";
 import { $, el, plural, drawNav, soonCard, setHead, kv } from "./portal-kit.js";
 
@@ -74,7 +75,7 @@ const field = (id, label, extra = {}) => el("label", {}, label, el("input", { id
 const dialog = el("dialog", { "aria-labelledby": "rg-title" },
   el("form", { id: "rg-form", novalidate: true },
     el("h2", { id: "rg-title" }),
-    field("rg-name", "Full name", { required: true }), field("rg-no", "Student number", { required: true }), field("rg-grade", "Grade", { placeholder: "Grade 3" }),
+    field("rg-name", "Full name", { required: true }), field("rg-no", "Student number", { required: true }), el("label", {}, "Grade", el("select", { id: "rg-grade" })),
     field("rg-guardian", "Guardian name"), field("rg-phone", "Guardian phone", { inputmode: "tel" }),
     el("label", { id: "rg-status-label" }, "Status", el("select", { id: "rg-status" }, el("option", {}, "Active"), el("option", {}, "Inactive"))),
     el("p", { class: "form-error", id: "rg-error", role: "alert" }),
@@ -87,7 +88,7 @@ function openDialog(s) {
   $("rg-title").textContent = s ? "Edit student" : "Add student";
   $("rg-submit").textContent = s ? "Save changes" : "Add student";
   $("rg-status-label").hidden = !s;
-  $("rg-name").value = s?.name ?? ""; $("rg-no").value = s?.student_no ?? ""; $("rg-grade").value = s?.grade ?? "";
+  $("rg-name").value = s?.name ?? ""; $("rg-no").value = s?.student_no ?? ""; setGrade($("rg-grade"), s?.grade ?? "");
   $("rg-guardian").value = s?.guardian_name ?? ""; $("rg-phone").value = s?.guardian_phone ?? ""; $("rg-status").value = s?.status ?? "Active";
   $("rg-error").textContent = "";
   dialog.showModal();
