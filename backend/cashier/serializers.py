@@ -35,6 +35,14 @@ class StudentWriteSerializer(serializers.Serializer):
         return value
 
 
+class TeacherStudentSerializer(serializers.ModelSerializer):
+    """What a teacher sees of a student. No money and no log in details."""
+
+    class Meta:
+        model = Student
+        fields = ["id", "student_no", "name", "grade", "guardian_name", "guardian_phone", "status"]
+
+
 class SchoolStudentWriteSerializer(StudentWriteSerializer):
     """What a school admin may send: the student's details, plus an optional log in name for the student."""
 

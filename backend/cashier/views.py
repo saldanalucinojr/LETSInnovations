@@ -3,7 +3,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsCashier, IsParent, IsSchoolAdmin, IsStudent
+from accounts.permissions import IsCashier, IsParent, IsSchoolAdmin, IsStudent, IsTeacher
 
 from . import selectors, services
 from .models import Payment
@@ -13,6 +13,7 @@ from .serializers import (
     SchoolStudentWriteSerializer,
     StudentSerializer,
     StudentWriteSerializer,
+    TeacherStudentSerializer,
     VoidSerializer,
 )
 
@@ -83,6 +84,15 @@ class PortalStudentView(APIView):
         if student is None:
             return Response({"detail": "Your school has not linked a student record to this account yet."}, status=status.HTTP_404_NOT_FOUND)
         return Response(_with_payments(student))
+
+
+class PortalTeacherStudentsView(APIView):
+    permission_classes = [IsTeacher]
+
+    # shortcut: a teacher sees every student of the school until classes and sections exist to narrow it.
+    @extend_schema(responses=TeacherStudentSerializer(many=True))
+    def get(self, request):
+        return Response(TeacherStudentSerializer(selectors.students_of(request.user.school_id, request.query_params.get("q", "")), many=True).data)
 
 
 class PortalChildrenView(APIView):

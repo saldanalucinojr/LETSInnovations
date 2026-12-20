@@ -80,6 +80,8 @@ $("signout").addEventListener("click", async (e) => {
   try {
     const me = await api("GET", "/auth/me/");
     if (!ROLES.includes(me.role) || me.is_super_admin) return location.replace(homeFor(me));
+    if (me.role === "Student") { await (await import("./student.js")).startStudent(me); document.body.hidden = false; return; }
+    if (me.role === "Teacher") { await (await import("./teacher.js")).startTeacher(me); document.body.hidden = false; return; }
     $("school-tag").textContent = me.role;
     $("nav-list").replaceChildren(el("li", {}, el("a", { class: "nav-item", href: "#", "aria-current": "page" }, icon("grid", 22), el("span", { class: "nav-title" }, TITLES[me.role][0]))));
     $("nav-profile").replaceChildren(el("a", { class: "nav-item", href: "#", "aria-current": null }, icon("user", 22), el("span", { class: "nav-title" }, "My Profile")));

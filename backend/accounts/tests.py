@@ -558,7 +558,7 @@ class UrlAccessTests(ApiTestCase):
             cashier: ("/api/v1/cashier/",),
             make_user("stu@a.example", self.school_a, "Student"): ("/api/v1/portal/student/",),
             make_user("par@a.example", self.school_a, "Parent"): ("/api/v1/portal/children/",),
-            make_user("teach@a.example", self.school_a, "Teacher"): (),
+            make_user("teach@a.example", self.school_a, "Teacher"): ("/api/v1/portal/teacher/",),
             make_user("regi@a.example", self.school_a, "Registrar"): (),
         }
         for user, allowed in own.items():

@@ -7,6 +7,7 @@ urlpatterns = [
     path("school/students/", views.SchoolStudentsView.as_view(), name="school-students"),
     path("school/payments/", views.SchoolPaymentsView.as_view(), name="school-payments"),
     path("portal/student/", views.PortalStudentView.as_view(), name="portal-student"),
+    path("portal/teacher/students/", views.PortalTeacherStudentsView.as_view(), name="portal-teacher-students"),
     path("portal/children/", views.PortalChildrenView.as_view(), name="portal-children"),
     path("cashier/summary/", views.SummaryView.as_view(), name="cashier-summary"),
     path("cashier/students/", views.StudentListCreateView.as_view(), name="cashier-students"),

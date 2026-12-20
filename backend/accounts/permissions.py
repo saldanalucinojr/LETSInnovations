@@ -44,6 +44,7 @@ def _school_role(role, who):
 
 IsStudent = _school_role(roles.STUDENT, "a student")
 IsParent = _school_role(roles.PARENT, "a parent")
+IsTeacher = _school_role(roles.TEACHER, "a teacher")
 
 
 class IsCashier(BasePermission):

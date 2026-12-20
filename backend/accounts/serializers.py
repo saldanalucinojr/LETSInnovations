@@ -85,10 +85,11 @@ class MeSerializer(serializers.ModelSerializer):
     is_super_admin = serializers.BooleanField(source="is_superuser", read_only=True)
     role = serializers.CharField(read_only=True)
     school = serializers.IntegerField(source="school_id", read_only=True)
+    school_name = serializers.CharField(source="school.name", read_only=True, default="")
 
     class Meta:
         model = User
-        fields = ["id", "email", "name", "is_super_admin", "role", "school", "must_change_password"]
+        fields = ["id", "email", "name", "is_super_admin", "role", "school", "school_name", "must_change_password"]
 
 
 class SchoolUserSerializer(serializers.ModelSerializer):

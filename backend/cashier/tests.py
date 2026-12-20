@@ -338,3 +338,21 @@ class RolesAndPortalTests(CashierTestCase):
         self.assertTrue(ok.json()["temporary_password"])
         self.assertEqual(self.admin.post(f"/api/v1/school/users/{other.pk}/password/", **self.h).status_code, 404)
         self.assertEqual(self.admin.post(f"/api/v1/school/users/{self.admin_a.pk}/password/", **self.h).status_code, 400)
+
+
+class TeacherPortalTests(CashierTestCase):
+    def test_teacher_sees_own_school_students_without_money_or_logins(self):
+        teacher = base.make_user("tt@a.example", self.school_a, "Teacher")
+        self.make_payment(self.school_a, self.stu_a, self.cashier_a, 5, amount=70)
+        client = APIClient()
+        base.sign_in_as(client, teacher)
+        rows = client.get("/api/v1/portal/teacher/students/").json()
+        self.assertEqual([r["name"] for r in rows], ["Ana Cruz"])
+        self.assertTrue({"total_paid", "login", "user_id", "parent"}.isdisjoint(rows[0]))
+        self.assertEqual(client.get("/api/v1/portal/teacher/students/?q=Ben").json(), [])
+
+    def test_other_roles_cannot_use_the_teacher_route(self):
+        for user in (self.cashier_a, self.admin_a, base.make_user("s@a.example", self.school_a, "Student")):
+            client = APIClient()
+            base.sign_in_as(client, user)
+            self.assertEqual(client.get("/api/v1/portal/teacher/students/").status_code, 403, user.email)
