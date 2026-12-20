@@ -20,6 +20,8 @@ export function makeAcademics(h) {
 
   async function load() {
     data = await api("GET", "/school/academics/");
+    // The server sorts grade levels as text ("Grade 10" before "Grade 2"); show them in school order, K-1 to Grade 12.
+    data.sections.sort((a, b) => GRADES.indexOf(a.grade_level) - GRADES.indexOf(b.grade_level) || a.name.localeCompare(b.name, undefined, { numeric: true }));
     if (!data.years.some((y) => y.id === yearId)) yearId = (data.years.find((y) => y.is_current) ?? data.years[0])?.id ?? null;
   }
 
