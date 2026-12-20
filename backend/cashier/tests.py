@@ -356,3 +356,34 @@ class TeacherPortalTests(CashierTestCase):
             client = APIClient()
             base.sign_in_as(client, user)
             self.assertEqual(client.get("/api/v1/portal/teacher/students/").status_code, 403, user.email)
+
+
+class RegistrarPortalTests(CashierTestCase):
+    def setUp(self):
+        super().setUp()
+        self.reg = APIClient()
+        base.sign_in_as(self.reg, base.make_user("regi@a.example", self.school_a, "Registrar"))
+        self.reg.get("/api/v1/auth/csrf/")
+        self.h = {"HTTP_X_CSRFTOKEN": self.reg.cookies["csrftoken"].value}
+
+    def test_registrar_adds_and_edits_students_in_own_school_without_seeing_money(self):
+        r = self.reg.post("/api/v1/portal/registrar/students/", {"student_no": "A-50", "name": "New Kid", "grade": "Grade 1"}, format="json", **self.h)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertTrue({"total_paid", "login"}.isdisjoint(r.json()))
+        new = Student.objects.get(student_no="A-50")
+        self.assertEqual(new.school_id, self.school_a.pk)
+        up = self.reg.patch(f"/api/v1/portal/registrar/students/{new.pk}/", {"grade": "Grade 2"}, format="json", **self.h)
+        self.assertEqual((up.status_code, up.json()["grade"]), (200, "Grade 2"))
+        self.assertEqual(self.reg.post("/api/v1/portal/registrar/students/", {"student_no": "a-50", "name": "Dup"}, format="json", **self.h).status_code, 400)
+
+    def test_registrar_cannot_touch_another_schools_student(self):
+        r = self.reg.patch(f"/api/v1/portal/registrar/students/{self.stu_b.pk}/", {"name": "Hacked"}, format="json", **self.h)
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(Student.objects.get(pk=self.stu_b.pk).name, "Ben Diaz")
+        self.assertEqual([x["name"] for x in self.reg.get("/api/v1/portal/registrar/students/").json()], ["Ana Cruz"])
+
+    def test_other_roles_cannot_use_registrar_routes(self):
+        for user in (self.cashier_a, self.admin_a, base.make_user("t@a.example", self.school_a, "Teacher")):
+            client = APIClient()
+            base.sign_in_as(client, user)
+            self.assertEqual(client.get("/api/v1/portal/registrar/students/").status_code, 403, user.email)

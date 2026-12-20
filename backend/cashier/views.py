@@ -3,7 +3,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsCashier, IsParent, IsSchoolAdmin, IsStudent, IsTeacher
+from accounts.permissions import IsCashier, IsParent, IsRegistrar, IsSchoolAdmin, IsStudent, IsTeacher
 
 from . import selectors, services
 from .models import Payment
@@ -93,6 +93,35 @@ class PortalTeacherStudentsView(APIView):
     @extend_schema(responses=TeacherStudentSerializer(many=True))
     def get(self, request):
         return Response(TeacherStudentSerializer(selectors.students_of(request.user.school_id, request.query_params.get("q", "")), many=True).data)
+
+
+class RegistrarStudentsView(APIView):
+    """Registrars keep student profiles. They never see money, so this uses the same safe shape as the teacher's list."""
+
+    permission_classes = [IsRegistrar]
+
+    @extend_schema(responses=TeacherStudentSerializer(many=True))
+    def get(self, request):
+        return Response(TeacherStudentSerializer(selectors.students_of(request.user.school_id, request.query_params.get("q", "")), many=True).data)
+
+    @extend_schema(request=StudentWriteSerializer, responses={201: TeacherStudentSerializer})
+    def post(self, request):
+        serializer = StudentWriteSerializer(data=request.data, context=_ctx(request))
+        serializer.is_valid(raise_exception=True)
+        student = services.create_student(actor=request.user, **serializer.validated_data)
+        return Response(TeacherStudentSerializer(student).data, status=status.HTTP_201_CREATED)
+
+
+class RegistrarStudentDetailView(APIView):
+    permission_classes = [IsRegistrar]
+
+    @extend_schema(request=StudentWriteSerializer, responses=TeacherStudentSerializer)
+    def patch(self, request, pk):
+        student = selectors.get_student_or_404(request.user.school_id, pk)
+        serializer = StudentWriteSerializer(data=request.data, partial=True, context=_ctx(request, student_id=student.pk))
+        serializer.is_valid(raise_exception=True)
+        services.update_student(student=student, data=serializer.validated_data)
+        return Response(TeacherStudentSerializer(student).data)
 
 
 class PortalChildrenView(APIView):

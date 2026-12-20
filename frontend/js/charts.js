@@ -34,6 +34,10 @@ const PATHS = {
   tag: "M4 4h8l8 8-8 8-8-8V4zm4 4h.01",
   shield: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3zm-3 9l2 2 4-4",
   pulse: "M3 12h4l2-6 4 12 2-6h6",
+  folder: "M3 7a1 1 0 011-1h5l2 2h8a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V7z",
+  swap: "M4 8h14m0 0l-4-4m4 4l-4 4M20 16H6m0 0l4-4m-4 4l4 4",
+  file: "M7 3h7l4 4v14H7V3zm6 0v5h5M9 13h6m-6 4h4",
+  chat: "M4 5h16v11H9l-5 4V5z",
   up: "M6 16L18 6m0 0h-7m7 0v7",
   down: "M6 6l12 10m0 0h-7m7 0v-7",
 };

@@ -1,0 +1,136 @@
+// Registrar dashboard. Registrars keep student profiles; the API never gives them payment details.
+import { api, ApiError } from "./api.js";
+import { lockDialog } from "./dialogs.js";
+import { bars, icon, statCards } from "./charts.js";
+import { $, el, plural, drawNav, soonCard, setHead, kv } from "./portal-kit.js";
+
+const VIEWS = {
+  dashboard: { title: "Dashboard", sub: "Enrollment overview and pending tasks", icon: "grid" },
+  enrollment: { title: "Enrollment", sub: "Process new and returning student applications", icon: "clipboard", soon: "Enrollment is not built yet. It will hold new and returning student applications. Until then, add students on Student Records." },
+  students: { title: "Student Records", sub: "Add, update and manage student profiles", icon: "users" },
+  documents: { title: "Student Documents", sub: "Manage submitted requirements and files", icon: "folder", soon: "Student Documents is not built yet. It will keep each student's submitted requirements and files." },
+  promotion: { title: "Student Promotion", sub: "Promote students to the next grade level", icon: "cap", soon: "Student Promotion is not built yet. Until then, change a student's grade on Student Records." },
+  transfer: { title: "Student Transfer", sub: "Process incoming and outgoing transfers", icon: "swap", soon: "Student Transfer is not built yet. Until then, set a leaving student to Inactive on Student Records." },
+  records: { title: "Academic Records", sub: "View and manage student permanent records", icon: "file", soon: "Academic Records is not built yet. Permanent records need grades first, and grades are not built yet." },
+  announcements: { title: "Announcements", sub: "View school announcements", icon: "bell", soon: "Announcements are not built yet. Notices from your school will appear here." },
+  profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
+};
+
+let me, students = [], current = "dashboard", editing = null;
+const gradeOf = (s) => s.grade || "No grade";
+const byNumber = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+
+function dashboard() {
+  const active = students.filter((s) => s.status === "Active");
+  const map = new Map();
+  for (const s of active) map.set(gradeOf(s), (map.get(gradeOf(s)) ?? 0) + 1);
+  const stats = el("dl", { class: "stats" });
+  statCards(stats, [
+    { icon: "users", tone: 2, label: "Active students", value: String(active.length), caption: "On the school's records" },
+    { icon: "ban", tone: 4, label: "Inactive", value: String(students.length - active.length), caption: "Left or not enrolled now" },
+    { icon: "cap", tone: 1, label: "Grade levels", value: String(map.size), caption: "Among active students" },
+    { icon: "clipboard", tone: 3, label: "Missing details", value: String(students.filter((s) => !s.grade || !s.guardian_name || !s.guardian_phone).length), caption: "No grade or guardian on file" },
+  ]);
+  const chart = el("div");
+  bars(chart, [...map].sort((a, b) => byNumber(a[0], b[0])).map(([label, value]) => ({ label, value })), (n) => plural(n, "student"));
+  const latest = [...students].sort((a, b) => b.id - a.id).slice(0, 5);
+  return [stats, el("div", { class: "panels even" },
+    el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Students by grade")), chart),
+    el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Newest records"), el("a", { class: "panel-note", href: "#students" }, "See all")),
+      el("ul", { class: "mini-list" }, ...(latest.length ? latest.map((s) => el("li", {}, el("span", {}, s.name, el("small", {}, gradeOf(s))), el("span", { class: "amt" }, s.student_no))) : [el("li", {}, "No students yet. Add one on Student Records.")]))))];
+}
+
+function studentsView() {
+  const q = el("input", { type: "search", placeholder: "Name, student number or guardian", autocomplete: "off" });
+  const grade = el("select", {}, el("option", { value: "" }, "All grades"), ...[...new Set(students.map(gradeOf))].sort(byNumber).map((g) => el("option", {}, g)));
+  const status = el("select", {}, el("option", { value: "" }, "All statuses"), el("option", {}, "Active"), el("option", {}, "Inactive"));
+  const body = el("tbody");
+  const empty = el("div", { class: "empty" }, el("p"));
+  const draw = () => {
+    const n = q.value.trim().toLowerCase();
+    const rows = students.filter((s) => (!n || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(n))) && (!grade.value || gradeOf(s) === grade.value) && (!status.value || s.status === status.value));
+    body.replaceChildren(...rows.map((s) => el("tr", {},
+      el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.student_no)),
+      el("td", { "data-label": "Grade" }, s.grade || "None"),
+      el("td", { "data-label": "Guardian" }, s.guardian_name ? `${s.guardian_name}${s.guardian_phone ? `, ${s.guardian_phone}` : ""}` : "None"),
+      el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
+      el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => openDialog(s) }, "Edit"))))));
+    empty.hidden = rows.length > 0;
+    empty.firstChild.textContent = n || grade.value || status.value ? "No students match these filters." : "No students yet. Select Add student to add the first one.";
+  };
+  for (const c of [q, grade, status]) c.addEventListener("input", draw);
+  draw();
+  return [el("form", { class: "toolbar", role: "search", "aria-label": "Filter students", onsubmit: (e) => e.preventDefault() },
+      el("label", { class: "search" }, "Search students", q), el("label", {}, "Grade", grade), el("label", {}, "Status", status)),
+    el("div", { class: "table-wrap" }, el("table", { class: "single" }, el("caption", { class: "sr" }, "Students"),
+      el("thead", {}, el("tr", {}, ...["Student", "Grade", "Guardian", "Status"].map((h) => el("th", { scope: "col" }, h)), el("th", { scope: "col" }, el("span", { class: "sr" }, "Actions")))), body), empty),
+    el("p", { class: "read-note" }, "Payments are handled by the cashier and are not shown to registrars. Log ins for students are added by the school admin.")];
+}
+
+const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")), kv([["Name", me.name], ["Log in name", me.email], ["Role", "Registrar"], ["School", me.school_name]]))];
+
+/* ---------- add / edit dialog ---------- */
+const field = (id, label, extra = {}) => el("label", {}, label, el("input", { id, autocomplete: "off", ...extra }));
+const dialog = el("dialog", { "aria-labelledby": "rg-title" },
+  el("form", { id: "rg-form", novalidate: true },
+    el("h2", { id: "rg-title" }),
+    field("rg-name", "Full name", { required: true }), field("rg-no", "Student number", { required: true }), field("rg-grade", "Grade", { placeholder: "Grade 3" }),
+    field("rg-guardian", "Guardian name"), field("rg-phone", "Guardian phone", { inputmode: "tel" }),
+    el("label", { id: "rg-status-label" }, "Status", el("select", { id: "rg-status" }, el("option", {}, "Active"), el("option", {}, "Inactive"))),
+    el("p", { class: "form-error", id: "rg-error", role: "alert" }),
+    el("div", { class: "dlg-actions" }, el("button", { class: "btn btn-outline", type: "button", "data-close": true }, "Cancel"), el("button", { class: "btn", type: "submit", id: "rg-submit" }))));
+document.body.append(dialog);
+lockDialog(dialog);
+
+function openDialog(s) {
+  editing = s;
+  $("rg-title").textContent = s ? "Edit student" : "Add student";
+  $("rg-submit").textContent = s ? "Save changes" : "Add student";
+  $("rg-status-label").hidden = !s;
+  $("rg-name").value = s?.name ?? ""; $("rg-no").value = s?.student_no ?? ""; $("rg-grade").value = s?.grade ?? "";
+  $("rg-guardian").value = s?.guardian_name ?? ""; $("rg-phone").value = s?.guardian_phone ?? ""; $("rg-status").value = s?.status ?? "Active";
+  $("rg-error").textContent = "";
+  dialog.showModal();
+  $("rg-name").focus();
+}
+$("rg-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("rg-error");
+  const body = { name: $("rg-name").value.trim(), student_no: $("rg-no").value.trim(), grade: $("rg-grade").value.trim(), guardian_name: $("rg-guardian").value.trim(), guardian_phone: $("rg-phone").value.trim() };
+  if (editing) body.status = $("rg-status").value;
+  if (!body.name) { err.textContent = "Enter the student’s full name."; $("rg-name").focus(); return; }
+  if (!body.student_no) { err.textContent = "Enter the student number."; $("rg-no").focus(); return; }
+  try {
+    if (editing) await api("PATCH", `/portal/registrar/students/${editing.id}/`, body);
+    else await api("POST", "/portal/registrar/students/", body);
+  } catch (x) { err.textContent = x instanceof ApiError ? x.message : "Could not reach the server. Check your connection and try again."; return; }
+  dialog.close();
+  const toastMsg = editing ? `Saved changes to ${body.name}` : `Added ${body.name}`;
+  await show();
+  announce(toastMsg);
+});
+function announce(msg) {
+  let t = $("rg-toast");
+  if (!t) { t = el("div", { class: "toast", id: "rg-toast", role: "status", "aria-live": "polite" }); document.body.append(t); }
+  t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 3500);
+}
+
+async function show() {
+  const name = location.hash.slice(1);
+  current = VIEWS[name] ? name : "dashboard";
+  const v = VIEWS[current];
+  drawNav(VIEWS, current);
+  setHead(current === "dashboard" ? `Welcome, ${me.name.split(/\s+/)[0]}` : v.title, current === "dashboard" ? `${me.school_name}. ${v.sub}.` : v.sub);
+  $("add-student").hidden = current !== "students";
+  if (current === "dashboard" || current === "students") students = await api("GET", "/portal/registrar/students/");
+  $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, students: studentsView, profile }[current]()));
+}
+
+export async function startRegistrar(user) {
+  me = user;
+  $("school-tag").textContent = "Registrar Portal";
+  $("signout").prepend(icon("logout", 22));
+  $("add-student").addEventListener("click", () => openDialog(null));
+  addEventListener("hashchange", show);
+  await show();
+}

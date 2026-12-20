@@ -1,0 +1,37 @@
+// Small helpers shared by the registrar and parent dashboards.
+import { icon } from "./charts.js";
+
+export const $ = (id) => document.getElementById(id);
+export const el = (tag, props = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (v === true) n.setAttribute(k, "");
+    else if (v !== false && v != null) n.setAttribute(k, v);
+  }
+  n.append(...kids);
+  return n;
+};
+export const money = (v) => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+export const kv = (pairs) => el("dl", { class: "kv" }, ...pairs.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v || "None")]));
+
+/** views: {name: {title, sub, icon, soon?, own?}}. Own views go below the divider next to Logout. */
+export function drawNav(views, current) {
+  const item = (name, v, withSub) => el("a", { class: "nav-item", href: `#${name}`, "aria-current": current === name ? "page" : null },
+    icon(v.icon, 22), el("span", { class: "nav-title" }, v.title), v.soon ? el("span", { class: "nav-soon" }, "Soon") : "", withSub ? el("span", { class: "nav-sub" }, v.sub) : "");
+  $("nav-list").replaceChildren(...Object.entries(views).filter(([, v]) => !v.own).map(([n, v]) => el("li", {}, item(n, v, true))));
+  const own = Object.entries(views).find(([, v]) => v.own);
+  if (own) $("nav-profile").replaceChildren(item(own[0], own[1], false));
+}
+
+export const soonCard = (v) => [el("section", { class: "panel soon-card" },
+  el("h2", {}, `${v.title} is coming`), el("p", {}, v.soon), el("a", { class: "btn btn-outline", href: "#dashboard" }, "Back to the dashboard"))];
+
+export function setHead(title, sub) {
+  $("title").textContent = title;
+  $("subtitle").textContent = sub;
+  document.title = title;
+}
