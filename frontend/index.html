@@ -15,32 +15,28 @@
 <body>
 
 <section class="hero">
-  <img class="scene" src="img/hero-globe.webp" alt="" fetchpriority="high">
   <header class="site-header">
-    <div class="brand">
-      <svg viewBox="0 0 36 36" aria-hidden="true">
-        <rect x="9" y="12" width="22" height="20" rx="3" fill="#ffcfd8"/>
-        <rect x="5" y="8" width="22" height="20" rx="3" fill="#ffefa0"/>
-        <rect x="1" y="4" width="22" height="20" rx="3" fill="#fff"/>
+    <a class="brand" href="index.html" aria-label="LETS Solution, home">
+      <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+        <rect class="slip s3" x="14" y="14" width="22" height="22" rx="4.5" fill="#ffcfd8"/>
+        <rect class="slip s2" x="8.5" y="9" width="22" height="22" rx="4.5" fill="#ffefa0"/>
+        <g class="slip s1"><rect x="3" y="4" width="22" height="22" rx="4.5" fill="#fff"/><path d="M9.5 15.2l4.2 4.2 7.3-8.4" fill="none" stroke="#1b6b63" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g>
       </svg>
-      LETS Solution
-    </div>
+      <span class="wordmark"><b>LETS</b> <span>Solution</span></span>
+    </a>
     <nav aria-label="Main">
       <a href="#covers">What it covers</a>
-      <button class="btn btn-ghost" type="button" data-open-login>Get Started</button>
+      <button class="btn btn-ghost" type="button" data-open-login>Log in</button>
     </nav>
   </header>
 
   <div class="hero-grid">
     <div class="hero-copy">
-      <p class="trust">
-        <span class="avatars" aria-hidden="true"><i>AM</i><i>JR</i><i>SK</i></span>
-        Made for school owners, registrars and cashiers
-      </p>
+      <p class="trust">Made for school owners, registrars, cashiers and teachers</p>
       <h1>Your whole school, on one record</h1>
       <p class="lede">Keep every student on file, take tuition, uniform and book payments at the counter, and print the receipt. Each staff member sees only what their job needs.</p>
       <div class="hero-actions">
-        <button class="btn btn-light" type="button" data-open-login>Get Started</button>
+        <button class="btn btn-light" type="button" data-open-login="signup">Register your school</button>
         <a class="more-link" href="#covers">See what it covers</a>
       </div>
     </div>
@@ -91,6 +87,21 @@
         <li><details><summary><h3>Student records</h3><p>Keep each student, grade and guardian contact in one list that the whole school works from.</p></summary><ul class="more"><li>Search by name or student number.</li><li>Mark students active or inactive.</li><li>Every school sees only its own students.</li></ul></details></li>
         <li><details><summary><h3>Payments and receipts</h3><p>Take tuition, uniform, book and ID payments in one go, and print the receipt on an 80mm roll.</p></summary><ul class="more"><li>Several items on one receipt, with a total.</li><li>Receipts are numbered for you.</li><li>A voided receipt stays on file with its reason.</li></ul></details></li>
         <li><details><summary><h3>Staff and access</h3><p>Your super admin sets up each school, and the school admin adds staff with the role their job needs.</p></summary><ul class="more"><li>Roles for school admin, registrar, school cashier, teacher, student and parent.</li><li>New staff choose their own password at first log in.</li><li>Every change shows who made it and when.</li></ul></details></li>
+        <li><details><summary><h3>Classes and grades</h3><p>Build one timetable for the whole school. Teachers, students and parents each see the part that is theirs.</p></summary><ul class="more"><li>School years, sections, subjects and a teacher for each.</li><li>Teachers enter quarterly grades for the subjects they teach.</li><li>A change to the timetable shows on every dashboard.</li></ul></details></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="roles" aria-labelledby="roles-title">
+    <div class="wrap">
+      <h2 id="roles-title">A dashboard for each role</h2>
+      <ul class="role-list">
+        <li><h3>School admin</h3><p>Sets up school years, sections, subjects and the timetable, and manages students and staff.</p></li>
+        <li><h3>Registrar</h3><p>Adds students and keeps their profiles and grade levels up to date.</p></li>
+        <li><h3>School cashier</h3><p>Takes payments, prints receipts, and voids a receipt with a reason.</p></li>
+        <li><h3>Teacher</h3><p>Sees the classes and students assigned to them and enters grades.</p></li>
+        <li><h3>Student</h3><p>Sees their own class schedule and payments.</p></li>
+        <li><h3>Parent</h3><p>Follows each child's schedule and payments from one account.</p></li>
       </ul>
     </div>
   </section>

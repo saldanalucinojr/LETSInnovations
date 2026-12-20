@@ -80,7 +80,7 @@ $("tabs").addEventListener("keydown", (e) => {
   showTab(next);
   tabs[next].focus();
 });
-document.querySelectorAll("[data-open-login]").forEach((b) => b.addEventListener("click", () => dialog.showModal()));
+document.querySelectorAll("[data-open-login]").forEach((b) => b.addEventListener("click", () => { showTab(b.dataset.openLogin || "login"); dialog.showModal(); }));
 dialog.querySelector("[data-close-login]").addEventListener("click", () => dialog.close());
 // The form stays open until the close button is used: no Escape key, no click outside.
 dialog.addEventListener("cancel", (e) => e.preventDefault());
