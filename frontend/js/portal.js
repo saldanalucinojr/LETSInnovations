@@ -2,6 +2,7 @@
 import { api, ApiError } from "./api.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
+import { setSchoolName } from "./brand.js";
 
 const START = {
   Teacher: () => import("./teacher.js").then((m) => m.startTeacher),
@@ -19,6 +20,7 @@ document.getElementById("signout").addEventListener("click", async (e) => {
 (async () => {
   try {
     const me = await api("GET", "/auth/me/");
+    setSchoolName(me.school_name);
     if (me.is_super_admin || !START[me.role]) return location.replace(homeFor(me));
     await (await START[me.role]())(me);
   } catch (e) {

@@ -2,6 +2,7 @@
 import { api, ApiError } from "./api.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
+import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
 import { area, bars, icon, statCards } from "./charts.js";
@@ -421,6 +422,7 @@ addEventListener("hashchange", () => show(location.hash.slice(1)));
 (async () => {
   try {
     me = await api("GET", "/auth/me/");
+    setSchoolName(me.school_name);
     if (me.is_super_admin) return location.replace("admin.html");
     if (me.role !== "School admin") return location.replace(homeFor(me));
     await loadCore();

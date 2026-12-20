@@ -2,6 +2,7 @@
 import { api, ApiError } from "./api.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
+import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
 import { area, bars, icon, pie, statCards } from "./charts.js";
 
@@ -448,6 +449,7 @@ $("signout").addEventListener("click", async (e) => {
 (async () => {
   try {
     me = await api("GET", "/auth/me/");
+    setSchoolName(me.school_name);
     if (me.is_super_admin || me.role !== "Cashier") return location.replace(homeFor(me));
     await loadAll();
   } catch (e) {

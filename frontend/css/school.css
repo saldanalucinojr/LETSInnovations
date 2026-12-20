@@ -87,3 +87,7 @@ html[data-theme="dark"] .notice { background: #2e2a18; border-color: #5b4d1c; co
 .child-name { font-weight: 500; }
 .child-tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
 .child-tabs .btn[aria-pressed="true"] { background: var(--navy); color: #fff; }
+
+/* the school's own name replaces the product logo on every school dashboard */
+.rail-school { display: block; font-size: 1.5rem; font-weight: 600; line-height: 1.12; letter-spacing: -.015em; color: #fff; overflow-wrap: anywhere; text-wrap: balance; }
+@media (max-width: 900px) { .rail-school { font-size: 1.25rem; } }
