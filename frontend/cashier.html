@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="css/admin.css">
 <link rel="stylesheet" href="css/cashier.css">
 <link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/school.css">
 <link rel="stylesheet" href="css/dark.css">
 </head>
 <body hidden>
@@ -27,15 +28,18 @@
         </svg>
         LETS Solution
       </div>
-      <p class="super-tag">Cashier</p>
+      <p class="super-tag">Cashier Portal</p>
       <button class="rail-toggle" type="button" id="rail-toggle" aria-expanded="false" aria-controls="rail-panel">Menu</button>
     </div>
     <div class="rail-panel" id="rail-panel">
       <nav aria-label="Cashier sections">
-        <ul id="view-list" class="school-list"></ul>
+        <ul id="nav-list" class="nav-list"></ul>
       </nav>
       <div class="rail-bottom">
-        <a class="signout" href="index.html" id="signout">Sign out</a>
+        <ul class="nav-list">
+          <li id="nav-profile"></li>
+          <li><a class="nav-item nav-out" href="index.html" id="signout"><span class="nav-title">Logout</span></a></li>
+        </ul>
       </div>
     </div>
   </aside>
@@ -213,6 +217,63 @@
         </table>
         <div id="stu-empty" class="empty" hidden><p id="stu-empty-text"></p></div>
       </div>
+    </section>
+
+    <!-- Official receipts -->
+    <section id="view-receipts" class="view" hidden>
+      <form class="toolbar two" id="rc-filters" role="search" aria-label="Find a receipt">
+        <label class="search">Find a receipt
+          <input id="rc-q" type="search" placeholder="Receipt number or student" autocomplete="off">
+        </label>
+        <label>Status
+          <select id="rc-status"><option value="">All</option><option>Posted</option><option>Voided</option></select>
+        </label>
+      </form>
+      <div class="table-wrap">
+        <table class="single">
+          <caption class="sr">Official receipts</caption>
+          <thead><tr><th scope="col">Receipt</th><th scope="col">Student</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col" class="num">Amount</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+          <tbody id="rc-rows"></tbody>
+        </table>
+        <div id="rc-empty" class="empty" hidden><p id="rc-empty-text"></p></div>
+      </div>
+      <p class="read-note">Open a receipt to print it or print it again. Voided receipts stay on file and print marked Voided.</p>
+    </section>
+
+    <!-- Daily collection report -->
+    <section id="view-report" class="view" hidden>
+      <dl class="stats" id="rp-stats"></dl>
+      <div class="panels even">
+        <section class="panel" aria-labelledby="rp-c-h"><div class="panel-head"><h2 id="rp-c-h">Today by category</h2></div><div id="rp-cats"></div></section>
+        <section class="panel" aria-labelledby="rp-m-h"><div class="panel-head"><h2 id="rp-m-h">Today by payment method</h2></div><div id="rp-methods"></div></section>
+      </div>
+      <div class="table-wrap">
+        <table class="single">
+          <caption class="sr">Today's receipts</caption>
+          <thead><tr><th scope="col">Receipt</th><th scope="col">Student</th><th scope="col">Time</th><th scope="col">Paid by</th><th scope="col">Status</th><th scope="col" class="num">Amount</th></tr></thead>
+          <tbody id="rp-rows"></tbody>
+        </table>
+        <div id="rp-empty" class="empty" hidden><p>No receipts today yet.</p></div>
+      </div>
+      <p class="read-note">Totals leave out voided receipts. Your cash drawer should match the Cash line.</p>
+    </section>
+
+    <!-- My profile -->
+    <section id="view-profile" class="view" hidden>
+      <section class="panel" aria-labelledby="pf-h">
+        <div class="panel-head"><h2 id="pf-h">Your account</h2></div>
+        <dl class="kv" id="profile-card"></dl>
+        <p class="read-note">Forgot your password? Ask your school admin to reset it. You then choose a new one when you log in.</p>
+      </section>
+    </section>
+
+    <!-- Not built yet -->
+    <section id="view-soon" class="view" hidden>
+      <section class="panel soon-card" aria-labelledby="soon-h">
+        <h2 id="soon-h"></h2>
+        <p id="soon-text"></p>
+        <a class="btn btn-outline" id="soon-link" href="#dash"></a>
+      </section>
     </section>
   </main>
 </div>

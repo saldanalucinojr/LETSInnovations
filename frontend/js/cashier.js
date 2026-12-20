@@ -3,7 +3,7 @@ import { api, ApiError } from "./api.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
 import { lockDialog } from "./dialogs.js";
-import { area, icon, pie, statCards } from "./charts.js";
+import { area, bars, icon, pie, statCards } from "./charts.js";
 
 const CATEGORIES = ["Tuition fee", "Uniform", "Books", "ID card", "Other"];
 const METHODS = ["Cash", "Bank transfer", "Card", "Mobile money"];
@@ -57,27 +57,45 @@ function authLost(e) {
 
 /* ---------- views ---------- */
 const VIEWS = {
-  dash: { label: "Dashboard", title: "Dashboard", icon: "home" },
-  pay: { label: "Take a payment", title: "Take a payment", icon: "wallet" },
-  payments: { label: "Payments", title: "Payments", icon: "receipt" },
-  students: { label: "Students", title: "Students", icon: "users" },
+  dash: { title: "Dashboard", sub: "Daily collection and financial overview", icon: "grid" },
+  students: { title: "Student Accounts", sub: "Search students and see what each has paid", icon: "search" },
+  pay: { title: "Payment Collection", sub: "Record tuition and other school payments", icon: "receipt" },
+  payments: { title: "Payment History", sub: "View previous student transactions", icon: "history" },
+  receipts: { title: "Official Receipts", sub: "Generate, print and reprint receipts", icon: "file" },
+  fees: { title: "Fee Management", sub: "View tuition fees and payment schedules", icon: "wallet", soon: "Fee Management is not built yet. It will hold your tuition fees and payment schedules. Until then, enter the amount on Payment Collection.", go: ["pay", "Open Payment Collection"] },
+  report: { title: "Daily Collection Report", sub: "Monitor daily cash collections and totals", icon: "clipboard" },
+  announcements: { title: "Announcements", sub: "View school announcements", icon: "bell", soon: "Announcements are not built yet. Notices from your school will appear here.", go: ["dash", "Back to the dashboard"] },
+  profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
+const pageOf = (k) => (VIEWS[k].soon ? "soon" : k);
 function setView(v) {
+  if (!VIEWS[v]) v = "dash";
   view = v;
-  for (const k of Object.keys(VIEWS)) $(`view-${k}`).hidden = k !== v;
+  document.querySelectorAll("main .view").forEach((s) => { s.hidden = s.id !== `view-${pageOf(v)}`; });
+  if (location.hash.slice(1) !== v) history.replaceState(null, "", `#${v}`);
   render();
 }
+addEventListener("hashchange", () => setView(location.hash.slice(1)));
 
 function renderRail() {
-  $("view-list").replaceChildren(...Object.entries(VIEWS).map(([k, { label, icon: ic }]) =>
-    el("li", {}, el("button", { class: "nav-btn", type: "button", "aria-current": view === k ? "true" : null, onclick: () => setView(k) }, icon(ic), label))));
+  const item = (k, withSub) => {
+    const v = VIEWS[k];
+    return el("a", { class: "nav-item", href: `#${k}`, "aria-current": view === k ? "page" : null, onclick: (e) => { e.preventDefault(); setView(k); } },
+      icon(v.icon, 22), el("span", { class: "nav-title" }, v.title), v.soon ? el("span", { class: "nav-soon" }, "Soon") : "", withSub ? el("span", { class: "nav-sub" }, v.sub) : "");
+  };
+  $("nav-list").replaceChildren(...Object.keys(VIEWS).filter((k) => !VIEWS[k].own).map((k) => el("li", {}, item(k, true))));
+  $("nav-profile").replaceChildren(item("profile", false));
+  const out = $("signout");
+  if (!out.querySelector("svg")) out.prepend(icon("logout", 22));
 }
 
 function renderHead() {
-  $("title").textContent = VIEWS[view].title;
-  $("subtitle").textContent = view === "pay" || view === "dash" ? `${data.summary.school}. Signed in as ${me.name}.` : data.summary.school;
+  const v = VIEWS[view];
+  $("title").textContent = v.title;
+  $("subtitle").textContent = view === "dash" ? `${data.summary.school}. ${v.sub}.` : v.sub;
   const actions = $("head-actions");
   actions.replaceChildren(view === "students" ? el("button", { class: "btn", type: "button", onclick: () => openStudentDialog(null) }, "Add student") : "");
+  document.title = `${v.title} — Cashier`;
 }
 
 /* ---------- dashboard ---------- */
@@ -365,7 +383,59 @@ $("student-form").addEventListener("submit", async (e) => {
 /* ---------- shared ---------- */
 ["student-dialog", "void-dialog", "receipt-dialog"].forEach((id) => lockDialog($(id)));
 
-function render() { renderDash(); renderItems(); renderRail(); renderHead(); renderToday(); renderLatest(); renderCategories(); renderPicked(); renderPayments(); renderStudents(); }
+/* ---------- official receipts, daily report, profile, soon ---------- */
+function renderReceipts() {
+  const q = $("rc-q").value.trim().toLowerCase(), st = $("rc-status").value;
+  const rows = data.payments.filter((p) => (!q || `${p.receipt} ${p.student_name} ${p.student_no}`.toLowerCase().includes(q)) && (!st || p.status === st));
+  $("rc-rows").replaceChildren(...rows.map((p) => el("tr", {},
+    el("td", { "data-label": "Receipt" }, p.receipt),
+    el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `No. ${p.student_no}`)),
+    el("td", { "data-label": "Date" }, when(p.created_at)),
+    el("td", { "data-label": "Status" }, el("span", { class: `status status-${p.status}` }, p.status)),
+    el("td", { class: `num ${p.status === "Voided" ? "void-amt" : ""}`, "data-label": "Amount" }, fmt(p.amount)),
+    el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `View and print receipt ${p.receipt}`, onclick: () => showReceipt(p) }, "View and print"))))));
+  $("rc-empty").hidden = rows.length > 0;
+  $("rc-empty-text").textContent = q || st ? "No receipts match." : "No receipts yet. Post a payment first.";
+}
+$("rc-filters").addEventListener("input", renderReceipts);
+$("rc-filters").addEventListener("submit", (e) => e.preventDefault());
+
+function renderReport() {
+  const t = data.summary.today;
+  const day = new Date().toDateString();
+  const todays = data.payments.filter((p) => new Date(p.created_at).toDateString() === day);
+  const posted = todays.filter((p) => p.status === "Posted");
+  statCards($("rp-stats"), [
+    { icon: "wallet", tone: 3, label: "Collected today", value: fmt(t.total), caption: plural(t.count, "receipt") },
+    { icon: "bag", tone: 1, label: "Cash in drawer", value: fmt(posted.filter((p) => p.method === "Cash").reduce((n, p) => n + Number(p.amount), 0)), caption: "Cash receipts only" },
+    { icon: "ban", tone: 4, label: "Voided today", value: String(todays.length - posted.length), caption: "Not in the totals" },
+  ]);
+  bars($("rp-cats"), t.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), fmt);
+  const byMethod = METHODS.map((m) => ({ label: m, value: posted.filter((p) => p.method === m).reduce((n, p) => n + Number(p.amount), 0) }));
+  bars($("rp-methods"), byMethod, fmt);
+  $("rp-rows").replaceChildren(...todays.map((p) => el("tr", {},
+    el("td", { "data-label": "Receipt" }, p.receipt),
+    el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `No. ${p.student_no}`)),
+    el("td", { "data-label": "Time" }, new Date(p.created_at).toLocaleTimeString(undefined, { timeStyle: "short" })),
+    el("td", { "data-label": "Paid by" }, p.method),
+    el("td", { "data-label": "Status" }, el("span", { class: `status status-${p.status}` }, p.status)),
+    el("td", { class: `num ${p.status === "Voided" ? "void-amt" : ""}`, "data-label": "Amount" }, fmt(p.amount)))));
+  $("rp-empty").hidden = todays.length > 0;
+}
+
+function renderProfile() {
+  $("profile-card").replaceChildren(...[["Name", me.name], ["Log in name", me.email], ["Role", "Cashier"], ["School", data.summary.school]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
+}
+function renderSoon() {
+  const v = VIEWS[view];
+  if (!v.soon) return;
+  $("soon-h").textContent = `${v.title} is coming`;
+  $("soon-text").textContent = v.soon;
+  $("soon-link").href = `#${v.go[0]}`;
+  $("soon-link").textContent = v.go[1];
+}
+
+function render() { renderReceipts(); renderReport(); renderProfile(); renderSoon(); renderDash(); renderItems(); renderRail(); renderHead(); renderToday(); renderLatest(); renderCategories(); renderPicked(); renderPayments(); renderStudents(); }
 
 $("method").append(...METHODS.map((m) => el("option", {}, m)));
 $("signout").addEventListener("click", async (e) => {
@@ -388,5 +458,5 @@ $("signout").addEventListener("click", async (e) => {
     return;
   }
   document.body.hidden = false;
-  setView("dash");
+  setView(location.hash.slice(1));
 })();

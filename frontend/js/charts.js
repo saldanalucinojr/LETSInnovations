@@ -38,6 +38,7 @@ const PATHS = {
   swap: "M4 8h14m0 0l-4-4m4 4l-4 4M20 16H6m0 0l4-4m-4 4l4 4",
   file: "M7 3h7l4 4v14H7V3zm6 0v5h5M9 13h6m-6 4h4",
   chat: "M4 5h16v11H9l-5 4V5z",
+  history: "M4 12a8 8 0 108-8 8 8 0 00-6 2.7M4 4v4h4M12 8v4l3 2",
   up: "M6 16L18 6m0 0h-7m7 0v7",
   down: "M6 6l12 10m0 0h-7m7 0v-7",
 };
