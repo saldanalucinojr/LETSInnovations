@@ -225,17 +225,6 @@ class ChildrenTimetableView(APIView):
         return Response([_child_timetable(s) for s in cashier_selectors.children_of(request.user.school_id, request.user.pk)])
 
 
-class RegistrarSectionsView(APIView):
-    """The registrar puts students in sections, so it may read the section list (and nothing else of Academics)."""
-
-    permission_classes = [IsRegistrar]
-
-    @extend_schema(responses=None)
-    def get(self, request):
-        return Response([{"id": x.id, "grade_level": x.grade_level, "name": x.name, "school_year": x.school_year.name, "is_current": x.school_year.is_current}
-                         for x in selectors.sections_of(request.user.school_id).select_related("school_year")])
-
-
 class TeacherClassesView(APIView):
     """The classes a teacher gives grades in: one per subject the school assigned to them, with the section's students."""
 

@@ -207,7 +207,7 @@ const ROLE_INFO = [
   ["Super admin", "Adds and approves schools, adds School admins, resets passwords, changes plans and suspends schools. Sees every school.", "Yes"],
   ["School admin", "Adds the school's staff. Sees the school's students, payments and activity. Cannot see other schools.", "Yes"],
   ["School Cashier", "Takes payments, prints and voids receipts for one school. Does not add students.", "Yes"],
-  ["Registrar", "Adds and edits student profiles for one school. Never sees payments.", "Yes"],
+  ["Registrar", "Adds and edits student profiles for one school, but cannot set sections. Never sees payments.", "Yes"],
   ["Teacher", "Sees the school's students.", "Yes"],
   ["Student", "Sees their own profile and payments.", "Yes"],
   ["Parent", "Sees their children's profiles and payments.", "Yes"],

@@ -184,7 +184,7 @@ class TimetableTests(AcademicsTestCase):
         c = APIClient(); base.sign_in_as(c, self.teacher_a)
         self.assertEqual(c.post(BASE + "slots/", {}, format="json").status_code, 403)
 
-    def test_student_section_is_set_by_admin_and_registrar_only(self):
+    def test_student_section_is_set_by_the_school_admin_only(self):
         r = self.client.post("/api/v1/school/students/", {"student_no": "9", "name": "New", "grade": "Grade 1", "section": self.s1}, format="json")
         self.assertEqual((r.status_code, r.json()["section_name"]), (201, "Grade 1 Rose"))
         sid = r.json()["id"]
@@ -192,10 +192,13 @@ class TimetableTests(AcademicsTestCase):
         sec_b = self.post("sections/", {"school_year": other, "grade_level": "Grade 1", "name": "B"}, self.client_b).json()["id"]
         self.assertEqual(self.client.patch(f"/api/v1/school/students/{sid}/", {"section": sec_b}, format="json").status_code, 400)
         reg = APIClient(); base.sign_in_as(reg, base.make_user("reg@a.example", self.school_a, "Registrar"))
-        self.assertEqual(reg.patch(f"/api/v1/portal/registrar/students/{sid}/", {"section": self.s2}, format="json").json()["section_name"], "Grade 1 Lily")
+        reg.patch(f"/api/v1/portal/registrar/students/{sid}/", {"section": self.s2, "guardian_name": "Mum"}, format="json")
+        moved = self.Student.objects.get(pk=sid)
+        self.assertEqual((moved.section_id, moved.guardian_name), (self.s1, "Mum"))  # registrar edits details, not the section
+        self.assertEqual(reg.get("/api/v1/portal/registrar/sections/").status_code, 404)
         cash = APIClient(); base.sign_in_as(cash, base.make_user("c@a.example", self.school_a, "Cashier"))
         cash.patch(f"/api/v1/cashier/students/{sid}/", {"section": self.s1}, format="json")
-        self.assertEqual(self.Student.objects.get(pk=sid).section_id, self.s2)  # cashier cannot move a student
+        self.assertEqual(self.Student.objects.get(pk=sid).section_id, self.s1)  # cashier cannot move a student
 
 
 class AdviserTests(AcademicsTestCase):

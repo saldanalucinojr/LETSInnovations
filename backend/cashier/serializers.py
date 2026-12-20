@@ -68,7 +68,7 @@ class TeacherStudentSerializer(SectionFields):
 
 
 class StaffStudentWriteSerializer(StudentWriteSerializer):
-    """What the school admin and the registrar may send: the student's details, plus the section (cashiers cannot set it)."""
+    """What the school admin may send: the student's details, plus the section. Registrars and cashiers cannot set it."""
 
     section = serializers.IntegerField(required=False, allow_null=True)
 

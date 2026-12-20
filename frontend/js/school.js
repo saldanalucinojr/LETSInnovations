@@ -266,7 +266,7 @@ function renderPayments() {
 const ROLE_INFO = [
   ["School admin", "Adds and manages staff accounts. Sees students, payments and activity.", "Yes"],
   ["School Cashier", "Takes payments, prints and voids receipts. Does not add students.", "Yes"],
-  ["Registrar", "Adds and edits student profiles. Never sees payments.", "Yes"],
+  ["Registrar", "Adds and edits student profiles, but cannot set sections. Never sees payments.", "Yes"],
   ["Teacher", "Sees the school's students. Classes and grades are not built yet.", "Yes"],
   ["Student", "Sees their own profile and payments.", "Yes"],
   ["Parent", "Sees their children's profiles and payments.", "Yes"],

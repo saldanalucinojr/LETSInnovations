@@ -2,7 +2,6 @@
 import { api, ApiError } from "./api.js";
 import { lockDialog } from "./dialogs.js";
 import { GRADES, setGrade } from "./grades.js";
-import { setSection } from "./sections.js";
 import { bars, icon, statCards } from "./charts.js";
 import { $, el, plural, drawNav, soonCard, setHead, kv } from "./portal-kit.js";
 
@@ -116,7 +115,7 @@ const dialog = el("dialog", { "aria-labelledby": "rg-title" },
   el("form", { id: "rg-form", novalidate: true },
     el("h2", { id: "rg-title" }),
     field("rg-name", "Full name", { required: true }), field("rg-no", "Student number", { required: true }), el("label", {}, "Grade", el("select", { id: "rg-grade" })),
-    el("label", {}, "Section", el("select", { id: "rg-section" })), field("rg-guardian", "Guardian name"), field("rg-phone", "Guardian phone", { inputmode: "tel" }),
+    field("rg-guardian", "Guardian name"), field("rg-phone", "Guardian phone", { inputmode: "tel" }),
     el("label", { id: "rg-status-label" }, "Status", el("select", { id: "rg-status" }, el("option", {}, "Active"), el("option", {}, "Inactive"))),
     el("p", { class: "form-error", id: "rg-error", role: "alert" }),
     el("div", { class: "dlg-actions" }, el("button", { class: "btn btn-outline", type: "button", "data-close": true }, "Cancel"), el("button", { class: "btn", type: "submit", id: "rg-submit" }))));
@@ -125,12 +124,10 @@ lockDialog(dialog);
 
 async function openDialog(s) {
   editing = s;
-  const sections = await api("GET", "/portal/registrar/sections/").catch(() => []);
   $("rg-title").textContent = s ? "Edit student" : "Add student";
   $("rg-submit").textContent = s ? "Save changes" : "Add student";
   $("rg-status-label").hidden = !s;
   $("rg-name").value = s?.name ?? ""; $("rg-no").value = s?.student_no ?? ""; setGrade($("rg-grade"), s?.grade ?? "");
-  setSection($("rg-grade"), $("rg-section"), sections, s?.section, (x) => x.school_year);
   $("rg-guardian").value = s?.guardian_name ?? ""; $("rg-phone").value = s?.guardian_phone ?? ""; $("rg-status").value = s?.status ?? "Active";
   $("rg-error").textContent = "";
   dialog.showModal();
@@ -139,7 +136,7 @@ async function openDialog(s) {
 $("rg-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = $("rg-error");
-  const body = { name: $("rg-name").value.trim(), student_no: $("rg-no").value.trim(), grade: $("rg-grade").value.trim(), guardian_name: $("rg-guardian").value.trim(), guardian_phone: $("rg-phone").value.trim(), section: $("rg-section").value ? Number($("rg-section").value) : null };
+  const body = { name: $("rg-name").value.trim(), student_no: $("rg-no").value.trim(), grade: $("rg-grade").value.trim(), guardian_name: $("rg-guardian").value.trim(), guardian_phone: $("rg-phone").value.trim() };
   if (editing) body.status = $("rg-status").value;
   if (!body.name) { err.textContent = "Enter the student’s full name."; $("rg-name").focus(); return; }
   if (!body.student_no) { err.textContent = "Enter the student number."; $("rg-no").focus(); return; }
