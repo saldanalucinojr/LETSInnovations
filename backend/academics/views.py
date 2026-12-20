@@ -239,6 +239,29 @@ class TeacherClassesView(APIView):
                           "school_year": l.section.school_year.name, "is_current": l.section.school_year.is_current} for l in links])
 
 
+class TeacherMyClassesView(APIView):
+    """Everything the school admin assigned to this teacher: the sections they advise and each subject they teach in a section."""
+
+    permission_classes = [IsTeacher]
+
+    @extend_schema(responses=None)
+    def get(self, request):
+        from django.db.models import Count, Q
+
+        sid, tid = request.user.school_id, request.user.pk
+        counts = dict(cashier_selectors.students_of(sid).filter(status="Active").values_list("section_id").annotate(n=Count("id")))
+        mine = selectors.sections_of(sid).select_related("school_year")
+        advisory = [{"section": s.id, "section_name": f"{s.grade_level} {s.name}", "grade_level": s.grade_level, "school_year": s.school_year.name,
+                     "is_current": s.school_year.is_current, "students": counts.get(s.id, 0)} for s in mine.filter(adviser_id=tid)]
+        slots = {}
+        for p in selectors.teacher_slots(sid, tid):
+            slots.setdefault(p.section_subject_id, []).append({"day": p.day, "start_time": p.start_time.strftime("%H:%M"), "end_time": p.end_time.strftime("%H:%M"), "room": p.room})
+        classes = [{"id": l.id, "section": l.section_id, "section_name": f"{l.section.grade_level} {l.section.name}", "grade_level": l.section.grade_level,
+                    "subject_name": l.subject.name, "school_year": l.section.school_year.name, "is_current": l.section.school_year.is_current,
+                    "students": counts.get(l.section_id, 0), "periods": slots.get(l.id, [])} for l in selectors.teacher_links(sid, tid)]
+        return Response({"advisory": advisory, "classes": classes})
+
+
 class TeacherGradesView(APIView):
     permission_classes = [IsTeacher]
 

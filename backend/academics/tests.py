@@ -274,3 +274,12 @@ class TeacherScopeTests(AcademicsTestCase):
         self.assertEqual(sorted(r["name"] for r in rows), ["Kid 1", "Kid 2", "Kid 3"])
         self.assertTrue(all(not r["adviser"] and r["subjects"] == ["Science"] for r in rows))
         self.assertEqual(len(c.get("/api/v1/portal/teacher/classes/").json()), 3)
+
+    def test_my_classes_lists_only_what_the_admin_assigned_to_this_teacher(self):
+        self.post("slots/", {"section_subject": self.link, "day": 0, "start_time": "08:00", "end_time": "09:00", "room": "R1"})
+        body = self.t.get("/api/v1/portal/teacher/my-classes/").json()
+        self.assertEqual([(a["section_name"], a["students"]) for a in body["advisory"]], [("Grade 1 Rose", 1)])
+        c = body["classes"]
+        self.assertEqual([(x["section_name"], x["subject_name"], x["students"], len(x["periods"])) for x in c], [("Grade 1 Lily", "Math", 1, 1)])
+        other = APIClient(); base.sign_in_as(other, base.make_user("t9@a.example", self.school_a, "Teacher"))
+        self.assertEqual(other.get("/api/v1/portal/teacher/my-classes/").json(), {"advisory": [], "classes": []})

@@ -1,13 +1,14 @@
 // Teacher dashboard. The API gives a teacher the school's students without money or log in details.
 import { api } from "./api.js";
 import { bars, icon, statCards } from "./charts.js";
-import { keepFresh, weekGrid } from "./timetable.js";
+import { DAYS, keepFresh, span, weekGrid } from "./timetable.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (k === "class") n.className = v;
+    else if (k.startsWith("on") && typeof v === "function") n.addEventListener(k.slice(2), v);
     else if (v !== false && v != null) n.setAttribute(k, v);
   }
   n.append(...kids);
@@ -17,7 +18,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 const VIEWS = {
   dashboard: { title: "Dashboard", sub: "Overview of classes and activities", icon: "grid" },
-  classes: { title: "My Classes", sub: "Assigned sections and subjects", icon: "book", soon: "My Classes is not built yet. It will list the sections and subjects your school assigns to you." },
+  classes: { title: "My Classes", sub: "Assigned sections and subjects", icon: "book" },
   students: { title: "My Students", sub: "View student profiles and records", icon: "users" },
   attendance: { title: "Attendance", sub: "Record and manage student attendance", icon: "check", soon: "Attendance is not built yet. It will let you mark who is present in each class, every day." },
   grades: { title: "Grades", sub: "Encode grades for the subjects you teach", icon: "clipboard" },
@@ -26,7 +27,8 @@ const VIEWS = {
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
 
-let me, students = [], slots = [], classes = [], current = "dashboard";
+let me, students = [], slots = [], classes = [], mine = { advisory: [], classes: [] }, current = "dashboard";
+let presetSection = "", presetClass = ""; // set by the buttons on My Classes, used once by the screen they open
 
 function renderNav() {
   const item = (name, v, sub = true) => el("a", { class: "nav-item", href: `#${name}`, "aria-current": current === name ? "page" : null },
@@ -60,7 +62,43 @@ function dashboard() {
     el("div", { class: "panels even" },
       el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Students by grade")), chart),
       el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Newest students"), el("a", { class: "panel-note", href: "#students" }, "See all")), list)),
-    el("p", { class: "read-note" }, "Classes and attendance are marked Soon in the menu. They show here when your school turns them on.")];
+    el("p", { class: "read-note" }, "Attendance is marked Soon in the menu. It shows here when your school turns it on.")];
+}
+
+const plan = (periods) => (periods.length ? periods.map((p) => `${DAYS[p.day].slice(0, 3)} ${span(p)}${p.room ? `, Room ${p.room}` : ""}`).join("; ") : "Not on the timetable yet");
+const goTo = (hash, set) => { set(); location.hash = hash; }; // the hashchange handler opens the screen
+
+function classesView() {
+  const everything = [...mine.advisory, ...mine.classes];
+  if (!everything.length) return [el("section", { class: "panel soon-card" }, el("h2", {}, "No classes assigned to you yet"),
+    el("p", {}, "The school admin assigns advisers and subject teachers in Academics. Your sections and subjects appear here as soon as they do."))];
+  const levels = [...new Set(everything.map((c) => c.grade_level))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const level = el("select", { id: "mc-level", "aria-label": "Grade level" }, el("option", { value: "" }, "All grade levels"), ...levels.map((g) => el("option", { value: g }, g)));
+  const year = (c) => (c.is_current ? "" : ` (${c.school_year})`);
+  const advBox = el("div"), tableBox = el("div");
+  const draw = () => {
+    const f = (c) => !level.value || c.grade_level === level.value;
+    const adv = mine.advisory.filter(f), cls = mine.classes.filter(f);
+    advBox.replaceChildren(...(adv.length ? [el("section", { class: "panel", "aria-labelledby": "mc-adv" },
+      el("div", { class: "panel-head" }, el("h2", { id: "mc-adv" }, adv.length > 1 ? "Your advisory sections" : "Your advisory section"), el("span", { class: "panel-note" }, "You are the adviser")),
+      el("ul", { class: "enroll-list" }, ...adv.map((a) => el("li", {}, el("span", { class: "who" }, el("strong", {}, a.section_name + year(a)), el("small", {}, plural(a.students, "active student"))), el("span", {}),
+        el("button", { class: "btn btn-outline btn-sm", type: "button", onclick: () => goTo("students", () => { presetSection = a.section_name; }) }, "View students")))))] : []));
+    tableBox.replaceChildren(el("section", { class: "panel", "aria-labelledby": "mc-sub" },
+      el("div", { class: "panel-head" }, el("h2", { id: "mc-sub" }, "Subjects you teach"), el("span", { class: "panel-note" }, plural(cls.length, "class"))),
+      cls.length ? el("div", { class: "table-wrap" }, el("table", { class: "single" }, el("caption", { class: "sr" }, "Subjects you teach"),
+        el("thead", {}, el("tr", {}, ...["Section", "Subject", "Students", "Schedule"].map((h) => el("th", { scope: "col" }, h)), el("th", { scope: "col" }, el("span", { class: "sr" }, "Actions")))),
+        el("tbody", {}, ...cls.map((c) => el("tr", {},
+          el("td", {}, el("strong", {}, c.section_name + year(c))), el("td", { "data-label": "Subject" }, c.subject_name), el("td", { "data-label": "Students" }, String(c.students)),
+          el("td", { "data-label": "Schedule" }, plan(c.periods)),
+          el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
+            el("button", { class: "btn btn-sm", type: "button", "aria-label": `Enter grades for ${c.subject_name}, ${c.section_name}`, onclick: () => goTo("grades", () => { presetClass = String(c.id); }) }, "Enter grades"),
+            el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `View students of ${c.section_name}`, onclick: () => goTo("students", () => { presetSection = c.section_name; }) }, "View students"))))))))
+        : el("div", { class: "empty" }, el("p", {}, mine.classes.length ? "No subject classes at this grade level." : "You do not teach a subject yet. You advise the section above."))));
+  };
+  level.addEventListener("input", draw);
+  draw();
+  return [levels.length > 1 ? el("div", { class: "tt-bar" }, el("label", {}, "Grade level", level)) : "", advBox, tableBox,
+    el("p", { class: "read-note" }, "This is what your school admin assigned in Academics. If something is missing or wrong, ask your school admin.")];
 }
 
 function studentsView() {
@@ -68,6 +106,7 @@ function studentsView() {
   const grade = el("select", { id: "t-grade" }, el("option", { value: "" }, "All grades"), ...[...new Set(students.map((s) => s.grade).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((g) => el("option", {}, g)));
   const status = el("select", { id: "t-status" }, el("option", { value: "" }, "All statuses"), el("option", {}, "Active"), el("option", {}, "Inactive"));
   const section = el("select", { id: "t-section" }, el("option", { value: "" }, "All sections"), ...[...new Set(students.map((s) => s.section_name).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((g) => el("option", { value: g }, g)));
+  if (presetSection) { section.value = presetSection; presetSection = ""; }
   const body = el("tbody");
   const empty = el("div", { class: "empty" }, el("p"));
   const draw = () => {
@@ -103,6 +142,8 @@ function gradesView() {
   if (!classes.length) return [el("section", { class: "panel soon-card" }, el("h2", {}, "No subjects assigned to you yet"),
     el("p", {}, "The school admin assigns you to a subject in a section. You can encode grades for that section as soon as it does."))];
   const pick = el("select", { id: "g-class" }, ...classes.map((c) => el("option", { value: c.id }, `${c.section_name}: ${c.subject_name}${c.is_current ? "" : ` (${c.school_year})`}`)));
+  if (presetClass && classes.some((c) => String(c.id) === presetClass)) pick.value = presetClass;
+  presetClass = "";
   const status = el("p", { class: "panel-note", role: "status" });
   async function load() {
     status.textContent = "";
@@ -159,9 +200,10 @@ async function show() {
   document.title = `${v.title} — Teacher`;
   if (current === "dashboard" || current === "students") students = await api("GET", "/portal/teacher/students/");
   if (current === "schedule") slots = await api("GET", "/portal/teacher/timetable/");
+  if (current === "classes") mine = await api("GET", "/portal/teacher/my-classes/");
   if (current === "grades") classes = await api("GET", "/portal/teacher/classes/");
   if (current !== (VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard")) return; // moved on while loading
-  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, students: studentsView, schedule, grades: gradesView, profile }[current]()));
+  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, classes: classesView, students: studentsView, schedule, grades: gradesView, profile }[current]()));
 }
 
 export async function startTeacher(user) {

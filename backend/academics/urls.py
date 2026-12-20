@@ -7,6 +7,7 @@ urlpatterns = [
     path("school/academics/slots/<int:pk>/", views.SlotDetailView.as_view(), name="academics-slot"),
     path("portal/teacher/timetable/", views.TeacherTimetableView.as_view(), name="portal-teacher-timetable"),
     path("portal/registrar/sections/", views.RegistrarSectionsView.as_view(), name="portal-registrar-sections"),
+    path("portal/teacher/my-classes/", views.TeacherMyClassesView.as_view(), name="portal-teacher-my-classes"),
     path("portal/teacher/classes/", views.TeacherClassesView.as_view(), name="portal-teacher-classes"),
     path("portal/teacher/grades/", views.TeacherGradesView.as_view(), name="portal-teacher-grades"),
     path("portal/student/timetable/", views.StudentTimetableView.as_view(), name="portal-student-timetable"),
