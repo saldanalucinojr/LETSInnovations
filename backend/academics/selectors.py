@@ -3,7 +3,7 @@ from django.http import Http404
 from accounts.models import User
 from accounts.roles import TEACHER
 
-from .models import Section, SectionSubject, SchoolYear, Subject, TimetableSlot
+from .models import Grade, Section, SectionSubject, SchoolYear, Subject, TimetableSlot
 
 
 def years_of(school_id):
@@ -61,3 +61,20 @@ def section_slots(school_id, section_id):
 
 def get_slot_or_404(school_id, pk):
     return _get(slots_of(school_id), pk)
+
+
+def teacher_scope(school_id, teacher_id):
+    """Where a teacher works: the sections they advise, and the subjects they teach in each section."""
+    advising = set(Section.objects.filter(school_id=school_id, adviser_id=teacher_id).values_list("id", flat=True))
+    teaching = {}
+    for link in SectionSubject.objects.filter(school_id=school_id, teacher_id=teacher_id).select_related("subject"):
+        teaching.setdefault(link.section_id, []).append(link.subject.name)
+    return advising, teaching
+
+
+def teacher_links(school_id, teacher_id):
+    return SectionSubject.objects.filter(school_id=school_id, teacher_id=teacher_id).select_related("section__school_year", "subject")
+
+
+def grades_of(link):
+    return Grade.objects.filter(section_subject=link)

@@ -1,6 +1,8 @@
 from rest_framework import serializers
 
 from . import selectors
+from decimal import Decimal
+
 from .models import Section, SectionSubject, SchoolYear, Subject, TimetableSlot
 
 
@@ -161,3 +163,21 @@ class SlotWriteSerializer(serializers.Serializer):
         if end <= start:
             raise serializers.ValidationError({"end_time": "The period must end after it starts."})
         return attrs
+
+
+class GradeWriteSerializer(serializers.Serializer):
+    section_subject = serializers.IntegerField()
+    student = serializers.IntegerField()
+    quarter = serializers.IntegerField(min_value=1, max_value=4)
+    score = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("100"), allow_null=True)
+
+    def validate(self, attrs):
+        from cashier.models import Student
+
+        link = selectors.teacher_links(self.context["school_id"], self.context["teacher_id"]).filter(pk=attrs["section_subject"]).first()
+        if link is None:
+            raise serializers.ValidationError({"section_subject": "You do not teach this subject in this section."})
+        student = Student.objects.filter(school_id=self.context["school_id"], pk=attrs["student"], section_id=link.section_id).first()
+        if student is None:
+            raise serializers.ValidationError({"student": "This student is not in that section."})
+        return {**attrs, "section_subject": link, "student": student}

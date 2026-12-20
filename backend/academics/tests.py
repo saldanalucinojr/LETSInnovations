@@ -216,3 +216,61 @@ class AdviserTests(AcademicsTestCase):
         # free the teacher and they can advise another section
         self.client.patch(f"{BASE}sections/{first.json()['id']}/", {"adviser": None}, format="json")
         self.assertEqual(self.client.patch(f"{BASE}sections/{lily}/", {"adviser": self.teacher_a.pk}, format="json").status_code, 200)
+
+
+class TeacherScopeTests(AcademicsTestCase):
+    def setUp(self):
+        super().setUp()
+        from cashier.models import Student
+        y = self.year()
+        self.rose = self.post("sections/", {"school_year": y, "grade_level": "Grade 1", "name": "Rose", "adviser": self.teacher_a.pk}).json()["id"]
+        self.lily = self.post("sections/", {"school_year": y, "grade_level": "Grade 1", "name": "Lily"}).json()["id"]
+        self.tulip = self.post("sections/", {"school_year": y, "grade_level": "Grade 2", "name": "Tulip"}).json()["id"]
+        math = self.post("subjects/", {"name": "Math"}).json()["id"]
+        self.link = self.post("section-subjects/", {"section": self.lily, "subject": math, "teacher": self.teacher_a.pk}).json()["id"]
+        mk = lambda n, sec: Student.objects.create(school=self.school_a, student_no=n, name=f"Kid {n}", section_id=sec)
+        self.k_rose, self.k_lily, self.k_tulip = mk("1", self.rose), mk("2", self.lily), mk("3", self.tulip)
+        self.no_section = mk("4", None)
+        self.t = APIClient(); base.sign_in_as(self.t, self.teacher_a)
+
+    def test_teacher_sees_advisory_and_subject_sections_only(self):
+        rows = {r["name"]: r for r in self.t.get("/api/v1/portal/teacher/students/").json()}
+        self.assertEqual(set(rows), {"Kid 1", "Kid 2"})
+        self.assertTrue(rows["Kid 1"]["adviser"] and not rows["Kid 2"]["adviser"])
+        self.assertEqual(rows["Kid 2"]["subjects"], ["Math"])
+        other = APIClient(); base.sign_in_as(other, base.make_user("t3@a.example", self.school_a, "Teacher"))
+        self.assertEqual(other.get("/api/v1/portal/teacher/students/").json(), [])
+
+    def test_subject_teacher_enters_and_clears_grades_for_that_section_only(self):
+        G = "/api/v1/portal/teacher/grades/"
+        put = lambda **kw: self.t.put(G, {"section_subject": self.link, "student": self.k_lily.pk, "quarter": 1, "score": "88.5", **kw}, format="json")
+        self.assertEqual(put().status_code, 200)
+        self.assertEqual(put(score="91").status_code, 200)  # updates, no duplicate
+        body = self.t.get(f"{G}?class={self.link}").json()
+        self.assertEqual([(s["name"], s["grades"]) for s in body["students"]], [("Kid 2", {"1": "91.00"})])
+        self.assertEqual(put(student=self.k_rose.pk).status_code, 400)  # student of another section (advisory only)
+        self.assertEqual(put(score="101").status_code, 400)
+        self.assertEqual(put(quarter=5).status_code, 400)
+        self.assertEqual(put(score=None).status_code, 200)
+        self.assertEqual(self.t.get(f"{G}?class={self.link}").json()["students"][0]["grades"], {})
+
+    def test_adviser_without_the_subject_cannot_grade_and_other_teachers_cannot_either(self):
+        G = "/api/v1/portal/teacher/grades/"
+        body = {"section_subject": self.link, "student": self.k_lily.pk, "quarter": 1, "score": "80"}
+        t2 = APIClient(); base.sign_in_as(t2, base.make_user("t4@a.example", self.school_a, "Teacher"))
+        self.assertEqual(t2.put(G, body, format="json").status_code, 400)
+        self.assertEqual(t2.get(f"{G}?class={self.link}").status_code, 404)
+        self.assertEqual(self.client_b.put(G, body, format="json").status_code, 403)  # a school admin is not a teacher
+        classes = self.t.get("/api/v1/portal/teacher/classes/").json()
+        self.assertEqual([(c["section_name"], c["subject_name"]) for c in classes], [("Grade 1 Lily", "Math")])
+
+    def test_subject_teacher_without_an_advisory_sees_every_section_they_teach_in(self):
+        sci = self.post("subjects/", {"name": "Science"}).json()["id"]
+        t = base.make_user("sub@a.example", self.school_a, "Teacher")
+        for sec in (self.rose, self.lily, self.tulip):
+            self.post("section-subjects/", {"section": sec, "subject": sci, "teacher": t.pk})
+        c = APIClient(); base.sign_in_as(c, t)
+        rows = c.get("/api/v1/portal/teacher/students/").json()
+        self.assertEqual(sorted(r["name"] for r in rows), ["Kid 1", "Kid 2", "Kid 3"])
+        self.assertTrue(all(not r["adviser"] and r["subjects"] == ["Science"] for r in rows))
+        self.assertEqual(len(c.get("/api/v1/portal/teacher/classes/").json()), 3)

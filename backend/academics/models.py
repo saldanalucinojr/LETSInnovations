@@ -73,3 +73,20 @@ class TimetableSlot(models.Model):
             models.CheckConstraint(condition=Q(day__lte=5), name="slot_day_mon_to_sat"),
             models.CheckConstraint(condition=Q(end_time__gt=F("start_time")), name="slot_ends_after_start"),
         ]
+
+
+class Grade(models.Model):
+    """A student's score for one subject in one quarter. Only the subject's teacher in that section writes it."""
+
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
+    student = models.ForeignKey("cashier.Student", on_delete=models.CASCADE, related_name="grades")
+    section_subject = models.ForeignKey(SectionSubject, on_delete=models.CASCADE, related_name="grades")
+    quarter = models.PositiveSmallIntegerField()  # 1 to 4
+    score = models.DecimalField(max_digits=5, decimal_places=2)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["student", "section_subject", "quarter"], name="one_grade_per_quarter"),
+            models.CheckConstraint(condition=Q(quarter__gte=1, quarter__lte=4), name="grade_quarter_1_to_4"),
+            models.CheckConstraint(condition=Q(score__gte=0, score__lte=100), name="grade_score_0_to_100"),
+        ]

@@ -111,10 +111,18 @@ class PortalStudentView(APIView):
 class PortalTeacherStudentsView(APIView):
     permission_classes = [IsTeacher]
 
-    # shortcut: a teacher sees every student of the school until classes and sections exist to narrow it.
+    # A teacher sees the students of the sections they advise or teach a subject in, and no one else.
     @extend_schema(responses=TeacherStudentSerializer(many=True))
     def get(self, request):
-        return Response(TeacherStudentSerializer(selectors.students_of(request.user.school_id, request.query_params.get("q", "")), many=True).data)
+        from academics.selectors import teacher_scope
+
+        advising, teaching = teacher_scope(request.user.school_id, request.user.pk)
+        students = selectors.students_of(request.user.school_id, request.query_params.get("q", "")).filter(section_id__in=advising | teaching.keys())
+        rows = TeacherStudentSerializer(students, many=True).data
+        for row in rows:
+            row["adviser"] = row["section"] in advising
+            row["subjects"] = teaching.get(row["section"], [])
+        return Response(rows)
 
 
 class RegistrarStudentsView(APIView):

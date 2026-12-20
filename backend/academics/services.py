@@ -2,7 +2,7 @@ from django.db import transaction
 
 from accounts.services import record_event
 
-from .models import Section, SectionSubject, SchoolYear, Subject, TimetableSlot
+from .models import Grade, Section, SectionSubject, SchoolYear, Subject, TimetableSlot
 
 
 class InUse(Exception):
@@ -134,3 +134,14 @@ def update_slot(*, actor, slot, data):
 @transaction.atomic
 def delete_slot(*, actor, slot):
     slot.delete()
+
+
+@transaction.atomic
+def set_grade(*, actor, link, student, quarter, score):
+    """The subject teacher records (or, with no score, clears) one quarter's grade."""
+    if score is None:
+        Grade.objects.filter(student=student, section_subject=link, quarter=quarter).delete()
+        return None
+    grade, _ = Grade.objects.update_or_create(student=student, section_subject=link, quarter=quarter,
+                                              defaults={"score": score, "school_id": link.school_id})
+    return grade

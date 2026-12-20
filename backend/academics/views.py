@@ -7,7 +7,7 @@ from accounts.permissions import IsParent, IsRegistrar, IsSchoolAdmin, IsStudent
 from cashier import selectors as cashier_selectors
 
 from . import selectors, services
-from .serializers import (SectionSerializer, SectionSubjectSerializer, SectionSubjectWriteSerializer, SectionWriteSerializer,
+from .serializers import (GradeWriteSerializer, SectionSerializer, SectionSubjectSerializer, SectionSubjectWriteSerializer, SectionWriteSerializer,
                           SlotSerializer, SlotWriteSerializer, SubjectSerializer, SubjectWriteSerializer, YearSerializer, YearWriteSerializer)
 
 IN_USE = status.HTTP_400_BAD_REQUEST
@@ -225,3 +225,38 @@ class RegistrarSectionsView(APIView):
     def get(self, request):
         return Response([{"id": x.id, "grade_level": x.grade_level, "name": x.name, "school_year": x.school_year.name, "is_current": x.school_year.is_current}
                          for x in selectors.sections_of(request.user.school_id).select_related("school_year")])
+
+
+class TeacherClassesView(APIView):
+    """The classes a teacher gives grades in: one per subject the school assigned to them, with the section's students."""
+
+    permission_classes = [IsTeacher]
+
+    @extend_schema(responses=None)
+    def get(self, request):
+        links = list(selectors.teacher_links(request.user.school_id, request.user.pk))
+        return Response([{"id": l.id, "section": l.section_id, "section_name": f"{l.section.grade_level} {l.section.name}", "subject_name": l.subject.name,
+                          "school_year": l.section.school_year.name, "is_current": l.section.school_year.is_current} for l in links])
+
+
+class TeacherGradesView(APIView):
+    permission_classes = [IsTeacher]
+
+    @extend_schema(responses=None)
+    def get(self, request):
+        link = selectors.teacher_links(request.user.school_id, request.user.pk).filter(pk=request.query_params.get("class") or 0).first()
+        if link is None:
+            return Response({"detail": "You do not teach this subject in this section."}, status=status.HTTP_404_NOT_FOUND)
+        by_student = {}
+        for g in selectors.grades_of(link):
+            by_student.setdefault(g.student_id, {})[g.quarter] = str(g.score)
+        students = cashier_selectors.students_of(request.user.school_id).filter(section_id=link.section_id, status="Active")
+        return Response({"id": link.id, "section_name": f"{link.section.grade_level} {link.section.name}", "subject_name": link.subject.name,
+                         "students": [{"id": s.id, "name": s.name, "student_no": s.student_no, "grades": by_student.get(s.id, {})} for s in students]})
+
+    @extend_schema(request=GradeWriteSerializer, responses=None)
+    def put(self, request):
+        s = GradeWriteSerializer(data=request.data, context=_ctx(request, teacher_id=request.user.pk))
+        s.is_valid(raise_exception=True)
+        grade = services.set_grade(actor=request.user, **{k: s.validated_data[k] for k in ("student", "quarter", "score")}, link=s.validated_data["section_subject"])
+        return Response({"quarter": s.validated_data["quarter"], "score": str(grade.score) if grade else None})

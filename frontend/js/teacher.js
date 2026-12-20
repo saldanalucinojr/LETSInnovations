@@ -20,13 +20,13 @@ const VIEWS = {
   classes: { title: "My Classes", sub: "Assigned sections and subjects", icon: "book", soon: "My Classes is not built yet. It will list the sections and subjects your school assigns to you." },
   students: { title: "My Students", sub: "View student profiles and records", icon: "users" },
   attendance: { title: "Attendance", sub: "Record and manage student attendance", icon: "check", soon: "Attendance is not built yet. It will let you mark who is present in each class, every day." },
-  grades: { title: "Grades & Exams", sub: "Encode grades and manage assessments", icon: "clipboard", soon: "Grades & Exams is not built yet. It will let you encode grades and set up assessments." },
+  grades: { title: "Grades", sub: "Encode grades for the subjects you teach", icon: "clipboard" },
   schedule: { title: "Class Schedule", sub: "View teaching schedule", icon: "calendar" },
   announcements: { title: "Announcements", sub: "View school announcements", icon: "bell", soon: "Announcements are not built yet. Notices from your school will appear here." },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
 
-let me, students = [], slots = [], current = "dashboard";
+let me, students = [], slots = [], classes = [], current = "dashboard";
 
 function renderNav() {
   const item = (name, v, sub = true) => el("a", { class: "nav-item", href: `#${name}`, "aria-current": current === name ? "page" : null },
@@ -60,37 +60,81 @@ function dashboard() {
     el("div", { class: "panels even" },
       el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Students by grade")), chart),
       el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Newest students"), el("a", { class: "panel-note", href: "#students" }, "See all")), list)),
-    el("p", { class: "read-note" }, "Classes, attendance and grades are marked Soon in the menu. They show here when your school turns them on.")];
+    el("p", { class: "read-note" }, "Classes and attendance are marked Soon in the menu. They show here when your school turns them on.")];
 }
 
 function studentsView() {
   const q = el("input", { id: "t-q", type: "search", placeholder: "Name, student number or guardian", autocomplete: "off" });
   const grade = el("select", { id: "t-grade" }, el("option", { value: "" }, "All grades"), ...[...new Set(students.map((s) => s.grade).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((g) => el("option", {}, g)));
   const status = el("select", { id: "t-status" }, el("option", { value: "" }, "All statuses"), el("option", {}, "Active"), el("option", {}, "Inactive"));
+  const section = el("select", { id: "t-section" }, el("option", { value: "" }, "All sections"), ...[...new Set(students.map((s) => s.section_name).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((g) => el("option", { value: g }, g)));
   const body = el("tbody");
   const empty = el("div", { class: "empty" }, el("p"));
   const draw = () => {
     const needle = q.value.trim().toLowerCase();
-    const idle = !needle && !grade.value && !status.value;
-    const rows = idle ? [] : students.filter((s) => (!needle || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(needle))) && (!grade.value || s.grade === grade.value) && (!status.value || s.status === status.value));
+    const idle = !needle && !grade.value && !status.value && !section.value;
+    const rows = idle ? [] : students.filter((s) => (!needle || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(needle))) && (!grade.value || s.grade === grade.value) && (!section.value || s.section_name === section.value) && (!status.value || s.status === status.value));
     body.replaceChildren(...rows.map((s) => el("tr", {},
       el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.student_no)),
       el("td", { "data-label": "Grade" }, s.grade || "None"),
+      el("td", { "data-label": "Section" }, s.section_name, el("span", { class: "u-email" }, [s.adviser && "Adviser", s.subjects.length && `Teaches ${s.subjects.join(", ")}`].filter(Boolean).join(", "))),
       el("td", { "data-label": "Guardian" }, s.guardian_name || "None"),
       el("td", { "data-label": "Phone" }, s.guardian_phone || "None"),
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)))));
     empty.hidden = rows.length > 0;
-    empty.firstChild.textContent = idle ? (students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. Your school adds them.") : "No students match these filters.";
+    empty.firstChild.textContent = idle ? (students.length ? "Search for a student, or choose a grade level, section or status, to see students." : "No students yet. You see the students of the sections you advise or teach in, once your school assigns you.") : "No students match these filters.";
   };
-  for (const c of [q, grade, status]) c.addEventListener("input", draw);
+  for (const c of [q, grade, section, status]) c.addEventListener("input", draw);
   draw();
   return [
-    el("form", { class: "toolbar", role: "search", "aria-label": "Filter students", onsubmit: "return false" },
-      el("label", { class: "search" }, "Search students", q), el("label", {}, "Grade", grade), el("label", {}, "Status", status)),
+    el("form", { class: "toolbar four", role: "search", "aria-label": "Filter students", onsubmit: (e) => e.preventDefault() },
+      el("label", { class: "search" }, "Search students", q), el("label", {}, "Grade", grade), el("label", {}, "Section", section), el("label", {}, "Status", status)),
     el("div", { class: "table-wrap" }, el("table", { class: "single" },
       el("caption", { class: "sr" }, "Students"),
-      el("thead", {}, el("tr", {}, ...["Student", "Grade", "Guardian", "Phone", "Status"].map((h) => el("th", { scope: "col" }, h)))), body), empty),
-    el("p", { class: "read-note" }, "You see every student in your school until classes are set up. Payments are not shown to teachers.")];
+      el("thead", {}, el("tr", {}, ...["Student", "Grade", "Section", "Guardian", "Phone", "Status"].map((h) => el("th", { scope: "col" }, h)))), body), empty),
+    el("p", { class: "read-note" }, "You see the students of the sections you advise, and of the sections where you teach a subject. Payments are not shown to teachers.")];
+}
+
+const QUARTERS = [1, 2, 3, 4];
+const average = (g) => { const v = QUARTERS.filter((q) => g[q] != null && g[q] !== "").map((q) => Number(g[q])); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(2) : ""; };
+
+function gradesView() {
+  const box = el("div");
+  if (!classes.length) return [el("section", { class: "panel soon-card" }, el("h2", {}, "No subjects assigned to you yet"),
+    el("p", {}, "The school admin assigns you to a subject in a section. You can encode grades for that section as soon as it does."))];
+  const pick = el("select", { id: "g-class" }, ...classes.map((c) => el("option", { value: c.id }, `${c.section_name}: ${c.subject_name}${c.is_current ? "" : ` (${c.school_year})`}`)));
+  const status = el("p", { class: "panel-note", role: "status" });
+  async function load() {
+    status.textContent = "";
+    let data;
+    try { data = await api("GET", `/portal/teacher/grades/?class=${pick.value}`); } catch (e) { box.replaceChildren(el("p", { class: "demo-note" }, e.message)); return; }
+    const rows = data.students.map((st) => {
+      const avg = el("td", { class: "num", "data-label": "Average" }, average(st.grades));
+      const cells = QUARTERS.map((qr) => {
+        const input = el("input", { type: "number", inputmode: "decimal", min: "0", max: "100", step: "0.01", value: st.grades[qr] ?? "", "aria-label": `${st.name}, quarter ${qr}`, class: "grade-in" });
+        input.addEventListener("change", async () => {
+          const raw = input.value.trim();
+          input.removeAttribute("aria-invalid");
+          try {
+            const r = await api("PUT", "/portal/teacher/grades/", { section_subject: data.id, student: st.id, quarter: qr, score: raw === "" ? null : raw });
+            if (r.score == null) delete st.grades[qr]; else { st.grades[qr] = r.score; input.value = r.score; }
+            avg.textContent = average(st.grades);
+            status.textContent = `Saved ${st.name}, quarter ${qr}.`;
+          } catch (e) { input.setAttribute("aria-invalid", "true"); status.textContent = `Not saved: ${e.message}`; input.focus(); }
+        });
+        return el("td", { "data-label": `Quarter ${qr}` }, input);
+      });
+      return el("tr", {}, el("td", {}, el("span", { class: "u-name" }, st.name), el("span", { class: "u-email" }, st.student_no)), ...cells, avg);
+    });
+    box.replaceChildren(rows.length
+      ? el("div", { class: "table-wrap" }, el("table", { class: "single grades" }, el("caption", { class: "sr" }, `${data.subject_name} grades, ${data.section_name}`),
+          el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Student"), ...QUARTERS.map((qr) => el("th", { scope: "col" }, `Quarter ${qr}`)), el("th", { scope: "col", class: "num" }, "Average"))), el("tbody", {}, ...rows)))
+      : el("div", { class: "empty" }, el("p", {}, "No active students in this section yet. Your school office puts students in sections.")));
+  }
+  pick.addEventListener("change", load);
+  load();
+  return [el("div", { class: "tt-bar" }, el("label", {}, "Class", pick), status), box,
+    el("p", { class: "read-note" }, "Enter a score from 0 to 100. It saves when you leave the box. Clear the box to remove a grade. You can grade only the subjects the school assigned to you.")];
 }
 
 const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")),
@@ -115,8 +159,9 @@ async function show() {
   document.title = `${v.title} — Teacher`;
   if (current === "dashboard" || current === "students") students = await api("GET", "/portal/teacher/students/");
   if (current === "schedule") slots = await api("GET", "/portal/teacher/timetable/");
+  if (current === "grades") classes = await api("GET", "/portal/teacher/classes/");
   if (current !== (VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard")) return; // moved on while loading
-  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, students: studentsView, schedule, profile }[current]()));
+  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, students: studentsView, schedule, grades: gradesView, profile }[current]()));
 }
 
 export async function startTeacher(user) {

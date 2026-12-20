@@ -386,6 +386,11 @@ class TeacherPortalTests(CashierTestCase):
     def test_teacher_sees_own_school_students_without_money_or_logins(self):
         teacher = base.make_user("tt@a.example", self.school_a, "Teacher")
         self.make_payment(self.school_a, self.stu_a, self.cashier_a, 5, amount=70)
+        from academics.models import SchoolYear, Section
+
+        year = SchoolYear.objects.create(school=self.school_a, name="2026-2027", is_current=True)
+        section = Section.objects.create(school=self.school_a, school_year=year, grade_level="Grade 3", name="Rose", adviser=teacher)
+        Student.objects.filter(pk=self.stu_a.pk).update(section=section)  # only the adviser's section is visible; Ben has none
         client = APIClient()
         base.sign_in_as(client, teacher)
         rows = client.get("/api/v1/portal/teacher/students/").json()
