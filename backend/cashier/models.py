@@ -6,6 +6,9 @@ from django.db.models.functions import Lower
 from schools.models import School
 
 
+GRADE_LEVELS = ["K-1", "K-2", *(f"Grade {n}" for n in range(1, 13))]  # same list as frontend/js/grades.js
+
+
 class Student(models.Model):
     class Status(models.TextChoices):
         ACTIVE = "Active"

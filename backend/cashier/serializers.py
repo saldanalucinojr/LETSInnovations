@@ -6,7 +6,7 @@ from accounts import selectors as accounts_selectors
 from accounts.serializers import LoginIdField
 
 from . import selectors
-from .models import Payment, PaymentLine, Student
+from .models import GRADE_LEVELS, Payment, PaymentLine, Student
 
 
 class SectionFields(serializers.ModelSerializer):
@@ -42,6 +42,10 @@ class StudentWriteSerializer(serializers.Serializer):
         if selectors.student_no_taken(self.context["school_id"], value, exclude_id=self.context.get("student_id")):
             raise serializers.ValidationError("Another student in this school already has this number.")
         return value
+
+
+class GradeLevelSerializer(serializers.Serializer):
+    grade = serializers.ChoiceField(choices=GRADE_LEVELS)
 
 
 class TeacherStudentSerializer(SectionFields):

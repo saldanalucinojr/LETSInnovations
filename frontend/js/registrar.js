@@ -1,14 +1,14 @@
 // Registrar dashboard. Registrars keep student profiles; the API never gives them payment details.
 import { api, ApiError } from "./api.js";
 import { lockDialog } from "./dialogs.js";
-import { setGrade } from "./grades.js";
+import { GRADES, setGrade } from "./grades.js";
 import { setSection } from "./sections.js";
 import { bars, icon, statCards } from "./charts.js";
 import { $, el, plural, drawNav, soonCard, setHead, kv } from "./portal-kit.js";
 
 const VIEWS = {
   dashboard: { title: "Dashboard", sub: "Enrollment overview and pending tasks", icon: "grid" },
-  enrollment: { title: "Enrollment", sub: "Process new and returning student applications", icon: "clipboard", soon: "Enrollment is not built yet. It will hold new and returning student applications. Until then, add students on Student Records." },
+  enrollment: { title: "Enrollment", sub: "Enroll new students and move returning students up", icon: "clipboard" },
   students: { title: "Student Records", sub: "Add, update and manage student profiles", icon: "users" },
   documents: { title: "Student Documents", sub: "Manage submitted requirements and files", icon: "folder", soon: "Student Documents is not built yet. It will keep each student's submitted requirements and files." },
   promotion: { title: "Student Promotion", sub: "Promote students to the next grade level", icon: "cap", soon: "Student Promotion is not built yet. Until then, change a student's grade on Student Records." },
@@ -40,6 +40,44 @@ function dashboard() {
     el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Students by grade")), chart),
     el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Newest records"), el("a", { class: "panel-note", href: "#students" }, "See all")),
       el("ul", { class: "mini-list" }, ...(latest.length ? latest.map((s) => el("li", {}, el("span", {}, s.name, el("small", {}, gradeOf(s))), el("span", { class: "amt" }, s.student_no))) : [el("li", {}, "No students yet. Add one on Student Records.")]))))];
+}
+
+function enrollmentView() {
+  const q = el("input", { type: "search", placeholder: "Name or student number", autocomplete: "off", "aria-label": "Find a returning student" });
+  const list = el("ul", { class: "enroll-list" });
+  const note = el("p", { class: "read-note" });
+  const draw = () => {
+    const needle = q.value.trim().toLowerCase();
+    const found = needle ? students.filter((s) => `${s.name} ${s.student_no}`.toLowerCase().includes(needle)).slice(0, 8) : [];
+    note.textContent = needle ? (found.length ? "" : "No student matches. If they are new to the school, add them with Add new student.") : "Type a name or student number to find a returning student.";
+    list.replaceChildren(...found.map((s) => {
+      const next = GRADES[GRADES.indexOf(s.grade) + 1] ?? "";
+      const pick = el("select", { "aria-label": `New grade level for ${s.name}` }, el("option", { value: "" }, "Choose grade level"), ...GRADES.map((g) => el("option", { value: g }, g)));
+      pick.value = next;
+      const go = el("button", { class: "btn btn-sm", type: "button", onclick: async () => {
+        if (!pick.value) return announce("Choose the new grade level first.");
+        if (pick.value === s.grade) return announce(`${s.name} is already in ${s.grade}.`);
+        go.disabled = true;
+        try {
+          const r = await api("PATCH", `/portal/registrar/students/${s.id}/grade/`, { grade: pick.value });
+          announce(`${s.name} moved from ${s.grade || "no grade"} to ${r.grade}.${r.section_cleared ? " Choose the new section on Student Records." : ""}`);
+          students = await api("GET", "/portal/registrar/students/");
+          draw();
+        } catch (e) { go.disabled = false; announce(e instanceof ApiError ? e.message : "Could not reach the server. Check your connection and try again."); }
+      } }, "Change grade level");
+      return el("li", {}, el("span", { class: "who" }, el("strong", {}, s.name), el("small", {}, `No. ${s.student_no}, now ${s.grade || "no grade"}${s.section_name ? `, ${s.section_name}` : ""}${s.status === "Inactive" ? ", inactive" : ""}`)), pick, go);
+    }));
+  };
+  q.addEventListener("input", draw);
+  draw();
+  return [el("div", { class: "panels even" },
+    el("section", { class: "panel", "aria-labelledby": "en-new" }, el("div", { class: "panel-head" }, el("h2", { id: "en-new" }, "New student")),
+      el("p", {}, "For a student who has never been enrolled in this school. You enter their details and, if you know it, their section."),
+      el("button", { class: "btn", type: "button", onclick: () => openDialog(null) }, "Add new student")),
+    el("section", { class: "panel", "aria-labelledby": "en-old" }, el("div", { class: "panel-head" }, el("h2", { id: "en-old" }, "Returning student")),
+      el("p", {}, "For a student already on file who passed or was accelerated. Only the grade level changes. Their other details stay as they are."),
+      el("label", { class: "search" }, "Find the student", q), note, list)),
+    el("p", { class: "read-note" }, "A student's section belongs to one grade level. When the grade level changes, the old section is cleared and you choose the new one on Student Records.")];
 }
 
 function studentsView() {
@@ -127,8 +165,8 @@ async function show() {
   drawNav(VIEWS, current);
   setHead(current === "dashboard" ? `Welcome, ${me.name.split(/\s+/)[0]}` : v.title, current === "dashboard" ? `${me.school_name}. ${v.sub}.` : v.sub);
   $("add-student").hidden = current !== "students";
-  if (current === "dashboard" || current === "students") students = await api("GET", "/portal/registrar/students/");
-  $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, students: studentsView, profile }[current]()));
+  if (["dashboard", "students", "enrollment"].includes(current)) students = await api("GET", "/portal/registrar/students/");
+  $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, students: studentsView, enrollment: enrollmentView, profile }[current]()));
 }
 
 export async function startRegistrar(user) {

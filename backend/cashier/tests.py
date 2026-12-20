@@ -423,6 +423,23 @@ class RegistrarPortalTests(CashierTestCase):
         self.assertEqual((up.status_code, up.json()["grade"]), (200, "Grade 2"))
         self.assertEqual(self.reg.post("/api/v1/portal/registrar/students/", {"student_no": "a-50", "name": "Dup"}, format="json", **self.h).status_code, 400)
 
+    def test_registrar_moves_a_returning_student_up_a_grade_and_only_the_grade_changes(self):
+        from academics.models import SchoolYear, Section
+
+        year = SchoolYear.objects.create(school=self.school_a, name="2026-2027", is_current=True)
+        g3 = Section.objects.create(school=self.school_a, school_year=year, grade_level="Grade 3", name="Rose")
+        Student.objects.filter(pk=self.stu_a.pk).update(section=g3, guardian_name="Mom")
+        url = f"/api/v1/portal/registrar/students/{self.stu_a.pk}/grade/"
+        r = self.reg.patch(url, {"grade": "Grade 4"}, format="json", **self.h)
+        self.assertEqual((r.status_code, r.json()["grade"], r.json()["section_cleared"]), (200, "Grade 4", True))
+        s = Student.objects.get(pk=self.stu_a.pk)
+        self.assertEqual((s.grade, s.section_id, s.guardian_name, s.name), ("Grade 4", None, "Mom", "Ana Cruz"))
+        self.assertEqual(self.reg.patch(url, {"grade": "Grade 9 and a half"}, format="json", **self.h).status_code, 400)
+        self.assertEqual(self.reg.patch(url, {}, format="json", **self.h).status_code, 400)
+        Student.objects.filter(pk=self.stu_a.pk).update(section=Section.objects.create(school=self.school_a, school_year=year, grade_level="Grade 4", name="Lily"))
+        self.assertFalse(self.reg.patch(url, {"grade": "Grade 4"}, format="json", **self.h).json()["section_cleared"])  # same grade keeps the section
+        self.assertEqual(self.reg.patch(f"/api/v1/portal/registrar/students/{self.stu_b.pk}/grade/", {"grade": "Grade 4"}, format="json", **self.h).status_code, 404)
+
     def test_registrar_cannot_touch_another_schools_student(self):
         r = self.reg.patch(f"/api/v1/portal/registrar/students/{self.stu_b.pk}/", {"name": "Hacked"}, format="json", **self.h)
         self.assertEqual(r.status_code, 404)

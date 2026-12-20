@@ -65,6 +65,20 @@ def delete_student(*, actor, student):
 
 
 @transaction.atomic
+def change_grade_level(*, actor, student, grade):
+    """Registrar moves a returning student to another grade level, and nothing else changes.
+    A section belongs to one grade level, so a section of the old grade is cleared: the student waits for a section of the new one."""
+    old = student.grade
+    student.grade = grade
+    cleared = bool(student.section_id and student.section.grade_level != grade)
+    if cleared:
+        student.section = None
+    student.save(update_fields=["grade", "section"])
+    record_event(actor, f"{student.name} moved from {old or 'no grade'} to {grade} at {actor.school.name}", actor.school)
+    return student, cleared
+
+
+@transaction.atomic
 def link_parent(*, school_id, parent, student_ids):
     """Point these students (of the same school only) at a parent account."""
     Student.objects.filter(school_id=school_id, pk__in=student_ids).update(parent=parent)

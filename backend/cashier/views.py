@@ -12,6 +12,7 @@ from .serializers import (
     PaymentWriteSerializer,
     SchoolStudentWriteSerializer,
     StaffStudentWriteSerializer,
+    GradeLevelSerializer,
     StudentSerializer,
     StudentWriteSerializer,
     TeacherStudentSerializer,
@@ -152,6 +153,20 @@ class RegistrarStudentDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         services.update_student(student=student, data=serializer.validated_data)
         return Response(TeacherStudentSerializer(student).data)
+
+
+class RegistrarStudentGradeView(APIView):
+    """Enrollment of a returning student: only the grade level changes."""
+
+    permission_classes = [IsRegistrar]
+
+    @extend_schema(request=GradeLevelSerializer, responses=TeacherStudentSerializer)
+    def patch(self, request, pk):
+        student = selectors.get_student_or_404(request.user.school_id, pk)
+        serializer = GradeLevelSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        student, cleared = services.change_grade_level(actor=request.user, student=student, grade=serializer.validated_data["grade"])
+        return Response({**TeacherStudentSerializer(student).data, "section_cleared": cleared})
 
 
 class PortalChildrenView(APIView):
