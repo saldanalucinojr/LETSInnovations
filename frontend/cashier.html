@@ -191,9 +191,12 @@
 
     <!-- Students -->
     <section id="view-students" class="view" hidden>
-      <form class="toolbar toolbar-2" id="stu-filters" role="search" aria-label="Filter students">
+      <form class="toolbar toolbar-3" id="stu-filters" role="search" aria-label="Filter students">
         <label class="search">Search students
           <input id="sf-q" type="search" placeholder="Name, number or guardian" autocomplete="off">
+        </label>
+        <label>Grade level
+          <select id="sf-grade"></select>
         </label>
         <label>Status
           <select id="sf-status"><option value="">All</option><option>Active</option><option>Inactive</option></select>

@@ -13,6 +13,10 @@ class AlreadyVoided(Exception):
     pass
 
 
+class StudentHasPayments(Exception):
+    """A student with receipts cannot be deleted: the receipts must stay on file."""
+
+
 @transaction.atomic
 def create_student(*, actor, **data):
     return Student.objects.create(school=actor.school, **data)
@@ -30,6 +34,34 @@ def create_student_with_login(*, actor, login=None, **data):
         student.user = user
         student.save(update_fields=["user"])
     return student, temporary
+
+
+@transaction.atomic
+def update_student_as_admin(*, actor, student, data):
+    """School admin edits a student. Making the student Inactive also suspends their log in, and Active restores it."""
+    from accounts import services as account_services
+    from accounts.models import User
+
+    update_student(student=student, data=data)
+    if "status" in data and student.user_id:
+        account_services.update_user_in_own_school(
+            actor=actor, user=student.user,
+            data={"status": User.Status.SUSPENDED if student.status == Student.Status.INACTIVE else User.Status.ACTIVE})
+    return student
+
+
+@transaction.atomic
+def delete_student(*, actor, student):
+    """Remove a student and their log in. Refused when receipts exist: set the student Inactive instead."""
+    from accounts import services as account_services
+
+    if student.payments.exists():
+        raise StudentHasPayments
+    user, name = student.user, student.name
+    student.delete()
+    if user:
+        account_services.delete_school_user(actor=actor, user=user)
+    record_event(actor, f"Student {name} was removed from {actor.school.name}", actor.school)
 
 
 @transaction.atomic

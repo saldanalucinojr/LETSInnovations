@@ -70,7 +70,8 @@ function studentsView() {
   const empty = el("div", { class: "empty" }, el("p"));
   const draw = () => {
     const needle = q.value.trim().toLowerCase();
-    const rows = students.filter((s) => (!needle || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(needle))) && (!grade.value || s.grade === grade.value) && (!status.value || s.status === status.value));
+    const idle = !needle && !grade.value && !status.value;
+    const rows = idle ? [] : students.filter((s) => (!needle || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(needle))) && (!grade.value || s.grade === grade.value) && (!status.value || s.status === status.value));
     body.replaceChildren(...rows.map((s) => el("tr", {},
       el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.student_no)),
       el("td", { "data-label": "Grade" }, s.grade || "None"),
@@ -78,7 +79,7 @@ function studentsView() {
       el("td", { "data-label": "Phone" }, s.guardian_phone || "None"),
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)))));
     empty.hidden = rows.length > 0;
-    empty.firstChild.textContent = needle || grade.value || status.value ? "No students match these filters." : "No students yet. Your school adds them.";
+    empty.firstChild.textContent = idle ? (students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. Your school adds them.") : "No students match these filters.";
   };
   for (const c of [q, grade, status]) c.addEventListener("input", draw);
   draw();

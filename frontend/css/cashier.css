@@ -51,6 +51,7 @@
 td.num { white-space: nowrap; }
 td.void-amt { text-decoration: line-through; color: var(--ink-soft); }
 .toolbar-2 { grid-template-columns: 2fr 1fr; }
+.toolbar-3 { grid-template-columns: 2fr 1fr 1fr; }
 .status-Posted, .status-Active { color: var(--ok); }
 .status-Voided, .status-Inactive { color: var(--bad); }
 .status-Posted::before, .status-Active::before { content: "\25CF"; margin-right: .35rem; }
@@ -72,8 +73,8 @@ td.void-amt { text-decoration: line-through; color: var(--ink-soft); }
 
 @media (max-width: 900px) { .pay-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
-  .toolbar-2 { grid-template-columns: 1fr 1fr; }
-  .toolbar-2 .search { grid-column: 1 / -1; }
+  .toolbar-2, .toolbar-3 { grid-template-columns: 1fr 1fr; }
+  .toolbar-2 .search, .toolbar-3 .search { grid-column: 1 / -1; }
   .slip { padding: 1.25rem 1rem 1.5rem; }
   .num { text-align: left; }
 }

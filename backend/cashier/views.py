@@ -58,6 +58,27 @@ class SchoolStudentsView(APIView):
         return Response({**body, "temporary_password": temporary}, status=status.HTTP_201_CREATED)
 
 
+class SchoolStudentDetailView(APIView):
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(request=StudentWriteSerializer, responses=StudentSerializer)
+    def patch(self, request, pk):
+        student = selectors.get_student_or_404(request.user.school_id, pk)
+        serializer = StudentWriteSerializer(data=request.data, partial=True, context=_ctx(request, student_id=student.pk))
+        serializer.is_valid(raise_exception=True)
+        services.update_student_as_admin(actor=request.user, student=student, data=serializer.validated_data)
+        return Response(StudentSerializer(selectors.get_student_or_404(request.user.school_id, pk)).data)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, pk):
+        student = selectors.get_student_or_404(request.user.school_id, pk)
+        try:
+            services.delete_student(actor=request.user, student=student)
+        except services.StudentHasPayments:
+            return Response({"detail": "This student has receipts, which must stay on file. Make the student Inactive instead."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class SchoolPaymentsView(APIView):
     permission_classes = [IsSchoolAdmin]
 

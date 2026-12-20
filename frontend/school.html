@@ -81,9 +81,12 @@
     </section>
 
     <section class="view" id="view-students" hidden aria-label="Students">
-      <form class="toolbar two" role="search" aria-label="Filter students" onsubmit="return false">
+      <form class="toolbar three" role="search" aria-label="Filter students" onsubmit="return false">
         <label class="search">Search students
           <input id="stu-q" type="search" placeholder="Name, student number or guardian" autocomplete="off">
+        </label>
+        <label>Grade level
+          <select id="stu-grade-filter"></select>
         </label>
         <label>Status
           <select id="stu-status"><option value="">All statuses</option><option>Active</option><option>Inactive</option></select>
@@ -92,13 +95,13 @@
       <div class="table-wrap">
         <table class="single">
           <caption class="sr">Students</caption>
-          <thead><tr><th scope="col">Student</th><th scope="col">Grade</th><th scope="col">Guardian</th><th scope="col">Log in</th><th scope="col">Status</th><th scope="col" class="num">Total paid</th></tr></thead>
+          <thead><tr><th scope="col">Student</th><th scope="col">Grade</th><th scope="col">Guardian</th><th scope="col">Log in</th><th scope="col">Status</th><th scope="col" class="num">Total paid</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
           <tbody id="stu-rows"></tbody>
         </table>
         <div class="empty" id="stu-empty" hidden><p id="stu-empty-text"></p></div>
       </div>
-      <p class="read-note">Cashiers can add students too. Give a student a log in name and they get their own dashboard.</p>
-      <section class="panel" aria-labelledby="par-h">
+      <p class="read-note">School cashiers and registrars can add students too. Give a student a log in name and they get their own dashboard.</p>
+      <section class="panel" id="par-panel" aria-labelledby="par-h" hidden>
         <div class="panel-head"><h2 id="par-h">Parents</h2><span class="panel-note" id="par-note"></span></div>
         <div class="table-wrap">
           <table class="single">
@@ -238,12 +241,12 @@
     <label>Grade <select id="st-grade"></select></label>
     <label>Guardian name <input id="st-guardian" autocomplete="off"></label>
     <label>Guardian phone <input id="st-phone" autocomplete="off" inputmode="tel"></label>
-    <label>Student log in name <input id="st-login" autocomplete="off" autocapitalize="none" spellcheck="false">
+    <label id="st-login-label">Student log in name <input id="st-login" autocomplete="off" autocapitalize="none" spellcheck="false">
       <small class="hint">Optional. An email or username. The student gets their own dashboard. Leave empty for no log in.</small></label>
     <p class="form-error" id="student-error" role="alert"></p>
     <div class="dlg-actions">
       <button class="btn btn-outline" type="button" data-close>Cancel</button>
-      <button class="btn" type="submit">Add student</button>
+      <button class="btn" type="submit" id="student-submit">Add student</button>
     </div>
   </form>
 </dialog>

@@ -2,7 +2,7 @@
 import { api, ApiError } from "./api.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
-import { setGrade } from "./grades.js";
+import { GRADES, setGrade } from "./grades.js";
 import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
@@ -150,21 +150,34 @@ const paymentRow = (p) => el("li", {},
   el("span", {}, p.student_name, el("small", {}, `${p.receipt}, ${when(p.created_at)}`)),
   el("span", { class: p.status === "Voided" ? "amt voided" : "amt" }, money(p.amount)));
 
+const studentActions = (s) => el("div", { class: "row-actions" },
+  el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => openStudentDialog(s) }, "Edit"),
+  el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: !s.user_id, title: s.user_id ? null : "This student has no log in",
+    "aria-label": `Reset password for ${s.name}`, onclick: () => resetPassword({ id: s.user_id, name: s.name, email: s.login }) }, "Reset password"),
+  el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `${s.status === "Inactive" ? "Reactivate" : "Suspend"} ${s.name}`, onclick: () => toggleStudent(s) }, s.status === "Inactive" ? "Reactivate" : "Suspend"),
+  el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Remove ${s.name}`, onclick: () => removeStudent(s) }, "Remove"));
+
 function renderStudents() {
   const q = $("stu-q").value.trim().toLowerCase();
   const status = $("stu-status").value;
-  const rows = state.students.filter((s) =>
-    (!q || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(q))) && (!status || s.status === status));
+  const gradeSel = $("stu-grade-filter"), grade = gradeSel.value;
+  const levels = [...GRADES, ...new Set(state.students.map((s) => s.grade).filter((g) => g && !GRADES.includes(g)))]; // older free-text grades stay filterable
+  gradeSel.replaceChildren(new Option("All grades", ""), ...levels.map((g) => new Option(g, g)));
+  gradeSel.value = levels.includes(grade) ? grade : "";
+  const idle = !q && !status && !gradeSel.value; // nothing is listed until someone searches or picks a filter
+  const rows = idle ? [] : state.students.filter((s) =>
+    (!q || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(q))) && (!status || s.status === status) && (!gradeSel.value || s.grade === gradeSel.value));
   $("stu-rows").replaceChildren(...rows.map((s) => el("tr", {},
     el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.student_no)),
     el("td", { "data-label": "Grade" }, s.grade || "None"),
     el("td", { "data-label": "Guardian" }, s.guardian_name ? `${s.guardian_name}${s.guardian_phone ? `, ${s.guardian_phone}` : ""}` : "None"),
-    el("td", { "data-label": "Log in" }, s.login ? el("span", {}, s.login, el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Reset password for ${s.name}`, onclick: () => resetPassword({ id: s.user_id, name: s.name, email: s.login }) }, "Reset password")) : "None"),
+    el("td", { "data-label": "Log in" }, s.login || "None"),
     el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
-    el("td", { class: "num", "data-label": "Total paid" }, money(s.total_paid)))));
+    el("td", { class: "num", "data-label": "Total paid" }, money(s.total_paid)),
+    el("td", { class: "cell-actions" }, studentActions(s)))));
   $("stu-empty").hidden = rows.length > 0;
-  renderParents();
-  $("stu-empty-text").textContent = q || status ? "No students match these filters." : "No students yet. Your school cashiers add them from their Student Accounts screen.";
+  renderParents(rows, !idle, idle);
+  $("stu-empty-text").textContent = idle ? (state.students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. Select Add student, or your school cashiers add them from Student Accounts.") : "No students match these filters.";
 }
 
 const userActions = (u) => {
@@ -178,8 +191,11 @@ const userActions = (u) => {
       "aria-label": `Remove ${u.name}`, onclick: () => removeUser(u) }, "Remove"));
 };
 
-function renderParents() {
-  const parents = state.users.filter((u) => u.role === "Parent");
+// Parents only show when there is a student to belong to: with a filter on, just the parents of the students in view; with none, all parents.
+function renderParents(visible, filtered, idle) {
+  const ids = new Set(visible.map((s) => s.parent));
+  const parents = state.users.filter((u) => u.role === "Parent" && (!filtered || ids.has(u.id)));
+  $("par-panel").hidden = idle || !parents.length || !state.students.length;
   $("par-note").textContent = parents.length ? `${plural(parents.length, "parent")}` : "";
   $("par-rows").replaceChildren(...parents.map((u) => {
     const kids = state.students.filter((s) => s.parent === u.id).map((s) => s.name);
@@ -360,13 +376,20 @@ $("add-teacher").addEventListener("click", () => openUserDialog(null, "Teacher")
 $("add-registrar").addEventListener("click", () => openUserDialog(null, "Registrar"));
 $("add-cashier").addEventListener("click", () => openUserDialog(null, "Cashier"));
 $("add-parent").addEventListener("click", () => openUserDialog(null, "Parent"));
-$("add-student").addEventListener("click", () => {
-  for (const id of ["st-name", "st-no", "st-guardian", "st-phone", "st-login"]) $(id).value = "";
-  setGrade($("st-grade"));
+let editingStudent = null;
+function openStudentDialog(s = null) {
+  editingStudent = s;
+  $("student-title").textContent = $("student-submit").textContent = s ? "Save changes" : "Add student";
+  if (s) $("student-title").textContent = "Edit student";
+  $("st-name").value = s?.name ?? ""; $("st-no").value = s?.student_no ?? "";
+  $("st-guardian").value = s?.guardian_name ?? ""; $("st-phone").value = s?.guardian_phone ?? ""; $("st-login").value = "";
+  setGrade($("st-grade"), s?.grade ?? "");
+  $("st-login-label").hidden = !!s; // a log in is set when the student is added; afterwards use Reset password
   $("student-error").textContent = "";
   $("student-dialog").showModal();
   $("st-name").focus();
-});
+}
+$("add-student").addEventListener("click", () => openStudentDialog());
 $("student-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = $("student-error");
@@ -375,11 +398,15 @@ $("student-form").addEventListener("submit", async (e) => {
   if (!no) { err.textContent = "Enter the student number."; $("st-no").focus(); return; }
   if (login && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(login) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(login)) { err.textContent = "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."; $("st-login").focus(); return; }
   const body = { name, student_no: no, grade: $("st-grade").value.trim(), guardian_name: $("st-guardian").value.trim(), guardian_phone: $("st-phone").value.trim() };
-  if (login) body.login = login;
+  if (login && !editingStudent) body.login = login;
   let created;
-  if (!(await commit(async () => { created = await api("POST", "/school/students/", body); }, (m) => { err.textContent = m; }))) return;
+  if (!(await commit(async () => {
+    if (editingStudent) await api("PATCH", `/school/students/${editingStudent.id}/`, body);
+    else created = await api("POST", "/school/students/", body);
+  }, (m) => { err.textContent = m; }))) return;
   $("student-dialog").close();
-  toast(`Added ${name}`);
+  toast(editingStudent ? `Saved changes to ${name}` : `Added ${name}`);
+  if (!created) return;
   if (created.temporary_password) showCredentials({ title: `Log in details for ${name}`, user: { name, email: created.login }, password: created.temporary_password });
 });
 
@@ -389,6 +416,15 @@ async function toggleUser(u) {
   const suspend = u.status !== "Suspended";
   if (await commit(() => api("PATCH", `/school/users/${u.id}/`, { status: suspend ? "Suspended" : "Active" }), actionFailed))
     toast(`${u.name} ${suspend ? "suspended" : "reactivated"}`);
+}
+async function toggleStudent(s) {
+  const off = s.status !== "Inactive";
+  if (await commit(() => api("PATCH", `/school/students/${s.id}/`, { status: off ? "Inactive" : "Active" }), actionFailed))
+    toast(`${s.name} ${off ? "made inactive" : "reactivated"}${s.user_id ? (off ? " and their log in suspended" : " and their log in restored") : ""}`);
+}
+async function removeStudent(s) {
+  if (!(await ask(`Remove ${s.name}?`, `${s.name}${s.user_id ? " and their log in" : ""} will be deleted from ${state.school.name}. This cannot be undone. A student with receipts cannot be removed: make them Inactive instead.`, "Remove student"))) return;
+  if (await commit(() => api("DELETE", `/school/students/${s.id}/`), actionFailed)) toast(`${s.name} removed`);
 }
 async function removeUser(u) {
   if (!(await ask(`Remove ${u.name}?`, `${u.name} will lose access to ${state.school.name}. This cannot be undone.`, "Remove user"))) return;
@@ -408,6 +444,7 @@ $("filters").addEventListener("input", renderStaff);
 $("filters").addEventListener("submit", (e) => e.preventDefault());
 $("clear-filters").addEventListener("click", () => { $("q").value = ""; $("f-role").value = ""; $("f-status").value = ""; renderStaff(); });
 $("stu-q").addEventListener("input", renderStudents);
+$("stu-grade-filter").addEventListener("input", renderStudents);
 $("stu-status").addEventListener("input", renderStudents);
 $("pay-q").addEventListener("input", renderPayments);
 $("pay-status").addEventListener("input", renderPayments);

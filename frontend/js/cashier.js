@@ -2,7 +2,7 @@
 import { api, ApiError } from "./api.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
-import { setGrade } from "./grades.js";
+import { GRADES, setGrade } from "./grades.js";
 import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
 import { area, bars, icon, pie, statCards } from "./charts.js";
@@ -335,7 +335,12 @@ $("void-form").addEventListener("submit", async (e) => {
 /* ---------- students ---------- */
 function renderStudents() {
   const q = $("sf-q").value.trim().toLowerCase(), st = $("sf-status").value;
-  const rows = data.students.filter((s) => (!q || `${s.name} ${s.student_no} ${s.guardian_name}`.toLowerCase().includes(q)) && (!st || s.status === st));
+  const gsel = $("sf-grade"), g0 = gsel.value;
+  const levels = [...GRADES, ...new Set(data.students.map((s) => s.grade).filter((g) => g && !GRADES.includes(g)))];
+  gsel.replaceChildren(new Option("All grades", ""), ...levels.map((g) => new Option(g, g)));
+  gsel.value = levels.includes(g0) ? g0 : "";
+  const idle = !q && !st && !gsel.value; // nothing is listed until someone searches or picks a filter
+  const rows = idle ? [] : data.students.filter((s) => (!q || `${s.name} ${s.student_no} ${s.guardian_name}`.toLowerCase().includes(q)) && (!st || s.status === st) && (!gsel.value || s.grade === gsel.value));
   $("stu-rows").replaceChildren(...rows.map((s) => el("tr", {},
     el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, `No. ${s.student_no}`)),
     el("td", { "data-label": "Grade" }, s.grade || "-"),
@@ -347,7 +352,7 @@ function renderStudents() {
         "aria-label": `Take a payment from ${s.name}`, onclick: () => { picked = s; setView("pay"); } }, "Take payment"),
       el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => openStudentDialog(s) }, "Edit"))))));
   $("stu-empty").hidden = rows.length > 0;
-  $("stu-empty-text").textContent = q || st ? "No students match these filters." : "No students yet. Select Add student to enter the first one.";
+  $("stu-empty-text").textContent = idle ? (data.students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. Select Add student to enter the first one.") : "No students match these filters.";
 }
 $("stu-filters").addEventListener("input", renderStudents);
 $("stu-filters").addEventListener("submit", (e) => e.preventDefault());

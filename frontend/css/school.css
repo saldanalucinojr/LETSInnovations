@@ -36,6 +36,7 @@ section.panel { margin-bottom: 1rem; }
 .mini-list .voided { text-decoration: line-through; color: var(--ink-soft); }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .toolbar.two { grid-template-columns: minmax(0, 1fr) 200px; }
+.toolbar.three { grid-template-columns: minmax(0, 1fr) 180px 180px; }
 .kv { display: grid; grid-template-columns: minmax(110px, max-content) minmax(0, 1fr); gap: .65rem 1.5rem; margin: 0; }
 .kv dt { color: var(--ink-soft); }
 .kv dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
@@ -56,7 +57,7 @@ section.panel { margin-bottom: 1rem; }
   .rail-bottom { padding: .5rem .75rem 1rem; }
 }
 @media (max-width: 760px) {
-  .toolbar.two { grid-template-columns: 1fr; }
+  .toolbar.two, .toolbar.three { grid-template-columns: 1fr; }
   tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   td { min-width: 0; overflow-wrap: anywhere; }
   .num { text-align: left; }
@@ -91,3 +92,15 @@ html[data-theme="dark"] .notice { background: #2e2a18; border-color: #5b4d1c; co
 /* the school's own name replaces the product logo on every school dashboard */
 .rail-school { display: block; font-size: 1.5rem; font-weight: 600; line-height: 1.12; letter-spacing: -.015em; color: #fff; overflow-wrap: anywhere; text-wrap: balance; }
 @media (max-width: 900px) { .rail-school { font-size: 1.25rem; } }
+
+/* icon buttons in table rows, with a tooltip */
+.row-actions .btn.ico { position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; text-decoration: none; }
+.row-actions .btn.ico:hover:not(:disabled) { text-decoration: none; }
+.row-actions .btn.ico::after {
+  content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 5; white-space: nowrap; pointer-events: none;
+  padding: .3rem .55rem; border-radius: 6px; background: var(--navy); color: #fff; font-size: .8rem; font-weight: 500; line-height: 1.2;
+  opacity: 0; transform: translateY(2px); transition: opacity .12s, transform .12s;
+}
+.row-actions .btn.ico:hover::after, .row-actions .btn.ico:focus-visible::after { opacity: 1; transform: none; }
+.row-actions .btn.ico:disabled { opacity: .4; }
+@media (prefers-reduced-motion: reduce) { .row-actions .btn.ico::after { transition: none; } }

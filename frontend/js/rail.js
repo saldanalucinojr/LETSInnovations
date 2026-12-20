@@ -1,3 +1,4 @@
+import "./rowicons.js";
 // Sidebar: a fixed column on wide screens, a Menu button that opens and closes it on narrow ones.
 const rail = document.querySelector(".rail");
 const toggle = document.getElementById("rail-toggle");

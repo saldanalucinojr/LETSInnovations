@@ -39,6 +39,10 @@ const PATHS = {
   file: "M7 3h7l4 4v14H7V3zm6 0v5h5M9 13h6m-6 4h4",
   chat: "M4 5h16v11H9l-5 4V5z",
   history: "M4 12a8 8 0 108-8 8 8 0 00-6 2.7M4 4v4h4M12 8v4l3 2",
+  key: "M14 4a5 5 0 11-4.6 7L3 17.4V21h3.6v-2.4H9v-2.4h2.4l1-1A5 5 0 0014 4zm1.5 3.5h.01",
+  trash: "M5 7h14M10 7V4h4v3m-8 0l1 13h10l1-13M10 11v6m4-6v6",
+  pause: "M9 5v14m6-14v14",
+  play: "M7 4l13 8-13 8V4z",
   up: "M6 16L18 6m0 0h-7m7 0v7",
   down: "M6 6l12 10m0 0h-7m7 0v-7",
 };

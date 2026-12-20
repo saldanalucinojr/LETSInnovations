@@ -49,7 +49,8 @@ function studentsView() {
   const empty = el("div", { class: "empty" }, el("p"));
   const draw = () => {
     const n = q.value.trim().toLowerCase();
-    const rows = students.filter((s) => (!n || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(n))) && (!grade.value || gradeOf(s) === grade.value) && (!status.value || s.status === status.value));
+    const idle = !n && !grade.value && !status.value;
+    const rows = idle ? [] : students.filter((s) => (!n || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(n))) && (!grade.value || gradeOf(s) === grade.value) && (!status.value || s.status === status.value));
     body.replaceChildren(...rows.map((s) => el("tr", {},
       el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.student_no)),
       el("td", { "data-label": "Grade" }, s.grade || "None"),
@@ -57,7 +58,7 @@ function studentsView() {
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
       el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => openDialog(s) }, "Edit"))))));
     empty.hidden = rows.length > 0;
-    empty.firstChild.textContent = n || grade.value || status.value ? "No students match these filters." : "No students yet. Select Add student to add the first one.";
+    empty.firstChild.textContent = idle ? (students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. Select Add student to add the first one.") : "No students match these filters.";
   };
   for (const c of [q, grade, status]) c.addEventListener("input", draw);
   draw();

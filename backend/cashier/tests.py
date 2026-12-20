@@ -255,6 +255,38 @@ class SchoolAdminReadTests(CashierTestCase):
         self.assertEqual(a.get("/api/v1/school/summary/").json()["month"]["total"], "100.00")
         self.assertEqual(b.get("/api/v1/school/summary/").json()["month"]["total"], "999.00")
 
+    def test_admin_edits_and_suspends_a_student_and_their_login(self):
+        from accounts.services import create_school_user
+        login, _ = create_school_user(actor=self.admin_a, name="Ana Cruz", email="ana.login", school=self.school_a, role="Student")
+        self.stu_a.user = login
+        self.stu_a.save()
+        a = self.as_user(self.admin_a)
+        url = f"/api/v1/school/students/{self.stu_a.pk}/"
+        r = a.patch(url, {"grade": "Grade 4"}, format="json")
+        self.assertEqual((r.status_code, r.json()["grade"]), (200, "Grade 4"))
+        self.assertEqual(a.patch(url, {"status": "Inactive"}, format="json").json()["status"], "Inactive")
+        login.refresh_from_db()
+        self.assertEqual(login.status, "Suspended")
+        a.patch(url, {"status": "Active"}, format="json")
+        login.refresh_from_db()
+        self.assertNotEqual(login.status, "Suspended")
+
+    def test_admin_cannot_touch_another_schools_student(self):
+        a = self.as_user(self.admin_a)
+        url = f"/api/v1/school/students/{self.stu_b.pk}/"
+        self.assertEqual(a.patch(url, {"grade": "X"}, format="json").status_code, 404)
+        self.assertEqual(a.delete(url).status_code, 404)
+
+    def test_delete_refused_with_receipts_allowed_without(self):
+        a = self.as_user(self.admin_a)
+        self.assertEqual(a.delete(f"/api/v1/school/students/{self.stu_a.pk}/").status_code, 400)  # has the 100.00 receipt
+        clean = Student.objects.create(school=self.school_a, student_no="Z-1", name="Zed")
+        self.assertEqual(a.delete(f"/api/v1/school/students/{clean.pk}/").status_code, 204)
+        self.assertFalse(Student.objects.filter(pk=clean.pk).exists())
+
+    def test_cashier_cannot_use_the_admin_student_route(self):
+        self.assertEqual(self.as_user(self.cashier_a).patch(f"/api/v1/school/students/{self.stu_a.pk}/", {"grade": "X"}, format="json").status_code, 403)
+
     def test_search_stays_inside_the_school(self):
         a = self.as_user(self.admin_a)
         self.assertEqual(a.get("/api/v1/school/students/?q=Ben").json(), [])
