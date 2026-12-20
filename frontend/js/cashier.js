@@ -95,7 +95,7 @@ function renderHead() {
   $("subtitle").textContent = view === "dash" ? `${data.summary.school}. ${v.sub}.` : v.sub;
   const actions = $("head-actions");
   actions.replaceChildren(view === "students" ? el("button", { class: "btn", type: "button", onclick: () => openStudentDialog(null) }, "Add student") : "");
-  document.title = `${v.title} — Cashier`;
+  document.title = `${v.title} — School Cashier`;
 }
 
 /* ---------- dashboard ---------- */
@@ -424,7 +424,7 @@ function renderReport() {
 }
 
 function renderProfile() {
-  $("profile-card").replaceChildren(...[["Name", me.name], ["Log in name", me.email], ["Role", "Cashier"], ["School", data.summary.school]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
+  $("profile-card").replaceChildren(...[["Name", me.name], ["Log in name", me.email], ["Role", "School Cashier"], ["School", data.summary.school]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
 }
 function renderSoon() {
   const v = VIEWS[view];

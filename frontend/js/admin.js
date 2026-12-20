@@ -6,7 +6,7 @@ import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
 import { bars, icon, pie, statCards } from "./charts.js";
 
-const ROLES = ["School admin", "Accountant", "Registrar", "Cashier"];
+const ROLES = ["School admin"];
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -206,9 +206,11 @@ function renderBilling() {
 const ROLE_INFO = [
   ["Super admin", "Adds and approves schools, adds School admins, resets passwords, changes plans and suspends schools. Sees every school.", "Yes"],
   ["School admin", "Adds the school's staff. Sees the school's students, payments and activity. Cannot see other schools.", "Yes"],
-  ["Cashier", "Adds students, takes payments, prints and voids receipts for one school.", "Yes"],
-  ["Accountant", "Not set up yet.", "Not yet"],
-  ["Registrar", "Not set up yet.", "Not yet"],
+  ["School Cashier", "Adds students, takes payments, prints and voids receipts for one school.", "Yes"],
+  ["Registrar", "Adds and edits student profiles for one school. Never sees payments.", "Yes"],
+  ["Teacher", "Sees the school's students.", "Yes"],
+  ["Student", "Sees their own profile and payments.", "Yes"],
+  ["Parent", "Sees their children's profiles and payments.", "Yes"],
 ];
 function renderRoles() {
   $("role-rows").replaceChildren(...ROLE_INFO.map(([r, what, dash]) => el("tr", {}, el("td", {}, el("span", { class: "u-name" }, r)), el("td", { "data-label": "What they can do" }, what), el("td", { "data-label": "Dashboard" }, dash))));

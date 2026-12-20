@@ -25,18 +25,18 @@ SCHOOLS = [
 # name, email, school, role, status, minutes since last login (None = never)
 USERS = [
     ("Grace Okafor", "grace@greenfield.example", "Greenfield Academy", "School admin", "Active", 35),
-    ("Daniel Reyes", "daniel@greenfield.example", "Greenfield Academy", "Accountant", "Active", 190),
+    ("Daniel Reyes", "daniel@greenfield.example", "Greenfield Academy", "Teacher", "Active", 190),
     ("Priya Nair", "priya@greenfield.example", "Greenfield Academy", "Registrar", "Active", 1500),
     ("Tomas Weber", "tomas@greenfield.example", "Greenfield Academy", "Cashier", "Invited", None),
     ("Lena Fischer", "lena@greenfield.example", "Greenfield Academy", "Cashier", "Active", 4300),
     ("Joseph Mensah", "joseph@stmarys.example", "St. Mary’s School", "School admin", "Active", 12),
-    ("Amara Obi", "amara@stmarys.example", "St. Mary’s School", "Accountant", "Active", 600),
+    ("Amara Obi", "amara@stmarys.example", "St. Mary’s School", "Teacher", "Active", 600),
     ("Helen Park", "helen@stmarys.example", "St. Mary’s School", "Registrar", "Suspended", 20000),
     ("Samuel Cole", "samuel@stmarys.example", "St. Mary’s School", "Cashier", "Active", 90),
     ("Nora Khan", "nora@riverside.example", "Riverside Elementary", "School admin", "Active", 5),
-    ("Victor Lim", "victor@riverside.example", "Riverside Elementary", "Accountant", "Invited", None),
+    ("Victor Lim", "victor@riverside.example", "Riverside Elementary", "Cashier", "Invited", None),
     ("Ruth Adeyemi", "ruth@hillcrest.example", "Hillcrest College", "School admin", "Active", 30000),
-    ("Mark Santos", "mark@hillcrest.example", "Hillcrest College", "Accountant", "Active", 31000),
+    ("Mark Santos", "mark@hillcrest.example", "Hillcrest College", "Cashier", "Active", 31000),
     ("Ivy Chen", "ivy@hillcrest.example", "Hillcrest College", "Registrar", "Active", 40000),
 ]
 

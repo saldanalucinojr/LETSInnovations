@@ -6,9 +6,9 @@ import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
 import { area, bars, icon, statCards } from "./charts.js";
 
-const ROLES = ["School admin", "Teacher", "Registrar", "Accountant", "Cashier", "Student", "Parent"];
-const STAFF_ROLES = ["Teacher", "Registrar", "Accountant", "Cashier"]; // what "Add staff" offers; Teacher has its own button
-const OTHER_STAFF = ["Registrar", "Accountant", "Cashier"];
+const ROLES = ["School admin", "Teacher", "Registrar", "Cashier", "Student", "Parent"];
+const STAFF_ROLES = ["Teacher", "Registrar", "Cashier"]; // the employees the school admin adds on Teachers & Staff, one button each
+const roleName = (r) => (r === "Cashier" ? "School Cashier" : r); // the stored role stays "Cashier"; people see "School Cashier"
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -27,8 +27,8 @@ const el = (tag, props = {}, ...kids) => {
 const VIEWS = {
   dashboard: { title: "Dashboard", sub: "School overview and statistics", icon: "grid" },
   students: { title: "Students", sub: "Student profiles and records", icon: "users" },
-  enrollment: { title: "Enrollment", sub: "Applications and admissions", icon: "clipboard", soon: "Enrollment is not built yet. It will hold applications and admissions. Until then, your cashiers add students on their Students screen.", go: ["students", "See students"] },
-  staff: { title: "Teachers & Staff", sub: "Teachers, registrars, cashiers and other employees", icon: "cap" },
+  enrollment: { title: "Enrollment", sub: "Applications and admissions", icon: "clipboard", soon: "Enrollment is not built yet. It will hold applications and admissions. Until then, your school cashiers add students on their Student Accounts screen.", go: ["students", "See students"] },
+  staff: { title: "Teachers & Staff", sub: "Teachers, registrars, school cashiers and other employees", icon: "cap" },
   attendance: { title: "Attendance", sub: "Student and teacher attendance", icon: "calendar", soon: "Attendance is not built yet. It will record who was present each day, for students and for teachers.", go: ["students", "See students"] },
   finance: { title: "Accounting & Finance", sub: "Tuition, payments and receipts", icon: "wallet" },
   academics: { title: "Academics", sub: "School year, sections, subjects and grades", icon: "book", soon: "Academics is not built yet. It will hold the school year, sections, subjects and grades.", go: ["dashboard", "Back to the dashboard"] },
@@ -100,7 +100,7 @@ function renderHead() {
     ? (s.status === "Suspended" ? "This school is suspended. Contact LETS Solution to restore access." : `${s.name}. ${s.plan} plan.`)
     : v.sub;
   $("add-student").hidden = $("add-parent").hidden = current !== "students";
-  $("add-teacher").hidden = $("add-staff").hidden = current !== "staff";
+  $("add-teacher").hidden = $("add-registrar").hidden = $("add-cashier").hidden = current !== "staff";
   document.title = `${v.title} — ${s ? s.name : "School admin"}`;
 }
 
@@ -141,7 +141,7 @@ function renderDashboard() {
   $("year-note").textContent = String(month.year_label);
   area($("chart-year"), MONTHS, month.year.map(Number), money);
   bars($("chart-cat"), month.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), money);
-  $("latest").replaceChildren(...(state.latest.length ? state.latest.map(paymentRow) : [el("li", {}, "No payments yet. They appear here when a cashier posts one.")]));
+  $("latest").replaceChildren(...(state.latest.length ? state.latest.map(paymentRow) : [el("li", {}, "No payments yet. They appear here when a school cashier posts one.")]));
   $("activity").replaceChildren(...state.log.slice(0, 6).map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, ago(e.t)))));
 }
 const paymentRow = (p) => el("li", {},
@@ -162,7 +162,7 @@ function renderStudents() {
     el("td", { class: "num", "data-label": "Total paid" }, money(s.total_paid)))));
   $("stu-empty").hidden = rows.length > 0;
   renderParents();
-  $("stu-empty-text").textContent = q || status ? "No students match these filters." : "No students yet. Your cashiers add them from the cashier screen.";
+  $("stu-empty-text").textContent = q || status ? "No students match these filters." : "No students yet. Your school cashiers add them from their Student Accounts screen.";
 }
 
 const userActions = (u) => {
@@ -201,14 +201,14 @@ function renderStaff() {
     const self = u.id === me.id;
     return el("tr", {},
       el("td", {}, el("span", { class: "u-name" }, u.name + (self ? " (you)" : "")), el("span", { class: "u-email" }, u.email)),
-      el("td", { "data-label": "Role" }, u.role),
+      el("td", { "data-label": "Role" }, roleName(u.role)),
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${u.status}` }, u.status)),
       el("td", { "data-label": "Last active" }, ago(u.last)),
       el("td", { class: "cell-actions" }, userActions(u)));
   }));
   const filtered = !!(q || role || status);
   $("empty").hidden = rows.length > 0;
-  $("empty-text").textContent = filtered ? "No users match these filters." : "No teachers or staff yet. Select Add teacher to add the first one.";
+  $("empty-text").textContent = filtered ? "No users match these filters." : "No teachers or staff yet. Use the Add buttons above to add the first one.";
   $("clear-filters").hidden = !filtered;
 }
 
@@ -218,10 +218,10 @@ function renderFinance() {
     { icon: "wallet", tone: 3, label: "Collected today", value: money(today.total), caption: plural(today.count, "receipt") },
     { icon: "chart", tone: 4, label: "Collected this month", value: money(month.total), caption: plural(month.count, "receipt") },
     { icon: "clock", tone: 2, label: "Collected last month", value: money(month.last_total), caption: "For comparison" },
-    { icon: "ban", tone: 1, label: "Voided this month", value: String(month.voided), caption: "Receipts cancelled by a cashier" },
+    { icon: "ban", tone: 1, label: "Voided this month", value: String(month.voided), caption: "Receipts cancelled by a school cashier" },
   ]);
   bars($("fin-cats"), month.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), money);
-  $("fin-note").textContent = "A mistake is never deleted. A cashier voids the receipt, and the reason stays on file.";
+  $("fin-note").textContent = "A mistake is never deleted. A school cashier voids the receipt, and the reason stays on file.";
   renderPayments();
 }
 function renderPayments() {
@@ -238,14 +238,16 @@ function renderPayments() {
     el("td", { "data-label": "Status" }, el("span", { class: `status status-${p.status}`, title: p.void_reason || null }, p.status)),
     el("td", { class: "num", "data-label": "Amount" }, money(p.amount)))));
   $("pay-empty").hidden = rows.length > 0;
-  $("pay-empty-text").textContent = q || status ? "No payments match these filters." : "No payments yet. They appear here when a cashier posts one.";
+  $("pay-empty-text").textContent = q || status ? "No payments match these filters." : "No payments yet. They appear here when a school cashier posts one.";
 }
 
 const ROLE_INFO = [
   ["School admin", "Adds and manages staff accounts. Sees students, payments and activity.", "Yes"],
-  ["Cashier", "Adds students, takes payments, prints and voids receipts.", "Yes"],
-  ["Accountant", "Not set up yet.", "Not yet"],
-  ["Registrar", "Not set up yet.", "Not yet"],
+  ["School Cashier", "Adds students, takes payments, prints and voids receipts.", "Yes"],
+  ["Registrar", "Adds and edits student profiles. Never sees payments.", "Yes"],
+  ["Teacher", "Sees the school's students. Classes and grades are not built yet.", "Yes"],
+  ["Student", "Sees their own profile and payments.", "Yes"],
+  ["Parent", "Sees their children's profiles and payments.", "Yes"],
 ];
 function renderSettings() {
   const s = state.school;
@@ -257,7 +259,7 @@ function renderSettings() {
   $("role-rows").replaceChildren(...ROLE_INFO.map(([r, what, dash]) => el("tr", {}, el("td", {}, el("span", { class: "u-name" }, r)), el("td", { "data-label": "What they can do" }, what), el("td", { "data-label": "Dashboard" }, dash))));
 }
 function renderProfile() {
-  $("profile-card").replaceChildren(...[["Name", me.name], ["Log in name", me.email], ["Role", me.role], ["School", state.school?.name ?? ""]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
+  $("profile-card").replaceChildren(...[["Name", me.name], ["Log in name", me.email], ["Role", roleName(me.role)], ["School", state.school?.name ?? ""]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
 }
 function renderSoon() {
   const v = VIEWS[current];
@@ -307,16 +309,16 @@ let newRole = null; // Teacher, Parent, or null when the role is picked in the d
 async function openUserDialog(user, role = null) {
   editingId = user ? user.id : null;
   newRole = user ? null : role;
-  const label = user ? "Edit user" : role === "Teacher" ? "Add teacher" : role === "Parent" ? "Add parent" : "Add staff";
+  const label = user ? "Edit user" : role === "Teacher" ? "Add teacher" : role === "Parent" ? "Add parent" : role === "Cashier" ? "Add school cashier" : role === "Registrar" ? "Add registrar" : "Add staff";
   $("user-title").textContent = label;
   $("user-submit").textContent = user ? "Save changes" : label;
-  // Roles you can pick: any role when editing (School admin only for the school admins themselves), staff roles for "Add staff".
-  const choices = user ? ROLES.filter((r) => r !== "School admin" || user.role === "School admin") : OTHER_STAFF;
-  $("u-role").replaceChildren(...choices.map((r) => el("option", {}, r)));
+  // Roles you can pick: any role when editing (School admin only for the school admins themselves), a fixed role for each Add button.
+  const choices = ROLES.filter((r) => r !== "School admin" || user?.role === "School admin");
+  $("u-role").replaceChildren(...choices.map((r) => el("option", { value: r }, roleName(r))));
   $("u-role-label").hidden = !!newRole && !user;
   $("u-name").value = user ? user.name : "";
   $("u-email").value = user ? user.email : "";
-  $("u-role").value = user ? user.role : OTHER_STAFF[0];
+  $("u-role").value = user ? user.role : choices[0];
   $("u-role").disabled = !!user && user.id === me.id; // you cannot change your own role
   $("user-error").textContent = "";
   const kids = $("u-kids");
@@ -353,7 +355,8 @@ $("user-form").addEventListener("submit", async (e) => {
   if (created) showCredentials({ title: `Log in details for ${name}`, user: created, password: created.temporary_password });
 });
 $("add-teacher").addEventListener("click", () => openUserDialog(null, "Teacher"));
-$("add-staff").addEventListener("click", () => openUserDialog(null));
+$("add-registrar").addEventListener("click", () => openUserDialog(null, "Registrar"));
+$("add-cashier").addEventListener("click", () => openUserDialog(null, "Cashier"));
 $("add-parent").addEventListener("click", () => openUserDialog(null, "Parent"));
 $("add-student").addEventListener("click", () => {
   for (const id of ["st-name", "st-no", "st-grade", "st-guardian", "st-phone", "st-login"]) $(id).value = "";
@@ -397,7 +400,7 @@ async function resetPassword(u) {
 }
 
 /* ---------- filters ---------- */
-$("f-role").append(...["School admin", ...STAFF_ROLES].map((r) => el("option", {}, r)));
+$("f-role").append(...["School admin", ...STAFF_ROLES].map((r) => el("option", { value: r }, roleName(r))));
 $("filters").addEventListener("input", renderStaff);
 $("filters").addEventListener("submit", (e) => e.preventDefault());
 $("clear-filters").addEventListener("click", () => { $("q").value = ""; $("f-role").value = ""; $("f-status").value = ""; renderStaff(); });

@@ -70,7 +70,8 @@
         <button class="btn" type="button" id="add-student" hidden>Add student</button>
         <button class="btn btn-outline" type="button" id="add-parent" hidden>Add parent</button>
         <button class="btn" type="button" id="add-teacher" hidden>Add teacher</button>
-        <button class="btn btn-outline" type="button" id="add-staff" hidden>Add staff</button>
+        <button class="btn btn-outline" type="button" id="add-registrar" hidden>Add registrar</button>
+        <button class="btn btn-outline" type="button" id="add-cashier" hidden>Add school cashier</button>
       </div>
     </header>
 
@@ -161,7 +162,7 @@
       </div>
       <form class="toolbar two" role="search" aria-label="Filter payments" onsubmit="return false">
         <label class="search">Search payments
-          <input id="pay-q" type="search" placeholder="Student, receipt or cashier" autocomplete="off">
+          <input id="pay-q" type="search" placeholder="Student, receipt or school cashier" autocomplete="off">
         </label>
         <label>Status
           <select id="pay-status"><option value="">All statuses</option><option>Posted</option><option>Voided</option></select>
@@ -175,7 +176,7 @@
         </table>
         <div class="empty" id="pay-empty" hidden><p id="pay-empty-text"></p></div>
       </div>
-      <p class="read-note">Cashiers post and void payments. This is a read-only view of the latest 100 receipts.</p>
+      <p class="read-note">School cashiers post and void payments. This is a read-only view of the latest 100 receipts.</p>
     </section>
 
     <section class="view" id="view-settings" hidden aria-label="Settings">

@@ -66,8 +66,8 @@ class LoginTests(ApiTestCase):
         self.assertEqual(r.status_code, 401)
         self.assertEqual(r.json()["detail"], "Email, username or password is wrong.")
 
-    def test_accountant_with_correct_password_is_refused_with_no_session(self):
-        make_user("reg@a.example", self.school_a, "Accountant")
+    def test_user_with_no_role_and_correct_password_is_refused_with_no_session(self):
+        User.objects.create_user("reg@a.example", PASSWORD, name="Reg", school=self.school_a, status=User.Status.ACTIVE)
         r = self.client.post(self.url, {"email": "reg@a.example", "password": PASSWORD}, format="json")
         self.assertEqual(r.status_code, 403)
         self.assertIn("cannot open a dashboard", r.json()["detail"])
@@ -120,7 +120,7 @@ class SessionTests(ApiTestCase):
         self.assertEqual(replay.post("/api/v1/auth/refresh/").status_code, 401)
 
     def test_user_without_a_dashboard_cannot_refresh_into_a_session(self):
-        sign_in_as(self.client, make_user("reg@a.example", self.school_a, "Accountant"))
+        sign_in_as(self.client, User.objects.create_user("reg@a.example", PASSWORD, name="Reg", school=self.school_a, status=User.Status.ACTIVE))
         self.assertEqual(self.client.post("/api/v1/auth/refresh/").status_code, 401)
 
     def test_authenticated_writes_need_a_csrf_token(self):
@@ -347,8 +347,8 @@ class SchoolAdminApiTests(ApiTestCase):
 
     def test_edit_suspend_and_delete_own_school_user(self):
         url = f"/api/v1/school/users/{self.cash_a.pk}/"
-        r = self.client.patch(url, {"role": "Accountant", "status": "Suspended"}, format="json")
-        self.assertEqual((r.json()["role"], r.json()["status"]), ("Accountant", "Suspended"))
+        r = self.client.patch(url, {"role": "Registrar", "status": "Suspended"}, format="json")
+        self.assertEqual((r.json()["role"], r.json()["status"]), ("Registrar", "Suspended"))
         self.assertEqual(self.client.delete(url).status_code, 204)
 
     def test_duplicate_email_across_schools_is_refused(self):

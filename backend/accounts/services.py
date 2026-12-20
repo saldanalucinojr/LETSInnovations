@@ -33,7 +33,7 @@ def record_event(actor, text, school=None):
 
 
 def has_dashboard(user):
-    """Super admins and every school role except Accountant have a dashboard."""
+    """Super admins and users with any school role have a dashboard; a user with no role does not."""
     return user.is_active and (user.is_superuser or user.groups.filter(name__in=roles.DASHBOARD_ROLES).exists())
 
 

@@ -83,7 +83,7 @@ Each Django app follows this split:
 - Semantic HTML first. Keep CSS in `css/` and JavaScript in `js/`.
 - Talk to the backend only through `/api/v1/`. Keep the base URL in one place, `js/config.js`.
 - JWTs live in HttpOnly cookies (decision recorded): never in localStorage or JS. Writes send `X-CSRFToken`. Site and API must share a parent domain in production.
-- Roles are Django Groups (School admin, Accountant, Registrar, Cashier). Dashboard access is `is_superuser` only, never group membership.
+- Roles are Django Groups (School admin, Registrar, Cashier, Teacher, Student, Parent). Dashboard access is `is_superuser` only, never group membership.
 - Dev test data: `uv run python manage.py seed_demo` (DEBUG only; prints the super admin password once).
 
 ## Docker and deployment

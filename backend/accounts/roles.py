@@ -1,11 +1,10 @@
-# Roles are Django Groups. The same names are created by migrations accounts.0002_roles and 0008_more_roles.
+# Roles are Django Groups. The same names are created by migrations accounts.0002_roles, 0008_more_roles and 0009_drop_accountant.
 SCHOOL_ADMIN = "School admin"
-ACCOUNTANT = "Accountant"
 REGISTRAR = "Registrar"
 CASHIER = "Cashier"
 TEACHER = "Teacher"
 STUDENT = "Student"
 PARENT = "Parent"
-ROLE_NAMES = [SCHOOL_ADMIN, ACCOUNTANT, REGISTRAR, CASHIER, TEACHER, STUDENT, PARENT]
-# Every role except Accountant opens its own dashboard.
-DASHBOARD_ROLES = [SCHOOL_ADMIN, REGISTRAR, CASHIER, TEACHER, STUDENT, PARENT]
+ROLE_NAMES = [SCHOOL_ADMIN, REGISTRAR, CASHIER, TEACHER, STUDENT, PARENT]
+# Every role opens its own dashboard (the super admin has no group).
+DASHBOARD_ROLES = ROLE_NAMES
