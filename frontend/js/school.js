@@ -29,7 +29,7 @@ const el = (tag, props = {}, ...kids) => {
 const VIEWS = {
   dashboard: { title: "Dashboard", sub: "School overview and statistics", icon: "grid" },
   students: { title: "Students", sub: "Student profiles and records", icon: "users" },
-  enrollment: { title: "Enrollment", sub: "Applications and admissions", icon: "clipboard", soon: "Enrollment is not built yet. It will hold applications and admissions. Until then, your school cashiers add students on their Student Accounts screen.", go: ["students", "See students"] },
+  enrollment: { title: "Enrollment", sub: "Applications and admissions", icon: "clipboard", soon: "Enrollment is not built yet. It will hold applications and admissions. Until then, add students on the Students screen, or ask your registrar to.", go: ["students", "See students"] },
   staff: { title: "Teachers & Staff", sub: "Teachers, registrars, school cashiers and other employees", icon: "cap" },
   attendance: { title: "Attendance", sub: "Student and teacher attendance", icon: "calendar", soon: "Attendance is not built yet. It will record who was present each day, for students and for teachers.", go: ["students", "See students"] },
   finance: { title: "Accounting & Finance", sub: "Tuition, payments and receipts", icon: "wallet" },
@@ -177,7 +177,7 @@ function renderStudents() {
     el("td", { class: "cell-actions" }, studentActions(s)))));
   $("stu-empty").hidden = rows.length > 0;
   renderParents(rows, !idle, idle);
-  $("stu-empty-text").textContent = idle ? (state.students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. Select Add student, or your school cashiers add them from Student Accounts.") : "No students match these filters.";
+  $("stu-empty-text").textContent = idle ? (state.students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. Select Add student, or ask your registrar to add them.") : "No students match these filters.";
 }
 
 const userActions = (u) => {
@@ -261,7 +261,7 @@ function renderPayments() {
 
 const ROLE_INFO = [
   ["School admin", "Adds and manages staff accounts. Sees students, payments and activity.", "Yes"],
-  ["School Cashier", "Adds students, takes payments, prints and voids receipts.", "Yes"],
+  ["School Cashier", "Takes payments, prints and voids receipts. Does not add students.", "Yes"],
   ["Registrar", "Adds and edits student profiles. Never sees payments.", "Yes"],
   ["Teacher", "Sees the school's students. Classes and grades are not built yet.", "Yes"],
   ["Student", "Sees their own profile and payments.", "Yes"],

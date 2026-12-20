@@ -25,6 +25,11 @@ class CashierTestCase(base.ApiTestCase):
         PaymentLine.objects.create(payment=payment, category=category, amount=amount)
         return payment
 
+    def admin_client(self, user):
+        client = APIClient()
+        base.sign_in_as(client, user)
+        return client
+
 
 class AccessTests(CashierTestCase):
     urls = ["/api/v1/cashier/summary/", "/api/v1/cashier/students/", "/api/v1/cashier/payments/"]
@@ -79,14 +84,18 @@ class TenantIsolationTests(CashierTestCase):
         self.assertEqual(self.client.get(f"/api/v1/cashier/payments/?student={self.stu_b.pk}").json(), [])
 
     def test_new_student_always_lands_in_own_school(self):
-        r = self.client.post("/api/v1/cashier/students/", {"student_no": "A-002", "name": "Cy", "school": self.school_b.pk}, format="json")
+        r = self.admin_client(self.admin_a).post("/api/v1/school/students/", {"student_no": "A-002", "name": "Cy", "school": self.school_b.pk}, format="json")
         self.assertEqual(r.status_code, 201)
         self.assertEqual(Student.objects.get(pk=r.json()["id"]).school_id, self.school_a.pk)
 
     def test_same_student_number_may_exist_in_two_schools(self):
-        r = APIClient()
-        base.sign_in_as(r, self.cashier_b)
-        self.assertEqual(r.post("/api/v1/cashier/students/", {"student_no": "A-001", "name": "Dee"}, format="json").status_code, 201)
+        admin_b = base.make_user("admin@b.example", self.school_b, "School admin")
+        self.assertEqual(self.admin_client(admin_b).post("/api/v1/school/students/", {"student_no": "A-001", "name": "Dee"}, format="json").status_code, 201)
+
+    def test_cashier_cannot_add_students(self):
+        r = self.client.post("/api/v1/cashier/students/", {"student_no": "A-009", "name": "No"}, format="json")
+        self.assertEqual(r.status_code, 405)
+        self.assertFalse(Student.objects.filter(student_no="A-009").exists())
 
     def test_summary_counts_only_own_school(self):
         self.pay()
@@ -97,9 +106,10 @@ class TenantIsolationTests(CashierTestCase):
 
 class StudentTests(CashierTestCase):
     def test_create_edit_and_duplicate_number(self):
-        r = self.client.post("/api/v1/cashier/students/", {"student_no": " A-002 ", "name": "Cy Lim", "grade": "Grade 5", "guardian_phone": "0917"}, format="json")
+        admin = self.admin_client(self.admin_a)
+        r = admin.post("/api/v1/school/students/", {"student_no": " A-002 ", "name": "Cy Lim", "grade": "Grade 5", "guardian_phone": "0917"}, format="json")
         self.assertEqual((r.status_code, r.json()["student_no"], r.json()["total_paid"]), (201, "A-002", "0.00"))
-        dup = self.client.post("/api/v1/cashier/students/", {"student_no": "a-001", "name": "Dup"}, format="json")
+        dup = admin.post("/api/v1/school/students/", {"student_no": "a-001", "name": "Dup"}, format="json")
         self.assertEqual(dup.status_code, 400)
         self.assertIn("student_no", dup.json())
         sid = r.json()["id"]

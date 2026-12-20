@@ -153,19 +153,14 @@ class PortalChildrenView(APIView):
         return Response([_with_payments(s) for s in selectors.children_of(request.user.school_id, request.user.pk)])
 
 
-class StudentListCreateView(APIView):
+class StudentListView(APIView):
+    """Cashiers look students up to take payments. Only the school admin and the registrar add students."""
+
     permission_classes = [IsCashier]
 
     @extend_schema(responses=StudentSerializer(many=True))
     def get(self, request):
         return Response(StudentSerializer(selectors.students_of(request.user.school_id, request.query_params.get("q", "")), many=True).data)
-
-    @extend_schema(request=StudentWriteSerializer, responses={201: StudentSerializer})
-    def post(self, request):
-        serializer = StudentWriteSerializer(data=request.data, context=_ctx(request))
-        serializer.is_valid(raise_exception=True)
-        student = services.create_student(actor=request.user, **serializer.validated_data)
-        return Response(StudentSerializer(selectors.get_student_or_404(request.user.school_id, student.pk)).data, status=status.HTTP_201_CREATED)
 
 
 class StudentDetailView(APIView):

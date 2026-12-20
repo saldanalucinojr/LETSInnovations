@@ -96,7 +96,7 @@ function renderHead() {
   $("title").textContent = v.title;
   $("subtitle").textContent = view === "dash" ? `${data.summary.school}. ${v.sub}.` : v.sub;
   const actions = $("head-actions");
-  actions.replaceChildren(view === "students" ? el("button", { class: "btn", type: "button", onclick: () => openStudentDialog(null) }, "Add student") : "");
+  actions.replaceChildren(); // only the school admin and the registrar add students
   document.title = `${v.title} — School Cashier`;
 }
 
@@ -196,7 +196,7 @@ function renderResults() {
   $("stu-results").replaceChildren(...(list.length
     ? list.map((s, i) => el("li", { role: "option", id: `stu-opt-${i}`, "aria-selected": i === active ? "true" : "false" },
         el("button", { type: "button", tabindex: "-1", onclick: () => pick(s) }, el("span", {}, s.name), el("small", {}, `No. ${s.student_no}${s.grade ? `, ${s.grade}` : ""}`))))
-    : [el("li", { class: "none" }, q ? "No active student matches. Add a new student below." : "No students yet. Add the first one below.")]));
+    : [el("li", { class: "none" }, q ? "No active student matches. Ask the registrar or school admin to add the student." : "No students yet. The registrar or school admin adds them.")]));
   $("stu-results")._list = list;
   $("stu-results").hidden = false;
   $("stu-q").setAttribute("aria-expanded", "true");
@@ -212,7 +212,6 @@ $("stu-q").addEventListener("keydown", (e) => {
 });
 document.addEventListener("click", (e) => { if (!e.target.closest("#stu-search")) closeResults(); });
 $("stu-change").addEventListener("click", () => { picked = null; renderPicked(); $("stu-q").focus(); });
-$("new-student-inline").addEventListener("click", () => openStudentDialog(null, true));
 
 $("pay-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -352,16 +351,16 @@ function renderStudents() {
         "aria-label": `Take a payment from ${s.name}`, onclick: () => { picked = s; setView("pay"); } }, "Take payment"),
       el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => openStudentDialog(s) }, "Edit"))))));
   $("stu-empty").hidden = rows.length > 0;
-  $("stu-empty-text").textContent = idle ? (data.students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. Select Add student to enter the first one.") : "No students match these filters.";
+  $("stu-empty-text").textContent = idle ? (data.students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. The registrar or school admin adds them.") : "No students match these filters.";
 }
 $("stu-filters").addEventListener("input", renderStudents);
 $("stu-filters").addEventListener("submit", (e) => e.preventDefault());
 
-let editing = null, fromSlip = false;
-function openStudentDialog(s, inline = false) {
-  editing = s; fromSlip = inline;
-  $("student-title").textContent = s ? "Edit student" : "Add student";
-  $("student-submit").textContent = s ? "Save changes" : "Add student";
+let editing = null;
+function openStudentDialog(s) { // edit only: cashiers cannot add students
+  editing = s;
+  $("student-title").textContent = "Edit student";
+  $("student-submit").textContent = "Save changes";
   $("st-no").value = s?.student_no ?? ""; $("st-name").value = s?.name ?? ""; setGrade($("st-grade"), s?.grade ?? "");
   $("st-guardian").value = s?.guardian_name ?? ""; $("st-phone").value = s?.guardian_phone ?? "";
   $("st-status-wrap").hidden = !s; $("st-status").value = s?.status ?? "Active";
@@ -378,13 +377,12 @@ $("student-form").addEventListener("submit", async (e) => {
   if (!body.name) { err.textContent = "Enter the student’s full name."; $("st-name").focus(); return; }
   let saved;
   try {
-    saved = editing ? await api("PATCH", `/cashier/students/${editing.id}/`, body) : await api("POST", "/cashier/students/", body);
+    saved = await api("PATCH", `/cashier/students/${editing.id}/`, body);
     await loadAll();
   } catch (ex) { if (!authLost(ex)) err.textContent = failMsg(ex); return; }
   $("student-dialog").close();
-  if (!editing && fromSlip) { picked = data.students.find((s) => s.id === saved.id); setView("pay"); }
-  else render();
-  toast(editing ? `Saved changes to ${saved.name}` : `Added ${saved.name}`);
+  render();
+  toast(`Saved changes to ${saved.name}`);
 });
 
 /* ---------- shared ---------- */
