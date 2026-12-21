@@ -99,3 +99,25 @@ def month_summary(school_id):
         "year_label": today.year,
         "active_students": Student.objects.filter(school_id=school_id, status=Student.Status.ACTIVE).count(),
     }
+
+
+def report_of(school_id, start, end):
+    """Everything collected from start to end (local dates, both included). Voided receipts are listed but never counted."""
+    first = timezone.make_aware(datetime.combine(start, time.min))
+    after = timezone.make_aware(datetime.combine(end + timedelta(days=1), time.min))
+    payments = Payment.objects.filter(school_id=school_id, created_at__gte=first, created_at__lt=after)
+    posted = payments.filter(status=Payment.Status.POSTED)
+    money = lambda d: f"{d:.2f}"
+    methods = {r["method"]: r for r in posted.values("method").annotate(total=Sum("amount"), count=Count("id"))}
+    cats = {r["category"]: r for r in PaymentLine.objects.filter(payment__in=posted).values("category").annotate(total=Sum("amount"), count=Count("id"))}
+    total = posted.aggregate(t=Coalesce(Sum("amount"), Value(Decimal("0.00"))))["t"]
+    return {
+        "from": start.isoformat(), "to": end.isoformat(),
+        "total": money(total), "count": posted.count(), "voided": payments.count() - posted.count(),
+        "by_method": [{"method": m, "total": money(methods[m]["total"]), "count": methods[m]["count"]} for m in Payment.Method.values if m in methods],
+        "by_category": [{"category": c, "total": money(cats[c]["total"]), "count": cats[c]["count"]} for c in Payment.Category.values if c in cats],
+        "payments": payments.select_related("student", "received_by").prefetch_related("lines").order_by("created_at")[:REPORT_MAX_RECEIPTS],
+    }
+
+
+REPORT_MAX_RECEIPTS = 5000

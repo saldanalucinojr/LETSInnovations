@@ -1,4 +1,7 @@
-from drf_spectacular.utils import extend_schema
+from datetime import date
+
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -219,6 +222,26 @@ class PaymentListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         payment = services.post_payment(actor=request.user, **serializer.validated_data)
         return Response(PaymentSerializer(selectors.get_payment_or_404(request.user.school_id, payment.pk)).data, status=status.HTTP_201_CREATED)
+
+
+class ReportView(APIView):
+    """Collections between two dates, with totals by payment method and by type of payment."""
+    permission_classes = [IsCashier]
+
+    @extend_schema(parameters=[OpenApiParameter("start", str, description="First day, YYYY-MM-DD"), OpenApiParameter("end", str, description="Last day, YYYY-MM-DD")],
+                   responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        try:
+            start, end = (date.fromisoformat(request.query_params.get(k, "")) for k in ("start", "end"))
+        except ValueError:
+            return Response({"detail": "Choose a start and end date."}, status=status.HTTP_400_BAD_REQUEST)
+        if end < start:
+            return Response({"detail": "The end date is before the start date."}, status=status.HTTP_400_BAD_REQUEST)
+        if (end - start).days > 365:
+            return Response({"detail": "Choose a period of one year or less."}, status=status.HTTP_400_BAD_REQUEST)
+        report = selectors.report_of(request.user.school_id, start, end)
+        report["payments"] = PaymentSerializer(report["payments"], many=True).data
+        return Response({"school": request.user.school.name, **report})
 
 
 class PaymentVoidView(APIView):

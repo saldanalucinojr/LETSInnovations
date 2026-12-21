@@ -32,7 +32,7 @@ class CashierTestCase(base.ApiTestCase):
 
 
 class AccessTests(CashierTestCase):
-    urls = ["/api/v1/cashier/summary/", "/api/v1/cashier/students/", "/api/v1/cashier/payments/"]
+    urls = ["/api/v1/cashier/summary/", "/api/v1/cashier/students/", "/api/v1/cashier/payments/", "/api/v1/cashier/report/?start=2026-01-01&end=2026-01-02"]
 
     def test_anonymous_rejected(self):
         for url in self.urls:
@@ -471,3 +471,35 @@ class GradeChangeClearsSectionTests(CashierTestCase):
         admin = self.admin_client(self.admin_a)
         post = lambda no, phone: admin.post("/api/v1/school/students/", {"student_no": no, "name": "Phone", "guardian_phone": phone}, format="json").status_code
         self.assertEqual((post("P1", "abc!!"), post("P2", "+63 912 345 6789"), post("P3", "")), (400, 201, 201))
+
+
+class ReportTests(CashierTestCase):
+    URL = "/api/v1/cashier/report/"
+
+    def day(self, offset=0):
+        from django.utils import timezone
+        return (timezone.localdate() + timezone.timedelta(days=offset)).isoformat()
+
+    def test_totals_count_posted_receipts_only_and_split_by_method_and_type(self):
+        self.pay(amount="100.00", category="Library Fee")
+        self.pay(amount="50.00", category="PE Uniform", method="GCash")
+        gone = self.pay(amount="999.00").json()
+        self.client.post(f"/api/v1/cashier/payments/{gone['id']}/void/", {"reason": "typo"}, format="json")
+        r = self.client.get(f"{self.URL}?start={self.day()}&end={self.day()}").json()
+        self.assertEqual((r["total"], r["count"], r["voided"], len(r["payments"])), ("150.00", 2, 1, 3))
+        self.assertEqual({m["method"]: m["total"] for m in r["by_method"]}, {"Cash": "100.00", "GCash": "50.00"})
+        self.assertEqual({c["category"]: c["total"] for c in r["by_category"]}, {"Library Fee": "100.00", "PE Uniform": "50.00"})
+
+    def test_period_leaves_out_other_days(self):
+        self.pay(amount="10.00")
+        self.assertEqual(self.client.get(f"{self.URL}?start={self.day(-5)}&end={self.day(-1)}").json()["count"], 0)
+        self.assertEqual(self.client.get(f"{self.URL}?start={self.day(-5)}&end={self.day(1)}").json()["count"], 1)
+
+    def test_bad_periods_are_refused(self):
+        for q in ("", "?start=x&end=y", f"?start={self.day(1)}&end={self.day()}", f"?start={self.day(-400)}&end={self.day()}"):
+            self.assertEqual(self.client.get(self.URL + q).status_code, 400, q)
+
+    def test_another_school_never_appears(self):
+        self.make_payment(self.school_b, self.stu_b, self.cashier_b, 1, amount=77)
+        r = self.client.get(f"{self.URL}?start={self.day(-1)}&end={self.day(1)}").json()
+        self.assertEqual((r["count"], r["payments"]), (0, []))

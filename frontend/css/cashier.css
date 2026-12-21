@@ -173,3 +173,32 @@ html[data-theme="dark"] .postbar { background: linear-gradient(180deg, transpare
 .mark-gcash { background: #0b6cf0; }
 .mark-maya { background: #14a860; }
 .chip.method input:checked + span .mark { box-shadow: 0 0 0 2px #fff; }
+
+/* reports: pick a period, then print or download it */
+.report-bar { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem 1rem; margin-bottom: 1rem; }
+.report-bar .field { width: 11.5rem; }
+.report-bar input[type=date] { width: 100%; min-height: 44px; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 10px; background: var(--white); }
+.report-bar .presets, .report-bar .export { display: flex; flex-wrap: wrap; gap: .4rem; }
+.report-bar .export { margin-left: auto; }
+.report-period { margin: .5rem 0 1rem; font-size: 1.25rem; font-weight: 500; }
+@media (max-width: 760px) { .report-bar .export { margin-left: 0; } .report-bar .field { flex: 1 1 9rem; } }
+
+/* printed report: a normal A4 page instead of the 80mm receipt strip */
+.report-print { font: 11px/1.4 system-ui, sans-serif; color: #000; }
+.report-print h1 { font-size: 20px; margin: 0 0 4px; }
+.report-print p { margin: 0 0 3px; }
+.report-print .report-sum { font-weight: 600; margin: 8px 0 12px; }
+.report-print table { width: 100%; border-collapse: collapse; margin: 0 0 14px; }
+.report-print caption { text-align: left; font-weight: 600; font-size: 13px; padding: 6px 0 3px; }
+.report-print th, .report-print td { border: 1px solid #999; padding: 3px 6px; text-align: left; }
+.report-print .num { text-align: right; }
+@media print {
+  body.printing-report #print-root { width: auto; }
+}
+
+/* download choice */
+#download-dialog { width: min(380px, 100% - 2rem); }
+.dl-body { padding: 1.5rem 1.5rem .5rem; }
+.dl-body h2 { margin: 0 0 .25rem; }
+.dl-types { display: grid; gap: .6rem; margin-top: 1rem; }
+.dl-types .btn { min-height: 52px; justify-content: flex-start; padding-inline: 1.25rem; font-size: 1.05rem; }

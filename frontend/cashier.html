@@ -244,22 +244,36 @@
       <p class="read-note">Open a receipt to print it or print it again. Voided receipts stay on file and print marked Voided.</p>
     </section>
 
-    <!-- Daily collection report -->
+    <!-- Reports -->
     <section id="view-report" class="view" hidden>
+      <form class="report-bar" id="rp-form" novalidate>
+        <div class="field"><label for="rp-from">From</label><input id="rp-from" type="date" required></div>
+        <div class="field"><label for="rp-to">To</label><input id="rp-to" type="date" required></div>
+        <div class="export" role="group" aria-label="View, download or print this report">
+          <button class="btn btn-sm" type="submit" id="rp-view">View</button>
+          <button class="btn btn-outline btn-sm" type="button" id="rp-download" aria-haspopup="dialog">Download</button>
+          <button class="btn btn-outline btn-sm" type="button" id="rp-print">Print</button>
+        </div>
+      </form>
+      <p class="form-error" id="rp-error" role="alert"></p>
+      <p class="read-note" id="rp-hint">Choose the dates, then select View to see the details.</p>
+      <div id="rp-result" hidden>
+      <h2 class="report-period" id="rp-period"></h2>
       <dl class="stats" id="rp-stats"></dl>
       <div class="panels even">
-        <section class="panel" aria-labelledby="rp-c-h"><div class="panel-head"><h2 id="rp-c-h">Today by category</h2></div><div id="rp-cats"></div></section>
-        <section class="panel" aria-labelledby="rp-m-h"><div class="panel-head"><h2 id="rp-m-h">Today by payment method</h2></div><div id="rp-methods"></div></section>
+        <section class="panel" aria-labelledby="rp-c-h"><div class="panel-head"><h2 id="rp-c-h">By type of payment</h2></div><div id="rp-cats"></div></section>
+        <section class="panel" aria-labelledby="rp-m-h"><div class="panel-head"><h2 id="rp-m-h">By payment method</h2></div><div id="rp-methods"></div></section>
       </div>
       <div class="table-wrap">
         <table class="single">
-          <caption class="sr">Today's receipts</caption>
-          <thead><tr><th scope="col">Receipt</th><th scope="col">Student</th><th scope="col">Time</th><th scope="col">Paid by</th><th scope="col">Status</th><th scope="col" class="num">Amount</th></tr></thead>
+          <caption class="sr">Receipts in this period</caption>
+          <thead><tr><th scope="col">Receipt</th><th scope="col">Student</th><th scope="col">Date and time</th><th scope="col">Paid by</th><th scope="col">Status</th><th scope="col" class="num">Amount</th></tr></thead>
           <tbody id="rp-rows"></tbody>
         </table>
-        <div id="rp-empty" class="empty" hidden><p>No receipts today yet.</p></div>
+        <div id="rp-empty" class="empty" hidden><p>No receipts in this period.</p></div>
       </div>
       <p class="read-note">Totals leave out voided receipts. Your cash drawer should match the Cash line.</p>
+      </div>
     </section>
 
     <!-- My profile -->
@@ -312,6 +326,19 @@
       <button class="btn btn-danger" type="submit">Void receipt</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="download-dialog" aria-labelledby="dl-h">
+  <div class="dl-body">
+    <h2 id="dl-h">Download as</h2>
+    <p class="auth-sub" id="dl-sub"></p>
+    <div class="dl-types">
+      <button class="btn btn-outline" type="button" data-export="docx">Word file</button>
+      <button class="btn btn-outline" type="button" data-export="xlsx">Excel file</button>
+      <button class="btn btn-outline" type="button" data-export="pdf">PDF file</button>
+    </div>
+  </div>
+  <div class="dlg-actions receipt-actions"><button class="btn btn-outline" type="button" data-close>Cancel</button></div>
 </dialog>
 
 <dialog id="receipt-dialog" aria-label="Receipt">

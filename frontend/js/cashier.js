@@ -6,6 +6,7 @@ import { GRADES, setGrade } from "./grades.js";
 import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
 import { area, bars, icon, pie, statCards } from "./charts.js";
+import { downloadDocx, downloadPdf, downloadXlsx } from "./export.js";
 
 const CATEGORIES = ["Tuition Fee", "Enrollment Fee", "Registration Fee", "Miscellaneous Fee", "Science Laboratory Fee", "Computer Laboratory Fee", "Library Fee", "Medical Fee", "Student ID Fee", "Student Insurance", "School Development Fee", "Technology Fee", "Guidance Fee", "Sports Fee", "Internet Fee", "School Uniform", "PE Uniform", "Textbooks", "Learning Modules", "School Supplies", "School Activities", "Graduation Fee", "Recognition Fee", "Educational Field Trip", "School Transportation", "School Publication Fee", "Competition Fee", "Other"];
 const METHODS = ["Cash", "GCash", "Maya", "Bank transfer", "E-Wallet"];
@@ -71,7 +72,7 @@ const VIEWS = {
   payments: { title: "Payment History", sub: "View previous student transactions", icon: "history" },
   receipts: { title: "Official Receipts", sub: "Generate, print and reprint receipts", icon: "file" },
   fees: { title: "Fee Management", sub: "View tuition fees and payment schedules", icon: "wallet", soon: "Fee Management is not built yet. It will hold your tuition fees and payment schedules. Until then, enter the amount on Payment Collection.", go: ["pay", "Open Payment Collection"] },
-  report: { title: "Daily Collection Report", sub: "Monitor daily cash collections and totals", icon: "clipboard" },
+  report: { title: "Reports", sub: "Pick a date, view the details, print or download", icon: "clipboard" },
   announcements: { title: "Announcements", sub: "View school announcements", icon: "bell", soon: "Announcements are not built yet. Notices from your school will appear here.", go: ["dash", "Back to the dashboard"] },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
@@ -82,6 +83,7 @@ function setView(v) {
   document.querySelectorAll("main .view").forEach((s) => { s.hidden = s.id !== `view-${pageOf(v)}`; });
   if (location.hash.slice(1) !== v) history.replaceState(null, "", `#${v}`);
   render();
+  if (v === "report") startReportDates();
 }
 addEventListener("hashchange", () => setView(location.hash.slice(1)));
 
@@ -414,7 +416,7 @@ $("student-form").addEventListener("submit", async (e) => {
 });
 
 /* ---------- shared ---------- */
-["student-dialog", "void-dialog", "receipt-dialog"].forEach((id) => lockDialog($(id)));
+["student-dialog", "void-dialog", "receipt-dialog", "download-dialog"].forEach((id) => lockDialog($(id)));
 
 /* ---------- official receipts, daily report, profile, soon ---------- */
 function renderReceipts() {
@@ -433,28 +435,88 @@ function renderReceipts() {
 $("rc-filters").addEventListener("input", renderReceipts);
 $("rc-filters").addEventListener("submit", (e) => e.preventDefault());
 
+// Reports: the cashier picks a period and the server totals it. Voided receipts are listed but never counted.
+let report = null;
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const day = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { dateStyle: "long" });
+const periodText = (r) => (r.from === r.to ? day(r.from) : `${day(r.from)} to ${day(r.to)}`);
+function startReportDates() { if (!$("rp-from").value) $("rp-from").value = $("rp-to").value = ymd(new Date()); }
+async function loadReport(e) {
+  e?.preventDefault();
+  const err = $("rp-error");
+  err.textContent = "";
+  if (!$("rp-from").value || !$("rp-to").value) { err.textContent = "Choose a start and an end date."; return false; }
+  try {
+    report = await api("GET", `/cashier/report/?start=${$("rp-from").value}&end=${$("rp-to").value}`);
+  } catch (e) { err.textContent = e instanceof ApiError ? e.message : "Could not load the report. Check your connection and try again."; return false; }
+  renderReport();
+  return true;
+}
+// Download and Print use the report on screen. If the dates changed since View, they fetch the new period first.
+async function readyReport() {
+  if (report && report.from === $("rp-from").value && report.to === $("rp-to").value) return true;
+  return loadReport();
+}
 function renderReport() {
-  const t = data.summary.today;
-  const day = new Date().toDateString();
-  const todays = data.payments.filter((p) => new Date(p.created_at).toDateString() === day);
-  const posted = todays.filter((p) => p.status === "Posted");
+  if (!report) return;
+  const r = report;
+  $("rp-result").hidden = false;
+  $("rp-hint").hidden = true;
+  $("rp-period").textContent = periodText(r);
   statCards($("rp-stats"), [
-    { icon: "wallet", tone: 3, label: "Collected today", value: fmt(t.total), caption: plural(t.count, "receipt") },
-    { icon: "bag", tone: 1, label: "Cash in drawer", value: fmt(posted.filter((p) => p.method === "Cash").reduce((n, p) => n + Number(p.amount), 0)), caption: "Cash receipts only" },
-    { icon: "ban", tone: 4, label: "Voided today", value: String(todays.length - posted.length), caption: "Not in the totals" },
+    { icon: "wallet", tone: 3, label: "Collected", value: fmt(r.total), caption: plural(r.count, "receipt") },
+    { icon: "bag", tone: 1, label: "Cash in drawer", value: fmt(r.by_method.find((m) => m.method === "Cash")?.total ?? 0), caption: "Cash receipts only" },
+    { icon: "ban", tone: 4, label: "Voided", value: String(r.voided), caption: "Not in the totals" },
   ]);
-  bars($("rp-cats"), t.by_category.filter((c) => Number(c.total) > 0).map((c) => ({ label: c.category, value: Number(c.total) })), fmt);
-  const byMethod = REPORT_METHODS.map((m) => ({ label: m, value: posted.filter((p) => p.method === m).reduce((n, p) => n + Number(p.amount), 0) }));
-  bars($("rp-methods"), byMethod, fmt);
-  $("rp-rows").replaceChildren(...todays.map((p) => el("tr", {},
+  bars($("rp-cats"), r.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), fmt);
+  bars($("rp-methods"), r.by_method.map((m) => ({ label: m.method, value: Number(m.total) })), fmt);
+  $("rp-rows").replaceChildren(...r.payments.map((p) => el("tr", {},
     el("td", { "data-label": "Receipt" }, p.receipt),
     el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `No. ${p.student_no}`)),
-    el("td", { "data-label": "Time" }, new Date(p.created_at).toLocaleTimeString(undefined, { timeStyle: "short" })),
+    el("td", { "data-label": "Date and time" }, when(p.created_at)),
     el("td", { "data-label": "Paid by" }, p.method),
     el("td", { "data-label": "Status" }, el("span", { class: `status status-${p.status}` }, p.status)),
     el("td", { class: `num ${p.status === "Voided" ? "void-amt" : ""}`, "data-label": "Amount" }, fmt(p.amount)))));
-  $("rp-empty").hidden = todays.length > 0;
+  $("rp-empty").hidden = r.payments.length > 0;
 }
+// One description of the report feeds the printout and the three files.
+function reportDoc() {
+  const r = report;
+  return {
+    title: "Collection report", lines: [r.school, periodText(r)],
+    summary: [["Collected", fmt(r.total)], ["Receipts", String(r.count)], ["Voided", String(r.voided)]],
+    tables: [
+      ...(r.by_method.length ? [{ heading: "By payment method", head: ["Method", "Receipts", "Amount"], rows: r.by_method.map((m) => [m.method, String(m.count), Number(m.total)]), right: [1, 2] }] : []),
+      ...(r.by_category.length ? [{ heading: "By type of payment", head: ["Type", "Receipts", "Amount"], rows: r.by_category.map((c) => [c.category, String(c.count), Number(c.total)]), right: [1, 2] }] : []),
+      { heading: "Receipts", head: ["Receipt", "Student", "Date and time", "Paid by", "Status", "Amount"], right: [5],
+        rows: r.payments.map((p) => [p.receipt, p.student_name, when(p.created_at), p.method, p.status, Number(p.amount)]) },
+    ],
+  };
+}
+function printReport() {
+  const d = reportDoc();
+  const table = (t) => el("table", {}, el("caption", {}, t.heading), el("thead", {}, el("tr", {}, ...t.head.map((h, i) => el("th", { class: t.right?.includes(i) ? "num" : "" }, h)))),
+    el("tbody", {}, ...t.rows.map((row) => el("tr", {}, ...row.map((c, i) => el("td", { class: t.right?.includes(i) ? "num" : "" }, typeof c === "number" ? fmt(c) : c))))));
+  $("print-root").replaceChildren(el("article", { class: "report-print" }, el("h1", {}, d.title), ...d.lines.map((l) => el("p", {}, l)),
+    el("p", { class: "report-sum" }, d.summary.map(([k, v]) => `${k}: ${v}`).join("   ")), ...d.tables.map(table)));
+  document.body.classList.add("printing-report");
+  const page = el("style", {}, "@page { size: A4; margin: 12mm; }"); // the receipt strip's 80mm page size is global, so override it just for this print
+  document.head.append(page);
+  addEventListener("afterprint", () => { page.remove(); document.body.classList.remove("printing-report"); $("print-root").replaceChildren(); }, { once: true });
+  window.print();
+}
+const reportFile = () => `Collection report ${report.from}${report.from === report.to ? "" : ` to ${report.to}`}`;
+$("rp-form").addEventListener("submit", loadReport);
+$("rp-print").addEventListener("click", async () => { if (await readyReport()) printReport(); });
+$("rp-download").addEventListener("click", async () => {
+  if (!(await readyReport())) return;
+  $("dl-sub").textContent = periodText(report);
+  $("download-dialog").showModal();
+});
+document.querySelectorAll("[data-export]").forEach((b) => b.addEventListener("click", () => {
+  ({ docx: downloadDocx, xlsx: downloadXlsx, pdf: downloadPdf })[b.dataset.export](reportDoc(), reportFile());
+  $("download-dialog").close();
+}));
 
 function renderProfile() {
   $("profile-card").replaceChildren(...[["Name", me.name], ["Log in name", me.email], ["Role", "School Cashier"], ["School", data.summary.school]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));

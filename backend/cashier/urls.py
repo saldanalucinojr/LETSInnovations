@@ -16,6 +16,7 @@ urlpatterns = [
     path("cashier/summary/", views.SummaryView.as_view(), name="cashier-summary"),
     path("cashier/students/", views.StudentListView.as_view(), name="cashier-students"),
     path("cashier/students/<int:pk>/", views.StudentDetailView.as_view(), name="cashier-student-detail"),
+    path("cashier/report/", views.ReportView.as_view(), name="cashier-report"),
     path("cashier/payments/", views.PaymentListCreateView.as_view(), name="cashier-payments"),
     path("cashier/payments/<int:pk>/void/", views.PaymentVoidView.as_view(), name="cashier-payment-void"),
 ]
