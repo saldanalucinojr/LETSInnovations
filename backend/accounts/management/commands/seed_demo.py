@@ -124,10 +124,10 @@ class Command(BaseCommand):
             ],
         }
         payments = {
-            "Greenfield Academy": [("GA-1001", "Tuition fee", "12500.00", "Cash"), ("GA-1001", "Uniform", "1800.00", "Cash"),
-                                   ("GA-1002", "Tuition fee", "12500.00", "Bank transfer"), ("GA-1003", "Books", "3200.50", "Card"),
-                                   ("GA-1004", "ID card", "250.00", "Cash"), ("GA-1005", "Tuition fee", "6250.00", "Mobile money")],
-            "St. Mary’s School": [("SM-2001", "Tuition fee", "9000.00", "Cash"), ("SM-2002", "Books", "2100.00", "Cash")],
+            "Greenfield Academy": [("GA-1001", "Tuition Fee", "12500.00", "Cash"), ("GA-1001", "School Uniform", "1800.00", "Cash"),
+                                   ("GA-1002", "Tuition Fee", "12500.00", "Bank transfer"), ("GA-1003", "Textbooks", "3200.50", "Card"),
+                                   ("GA-1004", "Student ID Fee", "250.00", "Cash"), ("GA-1005", "Tuition Fee", "6250.00", "Mobile money")],
+            "St. Mary’s School": [("SM-2001", "Tuition Fee", "9000.00", "Cash"), ("SM-2002", "Textbooks", "2100.00", "Cash")],
         }
         for school_name, rows in samples.items():
             school = schools[school_name]
@@ -139,7 +139,7 @@ class Command(BaseCommand):
                 post_payment(actor=cashier, student=students[no], items=[{"category": category, "amount": amount}], method=method)
             if school_name == "Greenfield Academy":  # one student paying for several things on one receipt
                 post_payment(actor=cashier, student=students["GA-1006"], method="Cash", items=[
-                    {"category": "Tuition fee", "amount": "6250.00"},
-                    {"category": "Uniform", "description": "PE shirt and shorts", "amount": "850.00"},
-                    {"category": "Books", "description": "Grade 10 set", "amount": "1800.00"},
+                    {"category": "Tuition Fee", "amount": "6250.00"},
+                    {"category": "School Uniform", "description": "PE shirt and shorts", "amount": "850.00"},
+                    {"category": "Textbooks", "description": "Grade 10 set", "amount": "1800.00"},
                 ])

@@ -16,11 +16,11 @@ class CashierTestCase(base.ApiTestCase):
         self.stu_b = Student.objects.create(school=self.school_b, student_no="B-001", name="Ben Diaz")
         base.sign_in_as(self.client, self.cashier_a)
 
-    def pay(self, student=None, category="Tuition fee", amount="1500.50", items=None, **kw):
+    def pay(self, student=None, category="Tuition Fee", amount="1500.50", items=None, **kw):
         items = items if items is not None else [{"category": category, "amount": amount}]
         return self.client.post("/api/v1/cashier/payments/", {"student": (student or self.stu_a).pk, "items": items, "method": "Cash", **kw}, format="json")
 
-    def make_payment(self, school, student, user, receipt_no, category="Books", amount=5):
+    def make_payment(self, school, student, user, receipt_no, category="Textbooks", amount=5):
         payment = Payment.objects.create(school=school, student=student, receipt_no=receipt_no, amount=amount, received_by=user)
         PaymentLine.objects.create(payment=payment, category=category, amount=amount)
         return payment
@@ -118,7 +118,7 @@ class StudentTests(CashierTestCase):
 
     def test_search_and_total_paid(self):
         self.pay()
-        self.pay(amount="10.00", category="Uniform")
+        self.pay(amount="10.00", category="School Uniform")
         rows = self.client.get("/api/v1/cashier/students/?q=cruz").json()
         self.assertEqual((len(rows), rows[0]["total_paid"]), (1, "1510.50"))
         self.assertEqual(self.client.get("/api/v1/cashier/students/?q=zzz").json(), [])
@@ -135,12 +135,12 @@ class PaymentTests(CashierTestCase):
         self.assertEqual((first["status"], first["received_by"], first["student_name"]), ("Posted", "cash", "Ana Cruz"))
         other = APIClient()
         base.sign_in_as(other, self.cashier_b)
-        self.assertEqual(other.post("/api/v1/cashier/payments/", {"student": self.stu_b.pk, "items": [{"category": "Books", "amount": "5"}]}, format="json").json()["receipt"], "R-000001")
+        self.assertEqual(other.post("/api/v1/cashier/payments/", {"student": self.stu_b.pk, "items": [{"category": "Textbooks", "amount": "5"}]}, format="json").json()["receipt"], "R-000001")
 
     def test_rejects_bad_amounts_categories_and_methods(self):
         for bad in ({"amount": "0"}, {"amount": "-5"}, {"amount": "abc"}, {"amount": "1.234"}, {"amount": "99999999999"},
-                    {"category": "Gift"}, {"method": "Barter"}, {"items": []}, {"items": [{"category": "Books"}]},
-                    {"items": [{"category": "Books", "amount": "1"}] * 21}):
+                    {"category": "Gift"}, {"method": "Barter"}, {"items": []}, {"items": [{"category": "Textbooks"}]},
+                    {"items": [{"category": "Textbooks", "amount": "1"}] * 21}):
             r = self.pay(**bad)
             self.assertEqual(r.status_code, 400, bad)
         self.assertEqual(Payment.objects.count(), 0)
@@ -169,27 +169,27 @@ class PaymentTests(CashierTestCase):
         self.assertIn("Receipt R-000001 for Ana Cruz was voided: Typo", [e["text"] for e in admin.get("/api/v1/school/activity/").json()])
 
     def test_filters(self):
-        self.pay(category="Books")
-        self.pay(category="Uniform")
-        self.assertEqual([p["items"][0]["category"] for p in self.client.get("/api/v1/cashier/payments/?category=Books").json()], ["Books"])
+        self.pay(category="Textbooks")
+        self.pay(category="School Uniform")
+        self.assertEqual([p["items"][0]["category"] for p in self.client.get("/api/v1/cashier/payments/?category=Textbooks").json()], ["Textbooks"])
         self.assertEqual(len(self.client.get(f"/api/v1/cashier/payments/?student={self.stu_a.pk}").json()), 2)
 
     def test_summary_by_category(self):
-        self.pay(category="Books", amount="20.00")
+        self.pay(category="Textbooks", amount="20.00")
         cats = {c["category"]: c for c in self.client.get("/api/v1/cashier/summary/").json()["today"]["by_category"]}
-        self.assertEqual((cats["Books"]["total"], cats["Books"]["count"], cats["Uniform"]["count"]), ("20.00", 1, 0))
+        self.assertEqual((cats["Textbooks"]["total"], cats["Textbooks"]["count"], cats["School Uniform"]["count"]), ("20.00", 1, 0))
 
     def test_writes_need_csrf(self):
         strict = APIClient(enforce_csrf_checks=True)
         base.sign_in_as(strict, self.cashier_a)
-        self.assertEqual(strict.post("/api/v1/cashier/payments/", {"student": self.stu_a.pk, "items": [{"category": "Books", "amount": "5"}]}, format="json").status_code, 403)
+        self.assertEqual(strict.post("/api/v1/cashier/payments/", {"student": self.stu_a.pk, "items": [{"category": "Textbooks", "amount": "5"}]}, format="json").status_code, 403)
 
 
 class MultiItemTests(CashierTestCase):
     ITEMS = [
-        {"category": "Tuition fee", "amount": "6250.00"},
-        {"category": "Uniform", "description": "PE shirt", "amount": "850.50"},
-        {"category": "Books", "amount": "1800.00"},
+        {"category": "Tuition Fee", "amount": "6250.00"},
+        {"category": "School Uniform", "description": "PE shirt", "amount": "850.50"},
+        {"category": "Textbooks", "amount": "1800.00"},
     ]
 
     def test_one_receipt_holds_several_items_and_a_total(self):
@@ -197,7 +197,7 @@ class MultiItemTests(CashierTestCase):
         self.assertEqual(r.status_code, 201, r.content)
         body = r.json()
         self.assertEqual((body["receipt"], body["amount"], len(body["items"])), ("R-000001", "8900.50", 3))
-        self.assertEqual([(i["category"], i["description"], i["amount"]) for i in body["items"]][1], ("Uniform", "PE shirt", "850.50"))
+        self.assertEqual([(i["category"], i["description"], i["amount"]) for i in body["items"]][1], ("School Uniform", "PE shirt", "850.50"))
         self.assertEqual(Payment.objects.count(), 1)
         self.assertEqual(PaymentLine.objects.count(), 3)
 
@@ -206,21 +206,21 @@ class MultiItemTests(CashierTestCase):
         self.assertEqual(self.client.get("/api/v1/cashier/students/").json()[0]["total_paid"], "8900.50")
         today = self.client.get("/api/v1/cashier/summary/").json()["today"]
         cats = {c["category"]: c for c in today["by_category"]}
-        self.assertEqual((today["total"], today["count"], cats["Uniform"]["total"], cats["Other"]["count"]), ("8900.50", 1, "850.50", 0))
+        self.assertEqual((today["total"], today["count"], cats["School Uniform"]["total"], cats["Other"]["count"]), ("8900.50", 1, "850.50", 0))
 
     def test_same_category_twice_is_allowed_and_totals_add_up(self):
-        r = self.pay(items=[{"category": "Uniform", "description": "PE shirt", "amount": "400"}, {"category": "Uniform", "description": "School skirt", "amount": "600"}])
+        r = self.pay(items=[{"category": "School Uniform", "description": "PE shirt", "amount": "400"}, {"category": "School Uniform", "description": "School skirt", "amount": "600"}])
         self.assertEqual(r.json()["amount"], "1000.00")
 
     def test_a_bad_item_rejects_the_whole_receipt_and_burns_no_receipt_number(self):
-        bad = self.pay(items=[{"category": "Books", "amount": "10"}, {"category": "Books", "amount": "0"}])
+        bad = self.pay(items=[{"category": "Textbooks", "amount": "10"}, {"category": "Textbooks", "amount": "0"}])
         self.assertEqual(bad.status_code, 400)
         self.assertEqual(Payment.objects.count(), 0)
         self.assertEqual(self.pay().json()["receipt"], "R-000001")
 
     def test_void_takes_out_the_whole_receipt_and_category_filter_finds_it(self):
         pid = self.pay(items=self.ITEMS).json()["id"]
-        self.assertEqual(len(self.client.get("/api/v1/cashier/payments/?category=Uniform").json()), 1)
+        self.assertEqual(len(self.client.get("/api/v1/cashier/payments/?category=School Uniform").json()), 1)
         self.assertEqual(self.client.get("/api/v1/cashier/payments/?category=Other").json(), [])
         self.client.post(f"/api/v1/cashier/payments/{pid}/void/", {"reason": "Wrong student"}, format="json")
         self.assertEqual(self.client.get("/api/v1/cashier/summary/").json()["today"]["total"], "0.00")
@@ -231,7 +231,7 @@ class MonthSummaryTests(CashierTestCase):
     def test_month_summary_totals_series_and_isolation(self):
         from django.utils import timezone
 
-        self.pay(items=[{"category": "Books", "amount": "100"}, {"category": "Uniform", "amount": "50.50"}])
+        self.pay(items=[{"category": "Textbooks", "amount": "100"}, {"category": "School Uniform", "amount": "50.50"}])
         gone = self.pay(amount="999").json()["id"]
         self.client.post(f"/api/v1/cashier/payments/{gone}/void/", {"reason": "x"}, format="json")
         self.make_payment(self.school_b, self.stu_b, self.cashier_b, 1, amount=7777)
@@ -239,7 +239,7 @@ class MonthSummaryTests(CashierTestCase):
         self.assertEqual((m["total"], m["count"], m["voided"], m["last_total"], m["active_students"]), ("150.50", 1, 1, "0.00", 1))
         self.assertEqual(len(m["year"]), 12)
         self.assertEqual(m["year"][timezone.localdate().month - 1], "150.50")
-        self.assertEqual({c["category"]: c["total"] for c in m["by_category"]}["Books"], "100.00")
+        self.assertEqual({c["category"]: c["total"] for c in m["by_category"]}["Textbooks"], "100.00")
 
 
 class SchoolAdminReadTests(CashierTestCase):

@@ -86,7 +86,7 @@
     <section id="view-pay" class="view" hidden aria-labelledby="title">
       <div class="pay-grid">
         <form class="slip" id="pay-form" novalidate>
-          <div class="field" id="student-field">
+          <div class="field step" id="student-field">
             <label for="stu-q">Student</label>
             <div id="stu-picked" class="picked" hidden>
               <div><strong id="stu-picked-name"></strong><span id="stu-picked-meta"></span></div>
@@ -98,23 +98,29 @@
             </div>
           </div>
 
-          <fieldset class="field">
-            <legend>What is the payment for?</legend>
-            <div class="chips" id="categories"></div>
-          </fieldset>
-
-          <div class="add-row">
-            <div class="field">
-              <label for="desc">Details (optional)</label>
-              <input id="desc" maxlength="100" autocomplete="off" placeholder="For example: PE shirt">
-            </div>
-            <div class="field">
-              <label for="amount">Amount</label>
-              <input id="amount" class="amount" inputmode="decimal" autocomplete="off" placeholder="0.00">
-            </div>
-            <button class="btn btn-outline" type="button" id="add-item">Add to receipt</button>
+          <div class="field step" id="cat-field">
+            <label for="cat-q">What is the payment for?</label>
+            <input id="cat-q" type="search" placeholder="Type or pick: Tuition Fee, PE Uniform, Textbooks" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="cat-results" aria-autocomplete="list">
+            <ul id="cat-results" class="results" role="listbox" aria-label="Types of payment" hidden></ul>
           </div>
 
+          <div class="field step">
+            <span class="step-title">How much?</span>
+            <div class="add-row">
+              <div class="field">
+                <label for="amount">Amount</label>
+                <input id="amount" class="amount" inputmode="decimal" autocomplete="off" placeholder="0.00">
+              </div>
+              <div class="field">
+                <label for="desc">Details (optional)</label>
+                <input id="desc" maxlength="100" autocomplete="off" placeholder="For example: PE shirt">
+              </div>
+              <button class="btn btn-outline" type="button" id="add-item">Add to receipt</button>
+            </div>
+          </div>
+
+          <div class="field step">
+          <span class="step-title">On this receipt</span>
           <div class="items" id="items-box">
             <table class="items-table">
               <caption class="sr">Items on this receipt</caption>
@@ -124,19 +130,22 @@
             </table>
             <p class="items-empty" id="items-empty">Items you add appear here, with a total.</p>
           </div>
-
-          <div class="field">
-            <label for="method">Paid by</label>
-            <select id="method"></select>
           </div>
+
+          <fieldset class="field step">
+            <legend>Paid by <span class="picked-name" id="method-name">Cash</span></legend>
+            <div class="chips" id="methods"></div>
+          </fieldset>
 
           <div class="field">
             <label for="note">Note for the whole receipt (optional)</label>
             <input id="note" maxlength="200" autocomplete="off" placeholder="For example: paid by the aunt">
           </div>
 
-          <p class="form-error" id="pay-error" role="alert"></p>
-          <button class="btn btn-big" type="submit" id="pay-submit">Post payment</button>
+          <div class="postbar">
+            <p class="form-error" id="pay-error" role="alert"></p>
+            <button class="btn btn-big" type="submit" id="pay-submit">Post payment</button>
+          </div>
         </form>
 
         <div class="side">

@@ -41,17 +41,42 @@ class Payment(models.Model):
     """Money received at the counter. Never edited or deleted: a mistake is voided, so the books keep the trail."""
 
     class Category(models.TextChoices):
-        TUITION = "Tuition fee"
-        UNIFORM = "Uniform"
-        BOOKS = "Books"
-        ID_CARD = "ID card"
+        TUITION_FEE = "Tuition Fee"
+        ENROLLMENT_FEE = "Enrollment Fee"
+        REGISTRATION_FEE = "Registration Fee"
+        MISCELLANEOUS_FEE = "Miscellaneous Fee"
+        SCIENCE_LABORATORY_FEE = "Science Laboratory Fee"
+        COMPUTER_LABORATORY_FEE = "Computer Laboratory Fee"
+        LIBRARY_FEE = "Library Fee"
+        MEDICAL_FEE = "Medical Fee"
+        STUDENT_ID_FEE = "Student ID Fee"
+        STUDENT_INSURANCE = "Student Insurance"
+        SCHOOL_DEVELOPMENT_FEE = "School Development Fee"
+        TECHNOLOGY_FEE = "Technology Fee"
+        GUIDANCE_FEE = "Guidance Fee"
+        SPORTS_FEE = "Sports Fee"
+        INTERNET_FEE = "Internet Fee"
+        SCHOOL_UNIFORM = "School Uniform"
+        PE_UNIFORM = "PE Uniform"
+        TEXTBOOKS = "Textbooks"
+        LEARNING_MODULES = "Learning Modules"
+        SCHOOL_SUPPLIES = "School Supplies"
+        SCHOOL_ACTIVITIES = "School Activities"
+        GRADUATION_FEE = "Graduation Fee"
+        RECOGNITION_FEE = "Recognition Fee"
+        EDUCATIONAL_FIELD_TRIP = "Educational Field Trip"
+        SCHOOL_TRANSPORTATION = "School Transportation"
+        SCHOOL_PUBLICATION_FEE = "School Publication Fee"
+        COMPETITION_FEE = "Competition Fee"
         OTHER = "Other"
 
     class Method(models.TextChoices):
         CASH = "Cash"
+        GCASH = "GCash"
+        MAYA = "Maya"
         BANK = "Bank transfer"
-        CARD = "Card"
-        MOBILE = "Mobile money"
+        EWALLET = "E-Wallet"
+        CARD = "Card"  # no longer offered at the counter; kept so old receipts stay valid
 
     class Status(models.TextChoices):
         POSTED = "Posted"
@@ -86,7 +111,7 @@ class PaymentLine(models.Model):
     """One item on a receipt, for example Uniform (PE shirt). The receipt total is the sum of its lines."""
 
     payment = models.ForeignKey(Payment, on_delete=models.CASCADE, related_name="lines")
-    category = models.CharField(max_length=20, choices=Payment.Category.choices)
+    category = models.CharField(max_length=40, choices=Payment.Category.choices)
     description = models.CharField(max_length=100, blank=True)
     amount = models.DecimalField(max_digits=10, decimal_places=2)
 

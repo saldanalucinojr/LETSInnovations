@@ -9,6 +9,8 @@ const svg = (tag, attrs = {}, ...kids) => {
 const h = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids); return n; };
 
 const PATHS = {
+  cash: "M3 7h18v10H3V7zm9 7.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM6.5 10v.01M17.5 14v.01",
+  bank: "M3 10l9-6 9 6M5 10v8m4-8v8m6-8v8m4-8v8M3 20h18",
   bag: "M6 8h12l1 12H5L6 8zm3 0V6a3 3 0 016 0v2",
   cart: "M3 4h2l2.4 11h10.2L20 8H6.2M9 20a1 1 0 100-2 1 1 0 000 2zm8 0a1 1 0 100-2 1 1 0 000 2z",
   wallet: "M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H4V7zm0 0V6a2 2 0 012-2h10M16 14h2",

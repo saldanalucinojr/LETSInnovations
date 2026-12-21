@@ -7,8 +7,14 @@ import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
 import { area, bars, icon, pie, statCards } from "./charts.js";
 
-const CATEGORIES = ["Tuition fee", "Uniform", "Books", "ID card", "Other"];
-const METHODS = ["Cash", "Bank transfer", "Card", "Mobile money"];
+const CATEGORIES = ["Tuition Fee", "Enrollment Fee", "Registration Fee", "Miscellaneous Fee", "Science Laboratory Fee", "Computer Laboratory Fee", "Library Fee", "Medical Fee", "Student ID Fee", "Student Insurance", "School Development Fee", "Technology Fee", "Guidance Fee", "Sports Fee", "Internet Fee", "School Uniform", "PE Uniform", "Textbooks", "Learning Modules", "School Supplies", "School Activities", "Graduation Fee", "Recognition Fee", "Educational Field Trip", "School Transportation", "School Publication Fee", "Competition Fee", "Other"];
+const METHODS = ["Cash", "GCash", "Maya", "Bank transfer", "E-Wallet"];
+const REPORT_METHODS = [...METHODS, "Card"]; // Card is retired but old receipts still carry it
+// Icons only: the name is read out and shown on hover. GCash and Maya get plain colored letter badges, not their logos.
+const METHOD_MARK = {
+  "Cash": () => icon("cash", 30), "Bank transfer": () => icon("bank", 30), "E-Wallet": () => icon("wallet", 30),
+  "GCash": () => el("b", { class: "mark mark-gcash" }, "G"), "Maya": () => el("b", { class: "mark mark-maya" }, "m"),
+};
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -115,7 +121,7 @@ function renderDash() {
   ]);
   $("sr-note").textContent = String(month.year_label);
   area($("chart-main"), MONTHS, month.year.map(Number), fmt);
-  pie($("chart-side"), month.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), fmt);
+  pie($("chart-side"), month.by_category.filter((c) => Number(c.total) > 0).map((c) => ({ label: c.category, value: Number(c.total) })), fmt);
   const rows = data.payments.slice(0, 8);
   $("dash-rows").replaceChildren(...rows.map((p) => el("tr", {},
     el("td", { "data-label": "Receipt" }, p.receipt),
@@ -146,10 +152,32 @@ function renderLatest() {
     : [el("li", {}, el("span", {}, "Receipts you post appear here."))]));
 }
 
-function renderCategories() {
-  $("categories").replaceChildren(...CATEGORIES.map((c) =>
-    el("label", { class: "chip" }, el("input", { type: "radio", name: "category", value: c, checked: category === c, onchange: () => { category = c; } }), el("span", {}, c))));
+// Type or pick the kind of payment. Only a listed type can be chosen, so reports stay clean.
+let catActive = -1;
+let catList = [];
+function renderCategories() { $("cat-q").value = category; }
+function closeCats() { $("cat-results").hidden = true; $("cat-q").setAttribute("aria-expanded", "false"); catActive = -1; }
+function chooseCat(c) { category = c; $("cat-q").value = c; closeCats(); $("pay-error").textContent = ""; $("amount").focus(); }
+function renderCats() {
+  const q = $("cat-q").value.trim().toLowerCase();
+  catList = CATEGORIES.filter((c) => !q || c.toLowerCase().includes(q));
+  $("cat-results").replaceChildren(...(catList.length
+    ? catList.map((c, i) => el("li", { role: "option", id: `cat-opt-${i}`, "aria-selected": i === catActive ? "true" : "false" },
+        el("button", { type: "button", tabindex: "-1", onclick: () => chooseCat(c) }, c)))
+    : [el("li", { class: "none" }, "No payment type matches. Try another word, or choose Other.")]));
+  $("cat-results").querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  $("cat-results").hidden = false;
+  $("cat-q").setAttribute("aria-expanded", "true");
 }
+$("cat-q").addEventListener("input", () => { category = CATEGORIES.find((c) => c.toLowerCase() === $("cat-q").value.trim().toLowerCase()) || ""; catActive = -1; renderCats(); });
+$("cat-q").addEventListener("focus", () => { $("cat-q").select(); renderCats(); });
+$("cat-q").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown") { e.preventDefault(); if ($("cat-results").hidden) renderCats(); catActive = Math.min(catActive + 1, catList.length - 1); renderCats(); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); catActive = Math.max(catActive - 1, 0); renderCats(); }
+  else if (e.key === "Enter") { e.preventDefault(); if (!$("cat-results").hidden && catList.length) chooseCat(catList[Math.max(catActive, 0)]); else if (category) $("amount").focus(); }
+  else if (e.key === "Escape" && !$("cat-results").hidden) { e.stopPropagation(); closeCats(); }
+});
+document.addEventListener("click", (e) => { if (!e.target.closest("#cat-field")) { closeCats(); if (!category) $("cat-q").value = ""; else renderCategories(); } });
 
 function renderItems() {
   const total = items.reduce((n, i) => n + i.cents, 0);
@@ -166,7 +194,7 @@ function renderItems() {
 function addItem() {
   const err = $("pay-error");
   const amount = $("amount").value.trim().replace(/,/g, "");
-  if (!category) { err.textContent = "Choose what this item is for."; $("categories").querySelector("input").focus(); return false; }
+  if (!category) { err.textContent = "Choose what this item is for."; $("cat-q").focus(); return false; }
   if (!/^\d{1,8}(\.\d{1,2})?$/.test(amount) || toCents(amount) <= 0) { err.textContent = "Enter an amount above zero, like 1500 or 1500.50."; $("amount").focus(); return false; }
   if (items.length >= 20) { err.textContent = "A receipt can hold up to 20 items. Post this one, then start another."; return false; }
   items.push({ category, description: $("desc").value.trim(), cents: toCents(amount) });
@@ -174,7 +202,7 @@ function addItem() {
   renderCategories(); renderItems();
   return true;
 }
-$("add-item").addEventListener("click", () => { if (addItem()) $("categories").querySelector("input").focus(); });
+$("add-item").addEventListener("click", () => { if (addItem()) $("cat-q").focus(); });
 // Enter in the item fields adds the item. It never posts the receipt by accident.
 for (const id of ["amount", "desc", "note"]) $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (id !== "note") addItem(); } });
 
@@ -186,7 +214,7 @@ function renderPicked() {
     $("stu-picked-meta").textContent = `No. ${picked.student_no}${picked.grade ? `, ${picked.grade}` : ""}. Paid so far: ${fmt(picked.total_paid)}`;
   }
 }
-function pick(s) { picked = s; $("stu-q").value = ""; closeResults(); renderPicked(); $("pay-error").textContent = ""; if (!category) $("categories").querySelector("input")?.focus(); }
+function pick(s) { picked = s; $("stu-q").value = ""; closeResults(); renderPicked(); $("pay-error").textContent = ""; if (!category) $("cat-q").focus(); }
 
 let active = -1;
 function closeResults() { $("stu-results").hidden = true; $("stu-q").setAttribute("aria-expanded", "false"); active = -1; }
@@ -219,12 +247,12 @@ $("pay-form").addEventListener("submit", async (e) => {
   if (!picked) { err.textContent = "Choose the student who is paying."; $("stu-q").focus(); return; }
   // An item typed but not yet added is added now, so nothing the cashier entered is left out.
   if ((category || $("amount").value.trim() || $("desc").value.trim()) && !addItem()) return;
-  if (!items.length) { err.textContent = "Add at least one item to the receipt."; $("categories").querySelector("input").focus(); return; }
+  if (!items.length) { err.textContent = "Add at least one item to the receipt."; $("cat-q").focus(); return; }
   err.textContent = "";
   $("pay-submit").disabled = true;
   try {
     const payment = await api("POST", "/cashier/payments/", {
-      student: picked.id, method: $("method").value, note: $("note").value.trim(),
+      student: picked.id, method: document.querySelector("#methods input:checked").value, note: $("note").value.trim(),
       items: items.map((i) => ({ category: i.category, description: i.description, amount: fromCents(i.cents) })),
     });
     picked = null; category = ""; items = []; $("amount").value = ""; $("desc").value = ""; $("note").value = "";
@@ -415,8 +443,8 @@ function renderReport() {
     { icon: "bag", tone: 1, label: "Cash in drawer", value: fmt(posted.filter((p) => p.method === "Cash").reduce((n, p) => n + Number(p.amount), 0)), caption: "Cash receipts only" },
     { icon: "ban", tone: 4, label: "Voided today", value: String(todays.length - posted.length), caption: "Not in the totals" },
   ]);
-  bars($("rp-cats"), t.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), fmt);
-  const byMethod = METHODS.map((m) => ({ label: m, value: posted.filter((p) => p.method === m).reduce((n, p) => n + Number(p.amount), 0) }));
+  bars($("rp-cats"), t.by_category.filter((c) => Number(c.total) > 0).map((c) => ({ label: c.category, value: Number(c.total) })), fmt);
+  const byMethod = REPORT_METHODS.map((m) => ({ label: m, value: posted.filter((p) => p.method === m).reduce((n, p) => n + Number(p.amount), 0) }));
   bars($("rp-methods"), byMethod, fmt);
   $("rp-rows").replaceChildren(...todays.map((p) => el("tr", {},
     el("td", { "data-label": "Receipt" }, p.receipt),
@@ -442,7 +470,8 @@ function renderSoon() {
 
 function render() { renderReceipts(); renderReport(); renderProfile(); renderSoon(); renderDash(); renderItems(); renderRail(); renderHead(); renderToday(); renderLatest(); renderCategories(); renderPicked(); renderPayments(); renderStudents(); }
 
-$("method").append(...METHODS.map((m) => el("option", {}, m)));
+const showMethod = () => { $("method-name").textContent = document.querySelector("#methods input:checked").value; };
+$("methods").append(...METHODS.map((m, i) => el("label", { class: "chip method", title: m }, el("input", { type: "radio", name: "method", value: m, checked: i === 0, "aria-label": m, onchange: showMethod }), el("span", {}, METHOD_MARK[m]()))));
 $("signout").addEventListener("click", async (e) => {
   e.preventDefault();
   try { await api("POST", "/auth/logout/"); } catch { /* cookies already gone or expired */ }

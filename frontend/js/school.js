@@ -146,7 +146,7 @@ function renderDashboard() {
   ]);
   $("year-note").textContent = String(month.year_label);
   area($("chart-year"), MONTHS, month.year.map(Number), money);
-  bars($("chart-cat"), month.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), money);
+  bars($("chart-cat"), month.by_category.filter((c) => Number(c.total) > 0).map((c) => ({ label: c.category, value: Number(c.total) })), money);
   $("latest").replaceChildren(...(state.latest.length ? state.latest.map(paymentRow) : [el("li", {}, "No payments yet. They appear here when a school cashier posts one.")]));
   $("activity").replaceChildren(...state.log.slice(0, 6).map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, ago(e.t)))));
 }
@@ -242,7 +242,7 @@ function renderFinance() {
     { icon: "clock", tone: 2, label: "Collected last month", value: money(month.last_total), caption: "For comparison" },
     { icon: "ban", tone: 1, label: "Voided this month", value: String(month.voided), caption: "Receipts cancelled by a school cashier" },
   ]);
-  bars($("fin-cats"), month.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), money);
+  bars($("fin-cats"), month.by_category.filter((c) => Number(c.total) > 0).map((c) => ({ label: c.category, value: Number(c.total) })), money);
   $("fin-note").textContent = "A mistake is never deleted. A school cashier voids the receipt, and the reason stays on file.";
   renderPayments();
 }
