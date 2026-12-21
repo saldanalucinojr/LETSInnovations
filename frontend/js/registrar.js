@@ -10,9 +10,7 @@ const VIEWS = {
   enrollment: { title: "Enrollment", sub: "Enroll new students and move returning students up", icon: "clipboard" },
   students: { title: "Student Records", sub: "Add, update and manage student profiles", icon: "users" },
   documents: { title: "Student Documents", sub: "Manage submitted requirements and files", icon: "folder", soon: "Student Documents is not built yet. It will keep each student's submitted requirements and files." },
-  promotion: { title: "Student Promotion", sub: "Promote students to the next grade level", icon: "cap", soon: "Student Promotion is not built yet. Until then, change a student's grade on Student Records." },
   transfer: { title: "Student Transfer", sub: "Process incoming and outgoing transfers", icon: "swap", soon: "Student Transfer is not built yet. Until then, set a leaving student to Inactive on Student Records." },
-  records: { title: "Academic Records", sub: "View and manage student permanent records", icon: "file", soon: "Academic Records is not built yet. Permanent records need grades first, and grades are not built yet." },
   announcements: { title: "Announcements", sub: "View school announcements", icon: "bell", soon: "Announcements are not built yet. Notices from your school will appear here." },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
@@ -71,7 +69,7 @@ function enrollmentView() {
   draw();
   return [el("div", { class: "panels even" },
     el("section", { class: "panel", "aria-labelledby": "en-new" }, el("div", { class: "panel-head" }, el("h2", { id: "en-new" }, "New student")),
-      el("p", {}, "For a student who has never been enrolled in this school. You enter their details and, if you know it, their section."),
+      el("p", {}, "For a student who has never been enrolled in this school. You enter their details. The school admin sets their section."),
       el("button", { class: "btn", type: "button", onclick: () => openDialog(null) }, "Add new student")),
     el("section", { class: "panel", "aria-labelledby": "en-old" }, el("div", { class: "panel-head" }, el("h2", { id: "en-old" }, "Returning student")),
       el("p", {}, "For a student already on file who passed or was accelerated. Only the grade level changes. Their other details stay as they are."),
