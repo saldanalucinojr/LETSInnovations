@@ -533,7 +533,7 @@ function renderSoon() {
 function render() { renderReceipts(); renderReport(); renderProfile(); renderSoon(); renderDash(); renderItems(); renderRail(); renderHead(); renderToday(); renderLatest(); renderCategories(); renderPicked(); renderPayments(); renderStudents(); }
 
 const showMethod = () => { $("method-name").textContent = document.querySelector("#methods input:checked").value; };
-$("methods").append(...METHODS.map((m, i) => el("label", { class: "chip method", title: m }, el("input", { type: "radio", name: "method", value: m, checked: i === 0, "aria-label": m, onchange: showMethod }), el("span", {}, METHOD_MARK[m]()))));
+$("methods").append(...METHODS.map((m, i) => el("label", { class: "chip method", "data-tip": m }, el("input", { type: "radio", name: "method", value: m, checked: i === 0, "aria-label": m, onchange: showMethod }), el("span", {}, METHOD_MARK[m]()))));
 $("signout").addEventListener("click", async (e) => {
   e.preventDefault();
   try { await api("POST", "/auth/logout/"); } catch { /* cookies already gone or expired */ }

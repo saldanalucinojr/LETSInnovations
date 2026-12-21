@@ -202,3 +202,16 @@ html[data-theme="dark"] .postbar { background: linear-gradient(180deg, transpare
 .dl-body h2 { margin: 0 0 .25rem; }
 .dl-types { display: grid; gap: .6rem; margin-top: 1rem; }
 .dl-types .btn { min-height: 52px; justify-content: flex-start; padding-inline: 1.25rem; font-size: 1.05rem; }
+.dl-types .btn { gap: .9rem; }
+.ft { width: 34px; height: 34px; flex: none; }
+
+/* Tooltip for payment method tiles */
+.chip.method { position: relative; }
+.chip.method::after {
+  content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 8px);
+  transform: translate(-50%, 4px); padding: .3rem .6rem; border-radius: 8px; white-space: nowrap;
+  background: #17342b; color: #fff; font-size: .8rem; font-weight: 600; pointer-events: none;
+  opacity: 0; transition: opacity .12s, transform .12s; z-index: 5;
+}
+.chip.method:hover::after, .chip.method:focus-within::after { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { .chip.method::after { transition: none; } }
