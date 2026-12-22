@@ -4,6 +4,7 @@ import { lockDialog } from "./dialogs.js";
 import { GRADES, setGrade, nameParts } from "./grades.js";
 import { bars, icon, statCards } from "./charts.js";
 import { $, el, plural, drawNav, soonCard, setHead, kv } from "./portal-kit.js";
+import { inOrder } from "./names.js";
 
 const VIEWS = {
   dashboard: { title: "Dashboard", sub: "Enrollment overview and pending tasks", icon: "grid" },
@@ -165,7 +166,7 @@ async function show() {
   current = VIEWS[name] ? name : "dashboard";
   const v = VIEWS[current];
   drawNav(VIEWS, current);
-  setHead(current === "dashboard" ? `Welcome, ${me.name.split(/\s+/)[0]}` : v.title, current === "dashboard" ? `${me.school_name}. ${v.sub}.` : v.sub);
+  setHead(current === "dashboard" ? `Welcome, ${inOrder(me.name).split(/\s+/)[0]}` : v.title, current === "dashboard" ? `${me.school_name}. ${v.sub}.` : v.sub);
   $("add-student").hidden = current !== "students";
   if (["dashboard", "students", "enrollment"].includes(current)) students = await api("GET", "/portal/registrar/students/");
   $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, students: studentsView, enrollment: enrollmentView, profile }[current]()));

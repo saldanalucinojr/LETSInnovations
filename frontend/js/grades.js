@@ -16,6 +16,10 @@ export function setGrade(select, value = "") {
 // The name parts to put in the student form. Older records only have the full name, so it is split as a starting guess to check.
 export function nameParts(s) {
   if (!s || s.last_name) return [s?.last_name ?? "", s?.first_name ?? "", s?.middle_name ?? ""];
+  if (s.name.includes(",")) { // "Last, First Middle" typed by hand: given names cannot be told apart, so they stay together
+    const [family, ...given] = s.name.split(",");
+    return [family.trim(), given.join(" ").trim(), ""];
+  }
   const words = s.name.trim().split(/\s+/);
   const last = words.length > 1 ? words.pop() : "";
   const middle = words.length > 1 && /^\p{L}\.?$/u.test(words.at(-1)) ? words.pop() : "";

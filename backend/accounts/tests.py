@@ -421,6 +421,27 @@ class FirstLoginPasswordChangeTests(ApiTestCase):
         self.assertEqual(APIClient().post("/api/v1/auth/password/change/", {"password": "My-Own-Pass-77"}, format="json").status_code, 401)
 
 
+class StaffNamePartsTests(ApiTestCase):
+    url = "/api/v1/school/users/"
+    body = {"first_name": "Maria", "middle_name": "dizon", "last_name": "Santos", "contact_number": "+63 912 345 6789", "email": "maria@a.example", "role": "Teacher"}
+
+    def test_staff_are_stored_with_name_parts_and_contact_number(self):
+        sign_in_as(self.client, self.admin_a)
+        r = self.client.post(self.url, self.body, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        user = User.objects.get(email="maria@a.example")
+        self.assertEqual((user.name, user.first_name, user.last_name, user.contact_number), ("Santos, Maria dizon", "Maria", "Santos", "+63 912 345 6789"))
+        r = self.client.patch(f"{self.url}{user.pk}/", {"first_name": "Mia", "middle_name": "", "last_name": "Santos"}, format="json")
+        self.assertEqual((r.status_code, r.json()["name"], r.json()["contact_number"]), (200, "Santos, Mia", "+63 912 345 6789"))
+
+    def test_bad_staff_names_and_numbers_are_refused(self):
+        sign_in_as(self.client, self.admin_a)
+        r = self.client.post(self.url, {"email": "x@a.example", "role": "Teacher"}, format="json").json()
+        self.assertEqual(sorted(r), ["first_name", "last_name"])
+        r = self.client.post(self.url, {**self.body, "contact_number": "call me"}, format="json").json()
+        self.assertIn("contact_number", r)
+
+
 class SignupTests(ApiTestCase):
     signup = "/api/v1/auth/signup/"
     body = {"first_name": "Pat", "middle_name": "cruz", "last_name": "Lim", "school_name": "Lakeside School", "school_email": "Office@Lakeside.example", "school_phone": "+63 912 345 6789", "email": "pat@lakeside.example", "password": "Tr1cky-Bridge-77"}
@@ -435,7 +456,7 @@ class SignupTests(ApiTestCase):
         stored = SignupRequest.objects.get()
         self.assertNotEqual(stored.password, self.body["password"])
         self.assertEqual(stored.school_email, "office@lakeside.example")
-        self.assertEqual((stored.name, stored.first_name, stored.middle_name, stored.last_name), ("Pat C. Lim", "Pat", "cruz", "Lim"))
+        self.assertEqual((stored.name, stored.first_name, stored.middle_name, stored.last_name), ("Lim, Pat cruz", "Pat", "cruz", "Lim"))
         r = self.client.post("/api/v1/auth/login/", {"email": self.body["email"], "password": self.body["password"]}, format="json")
         self.assertEqual(r.status_code, 403)
         self.assertIn("waiting", r.json()["detail"])
@@ -457,7 +478,7 @@ class SignupTests(ApiTestCase):
         r = self.ask(first_name="", last_name="").json()
         self.assertEqual(sorted(r), ["first_name", "last_name"])
         self.assertEqual(self.ask(middle_name="").status_code, 201)
-        self.assertEqual(SignupRequest.objects.get().name, "Pat Lim")
+        self.assertEqual(SignupRequest.objects.get().name, "Lim, Pat")
 
     def test_a_school_that_is_already_a_client_cannot_apply(self):
         r = self.ask(school_name="school A")
@@ -485,7 +506,7 @@ class SignupTests(ApiTestCase):
         self.assertEqual(SignupRequest.objects.count(), 0)
         user = User.objects.get(email=self.body["email"])
         self.assertEqual((user.role, user.status, user.must_change_password), ("School admin", "Active", False))
-        self.assertEqual((user.name, user.first_name, user.middle_name, user.last_name), ("Pat C. Lim", "Pat", "cruz", "Lim"))
+        self.assertEqual((user.name, user.first_name, user.middle_name, user.last_name), ("Lim, Pat cruz", "Pat", "cruz", "Lim"))
         self.assertEqual((user.school.name, user.school.plan, user.school.email, user.school.phone), ("Lakeside School", "Trial", "office@lakeside.example", "+63 912 345 6789"))
         self.client.cookies.clear()
         login = self.client.post("/api/v1/auth/login/", {"email": self.body["email"], "password": self.body["password"]}, format="json")

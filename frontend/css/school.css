@@ -176,3 +176,7 @@ dialog.student { width: min(860px, calc(100vw - 1.5rem)); }
 .st-names { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
 @media (max-width: 720px) { .st-cols { grid-template-columns: 1fr; } }
 @media (max-width: 460px) { .st-names { grid-template-columns: 1fr; } }
+
+/* add / edit staff */
+dialog.staff { width: min(600px, calc(100vw - 1.5rem)); }
+dialog.staff .st-names input { width: 100%; min-width: 0; }

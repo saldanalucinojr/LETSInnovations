@@ -267,10 +267,15 @@
   </main>
 </div>
 
-<dialog id="user-dialog" aria-labelledby="user-title">
+<dialog id="user-dialog" class="staff" aria-labelledby="user-title">
   <form id="user-form" novalidate>
     <h2 id="user-title">Add user</h2>
-    <label>Full name <input id="u-name" required autocomplete="off"></label>
+    <div class="st-names">
+      <label>Last name <input id="u-last" required autocomplete="off" maxlength="70"></label>
+      <label>First name <input id="u-first" required autocomplete="off" maxlength="70"></label>
+      <label>Middle name <input id="u-middle" autocomplete="off" maxlength="70"></label>
+    </div>
+    <label>Contact number <input id="u-contact" type="tel" autocomplete="off" maxlength="40"></label>
     <label>Email or username <input id="u-email" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
     <label id="u-role-label">Role <select id="u-role" required></select></label>
     <fieldset class="kids" id="u-kids" hidden><legend>Children</legend><div id="u-kids-list"></div><small class="hint">Tick the students this parent can see. You can add the parent without any.</small></fieldset>

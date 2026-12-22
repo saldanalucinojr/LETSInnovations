@@ -36,9 +36,36 @@ class PasswordChangeSerializer(serializers.Serializer):
 
 
 def full_name(first, middle, last):
-    """"Maria D. Santos": the one name shown everywhere, built from the three parts."""
-    initial = middle.lstrip(". ")[:1].upper()
-    return " ".join(filter(None, [first, initial and f"{initial}.", last]))
+    """"Santos, Maria Dizon": the one name shown everywhere, built from the three parts."""
+    name = f"{last}, {' '.join(filter(None, [first, middle]))}"
+    if len(name) > 150:  # the size of the name column
+        raise serializers.ValidationError({"last_name": "These names are too long together. Shorten them to 148 characters in all."})
+    return name
+
+
+def phone_field():
+    return serializers.RegexField(r"^\+?[0-9][0-9 ()-]{5,22}[0-9]$", max_length=40, required=False, allow_blank=True,
+                                  error_messages={"invalid": "Enter a phone number, like +63 912 345 6789."})
+
+
+def compose_name(attrs, *, creating):
+    """When the name parts are sent, build `name` from them. A new record needs either the parts or a full name."""
+    if {"first_name", "middle_name", "last_name"} & attrs.keys():
+        missing = {k: "This field is required." for k in ("first_name", "last_name") if not attrs.get(k)}
+        if missing:
+            raise serializers.ValidationError(missing)
+        attrs.setdefault("middle_name", "")
+        attrs["name"] = full_name(attrs["first_name"], attrs["middle_name"], attrs["last_name"])
+    elif "name" not in attrs and creating:
+        raise serializers.ValidationError({k: "This field is required." for k in ("first_name", "last_name")})
+
+
+class NamePartsFields(serializers.Serializer):
+    name = serializers.CharField(max_length=150, required=False)  # or the three parts below, which build it
+    first_name = serializers.CharField(max_length=70, required=False)
+    middle_name = serializers.CharField(max_length=70, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=70, required=False)
+    contact_number = phone_field()
 
 
 class SignupSerializer(serializers.Serializer):
@@ -112,7 +139,7 @@ class SchoolUserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "name", "email", "school", "role", "status", "last_active"]
+        fields = ["id", "name", "first_name", "middle_name", "last_name", "contact_number", "email", "school", "role", "status", "last_active"]
 
 
 class SchoolUserWriteSerializer(serializers.Serializer):
@@ -150,14 +177,17 @@ class AuditEventSerializer(serializers.ModelSerializer):
         fields = ["id", "text", "created_at"]
 
 
-class OwnSchoolUserWriteSerializer(serializers.Serializer):
+class OwnSchoolUserWriteSerializer(NamePartsFields):
     """No school field on purpose: a school admin can only ever act inside their own school."""
 
-    name = serializers.CharField(max_length=150)
     email = LoginIdField()
     role = serializers.CharField()
     status = serializers.ChoiceField(choices=[User.Status.ACTIVE, User.Status.SUSPENDED], required=False)
     students = serializers.ListField(child=serializers.IntegerField(), required=False, allow_empty=True, max_length=20)  # a Parent's children
+
+    def validate(self, attrs):
+        compose_name(attrs, creating=self.context.get("creating"))
+        return attrs
 
     def validate_email(self, value):
         if selectors.email_taken(value, exclude_id=self.context.get("user_id")):

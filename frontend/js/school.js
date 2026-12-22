@@ -338,7 +338,8 @@ async function openUserDialog(user, role = null) {
   const choices = ROLES.filter((r) => r !== "School admin" || user?.role === "School admin");
   $("u-role").replaceChildren(...choices.map((r) => el("option", { value: r }, roleName(r))));
   $("u-role-label").hidden = !!newRole && !user;
-  $("u-name").value = user ? user.name : "";
+  [$("u-last").value, $("u-first").value, $("u-middle").value] = nameParts(user);
+  $("u-contact").value = user?.contact_number ?? "";
   $("u-email").value = user ? user.email : "";
   $("u-role").value = user ? user.role : choices[0];
   $("u-role").disabled = !!user && user.id === me.id; // you cannot change your own role
@@ -352,17 +353,18 @@ async function openUserDialog(user, role = null) {
       : [el("small", { class: "hint" }, "No students yet. Add students first, or link the parent later.")]));
   }
   $("user-dialog").showModal();
-  $("u-name").focus();
+  $("u-last").focus();
 }
 
 $("user-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const name = $("u-name").value.trim();
+  const last = $("u-last").value.trim(), first = $("u-first").value.trim(), name = `${first} ${last}`;
   const email = $("u-email").value.trim();
   const err = $("user-error");
-  if (!name) { err.textContent = "Enter the user’s full name."; $("u-name").focus(); return; }
+  if (!last) { err.textContent = "Enter the user’s last name."; $("u-last").focus(); return; }
+  if (!first) { err.textContent = "Enter the user’s first name."; $("u-first").focus(); return; }
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(email)) { err.textContent = "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."; $("u-email").focus(); return; }
-  const body = { name, email };
+  const body = { last_name: last, first_name: first, middle_name: $("u-middle").value.trim(), contact_number: $("u-contact").value.trim(), email };
   if (newRole) body.role = newRole;
   else if (!$("u-role").disabled) body.role = $("u-role").value;
   if (newRole === "Parent") body.students = [...$("u-kids-list").querySelectorAll("input:checked")].map((i) => Number(i.value));

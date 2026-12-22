@@ -138,7 +138,7 @@ class StudentNamePartsTests(CashierTestCase):
             r = client.post(url, {"student_no": f"N-{n}", "first_name": "Maria", "middle_name": "dizon", "last_name": "Santos", "contact_number": "+63 912 345 6789"}, format="json")
             self.assertEqual(r.status_code, 201, r.content)
             s = Student.objects.get(student_no=f"N-{n}")
-            self.assertEqual((s.name, s.first_name, s.middle_name, s.last_name, s.contact_number), ("Maria D. Santos", "Maria", "dizon", "Santos", "+63 912 345 6789"))
+            self.assertEqual((s.name, s.first_name, s.middle_name, s.last_name, s.contact_number), ("Santos, Maria dizon", "Maria", "dizon", "Santos", "+63 912 345 6789"))
             bad = client.post(url, {"student_no": f"M-{n}", "contact_number": "call me"}, format="json")
             self.assertIn("contact_number", bad.json())
             self.assertIn("first_name", client.post(url, {"student_no": f"M-{n}"}, format="json").json())

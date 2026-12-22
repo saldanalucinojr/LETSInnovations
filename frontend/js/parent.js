@@ -3,6 +3,7 @@ import { api } from "./api.js";
 import { icon, statCards } from "./charts.js";
 import { keepFresh, weekGrid } from "./timetable.js";
 import { $, el, money, when, plural, kv, drawNav, soonCard, setHead } from "./portal-kit.js";
+import { inOrder } from "./names.js";
 
 const VIEWS = {
   dashboard: { title: "Dashboard", sub: "Overview of children's school activities", icon: "grid" },
@@ -34,7 +35,7 @@ function dashboard() {
     { icon: "wallet", tone: 3, label: "Total paid", value: money(totalPaid()), caption: plural(receipts, "receipt") },
   ]);
   const cards = kids.map((c) => el("a", { class: "child-card", href: "#children", onclick: () => { childId = c.id; } },
-    el("span", { class: "avatar", "aria-hidden": "true" }, c.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()),
+    el("span", { class: "avatar", "aria-hidden": "true" }, inOrder(c.name).split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase()),
     el("span", { class: "child-name" }, c.name), el("small", {}, `${c.grade || "No grade"}, ${c.status}`), el("strong", {}, money(c.total_paid))));
   const latest = kids.flatMap((c) => c.payments.map((p) => ({ ...p, child: c.name }))).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 5);
   return [stats,
@@ -94,7 +95,7 @@ async function show() {
   const v = VIEWS[current];
   drawNav(VIEWS, current);
   if (current === "schedule") tts = await api("GET", "/portal/children/timetable/");
-  setHead(current === "dashboard" ? `Welcome, ${me.name.split(/\s+/)[0]}` : v.title, v.sub);
+  setHead(current === "dashboard" ? `Welcome, ${inOrder(me.name).split(/\s+/)[0]}` : v.title, v.sub);
   $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, children: childrenView, payments: paymentsView, schedule: scheduleView, profile }[current]()));
 }
 

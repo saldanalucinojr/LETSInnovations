@@ -103,12 +103,12 @@ def revoke_all_sessions(user):
 
 
 @transaction.atomic
-def create_school_user(*, actor, name, email, school, role):
+def create_school_user(*, actor, name, email, school, role, **details):  # details: name parts, contact number
     """The new user gets a random password that the super admin or school admin passes on by hand.
     They must replace it at their first log in. Returns (user, temporary_password): the only time it is visible."""
     temporary = make_temporary_password()
     user = User.objects.create_user(
-        email=email, password=temporary, name=name, school=school, status=User.Status.INVITED, must_change_password=True
+        email=email, password=temporary, name=name, school=school, status=User.Status.INVITED, must_change_password=True, **details
     )
     _set_role(user, role)
     record_event(actor, f"{name} was added to {school.name} as {role}", school)
@@ -208,6 +208,9 @@ def update_school_user(*, actor, user, data):
     if "name" in data and data["name"] != user.name:
         user.name = data["name"]
         user.first_name = user.middle_name = user.last_name = ""  # a typed full name makes the parts stale
+    for key in ("first_name", "middle_name", "last_name", "contact_number"):
+        if key in data:
+            setattr(user, key, data[key])
     if "email" in data:
         user.email = data["email"].strip().lower()
     if "school" in data:
@@ -242,13 +245,13 @@ def _guard_self(actor, user, data=None):
         raise SelfChange
 
 
-def create_user_in_own_school(*, actor, name, email, role):
-    return create_school_user(actor=actor, name=name, email=email, school=actor.school, role=role)  # (user, temporary_password)
+def create_user_in_own_school(*, actor, name, email, role, **details):
+    return create_school_user(actor=actor, name=name, email=email, school=actor.school, role=role, **details)  # (user, temporary_password)
 
 
 def update_user_in_own_school(*, actor, user, data):
     _guard_self(actor, user, data)
-    data = {k: v for k, v in data.items() if k in ("name", "email", "role", "status")}
+    data = {k: v for k, v in data.items() if k in ("name", "first_name", "middle_name", "last_name", "contact_number", "email", "role", "status")}
     return update_school_user(actor=actor, user=user, data=data)
 
 

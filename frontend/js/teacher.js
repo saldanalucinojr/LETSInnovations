@@ -2,6 +2,7 @@
 import { api } from "./api.js";
 import { bars, icon, statCards } from "./charts.js";
 import { DAYS, keepFresh, span, weekGrid } from "./timetable.js";
+import { inOrder } from "./names.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -37,7 +38,7 @@ function renderNav() {
   $("nav-profile").replaceChildren(item("profile", VIEWS.profile, false));
 }
 
-const initial = (s) => s.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+const initial = (s) => inOrder(s.name).split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 const byGrade = () => {
   const map = new Map();
   for (const s of students.filter((x) => x.status === "Active")) map.set(s.grade || "No grade", (map.get(s.grade || "No grade") ?? 0) + 1);
@@ -218,7 +219,7 @@ async function show() {
   current = VIEWS[name] ? name : "dashboard";
   const v = VIEWS[current];
   renderNav();
-  $("title").textContent = current === "dashboard" ? `Welcome, ${me.name.split(/\s+/)[0]}` : v.title;
+  $("title").textContent = current === "dashboard" ? `Welcome, ${inOrder(me.name).split(/\s+/)[0]}` : v.title;
   $("subtitle").textContent = current === "dashboard" ? `${me.school_name}. ${v.sub}.` : v.sub;
   document.title = `${v.title} — Teacher`;
   if (current === "dashboard" || current === "students") students = await api("GET", "/portal/teacher/students/");

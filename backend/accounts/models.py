@@ -38,6 +38,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     first_name = models.CharField(max_length=70, blank=True, default="")
     middle_name = models.CharField(max_length=70, blank=True, default="")
     last_name = models.CharField(max_length=70, blank=True, default="")
+    contact_number = models.CharField(max_length=40, blank=True, default="")
     school = models.ForeignKey(School, null=True, blank=True, on_delete=models.PROTECT, related_name="users")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.INVITED)
     must_change_password = models.BooleanField(default=False)  # true while the user still has a password an admin made up

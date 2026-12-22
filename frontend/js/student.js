@@ -2,6 +2,7 @@
 import { api, ApiError } from "./api.js";
 import { icon, statCards } from "./charts.js";
 import { keepFresh, weekGrid } from "./timetable.js";
+import { inOrder } from "./names.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -91,7 +92,7 @@ async function show() {
   current = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard";
   const v = VIEWS[current];
   renderNav();
-  $("title").textContent = current === "dashboard" ? `Welcome, ${rec.name.split(/\s+/)[0]}` : v.title;
+  $("title").textContent = current === "dashboard" ? `Welcome, ${inOrder(rec.name).split(/\s+/)[0]}` : v.title;
   $("subtitle").textContent = v.sub;
   document.title = `${v.title} — Student`;
   if (current === "schedule") tt = await api("GET", "/portal/student/timetable/");

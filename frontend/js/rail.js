@@ -17,12 +17,13 @@ narrow.addEventListener("change", () => setOpen(false));
 
 // ---- Top bar: who is signed in, search that feeds the page's own search box, and the activity bell ----
 import { api } from "./api.js";
+import { inOrder } from "./names.js";
 
 const top = document.getElementById("top-search");
 api("GET", "/auth/me/").then((me) => {
   document.getElementById("me-name").textContent = me.name;
   document.getElementById("me-role").textContent = me.is_super_admin ? "Super admin" : me.role;
-  document.getElementById("me-avatar").textContent = me.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  document.getElementById("me-avatar").textContent = inOrder(me.name).split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 }).catch(() => { /* the page's own start-up handles an expired session */ });
 
 top.addEventListener("input", () => {
