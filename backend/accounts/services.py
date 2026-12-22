@@ -142,11 +142,11 @@ def purge_stale_signups():
     SignupRequest.objects.filter(created_at__lt=timezone.now() - timedelta(days=SIGNUP_DAYS)).delete()
 
 
-def request_signup(*, name, school_name, school_email, school_phone, email, password):
+def request_signup(*, name, first_name, middle_name, last_name, school_name, school_email, school_phone, email, password):
     """Keep the request apart from the users. Only the hash of the password is stored."""
     purge_stale_signups()
     return SignupRequest.objects.create(
-        name=name, school_name=school_name, school_email=school_email, school_phone=school_phone, email=email, password=make_password(password)
+        name=name, first_name=first_name, middle_name=middle_name, last_name=last_name, school_name=school_name, school_email=school_email, school_phone=school_phone, email=email, password=make_password(password)
     )
 
 
@@ -169,7 +169,8 @@ def approve_signup(*, actor, signup):
     school = school_services.create_school(
         actor=actor, name=signup.school_name, plan=School.Plan.TRIAL, email=signup.school_email, phone=signup.school_phone
     )
-    user = User(email=signup.email, name=signup.name, school=school, status=User.Status.ACTIVE, password=signup.password)
+    user = User(email=signup.email, name=signup.name, first_name=signup.first_name, middle_name=signup.middle_name,
+                last_name=signup.last_name, school=school, status=User.Status.ACTIVE, password=signup.password)
     user.save()
     _set_role(user, roles.SCHOOL_ADMIN)
     record_event(actor, f"{user.name} was approved as {roles.SCHOOL_ADMIN} of {school.name}", school)
@@ -204,8 +205,9 @@ def change_own_password(*, user, password):
 @transaction.atomic
 def update_school_user(*, actor, user, data):
     status_before = user.status
-    if "name" in data:
+    if "name" in data and data["name"] != user.name:
         user.name = data["name"]
+        user.first_name = user.middle_name = user.last_name = ""  # a typed full name makes the parts stale
     if "email" in data:
         user.email = data["email"].strip().lower()
     if "school" in data:

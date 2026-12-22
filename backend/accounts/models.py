@@ -34,7 +34,10 @@ class User(AbstractBaseUser, PermissionsMixin):
         SUSPENDED = "Suspended"
 
     email = models.EmailField(max_length=254, unique=True)
-    name = models.CharField(max_length=150)
+    name = models.CharField(max_length=150)  # what is shown everywhere
+    first_name = models.CharField(max_length=70, blank=True, default="")
+    middle_name = models.CharField(max_length=70, blank=True, default="")
+    last_name = models.CharField(max_length=70, blank=True, default="")
     school = models.ForeignKey(School, null=True, blank=True, on_delete=models.PROTECT, related_name="users")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.INVITED)
     must_change_password = models.BooleanField(default=False)  # true while the user still has a password an admin made up
@@ -80,6 +83,9 @@ class SignupRequest(models.Model):
     The super admin approves it (a User is made) or denies it (the row is deleted). Old requests are deleted too."""
 
     name = models.CharField(max_length=150)
+    first_name = models.CharField(max_length=70, blank=True, default="")
+    middle_name = models.CharField(max_length=70, blank=True, default="")
+    last_name = models.CharField(max_length=70, blank=True, default="")
     school_name = models.CharField(max_length=150)
     school_email = models.EmailField(max_length=254, blank=True, default="")
     school_phone = models.CharField(max_length=30, blank=True, default="")

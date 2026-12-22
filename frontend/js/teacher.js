@@ -145,37 +145,60 @@ function gradesView() {
   if (presetClass && classes.some((c) => String(c.id) === presetClass)) pick.value = presetClass;
   presetClass = "";
   const status = el("p", { class: "panel-note", role: "status" });
+  const dirty = new Map();
+  let current = null, shown = pick.value;
+  const save = el("button", { class: "btn btn-sm", type: "button", disabled: true }, icon("check"), el("span", {}, "Save grades"));
+  function refreshSave() { save.disabled = !dirty.size; save.lastChild.textContent = dirty.size ? `Save grades (${dirty.size})` : "Save grades"; }
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+    let saved = 0, failed = 0;
+    for (const [key, { st, qr, input, avg }] of [...dirty]) {
+      const raw = input.value.trim();
+      try {
+        const r = await api("PUT", "/portal/teacher/grades/", { section_subject: current.id, student: st.id, quarter: qr, score: raw === "" ? null : raw });
+        if (r.score == null) delete st.grades[qr]; else { st.grades[qr] = r.score; input.value = r.score; }
+        avg.textContent = average(st.grades);
+        input.classList.remove("changed"); dirty.delete(key); saved++;
+      } catch (e) { input.setAttribute("aria-invalid", "true"); failed++; status.textContent = `Not saved (${st.name}, quarter ${qr}): ${e.message}`; }
+    }
+    if (!failed) status.textContent = `Saved ${saved} ${saved === 1 ? "grade" : "grades"}.`;
+    refreshSave();
+  });
   async function load() {
     status.textContent = "";
     let data;
     try { data = await api("GET", `/portal/teacher/grades/?class=${pick.value}`); } catch (e) { box.replaceChildren(el("p", { class: "demo-note" }, e.message)); return; }
-    const rows = data.students.map((st) => {
+    dirty.clear(); refreshSave();
+    const rows = [...data.students].sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: "base" })).map((st) => {
       const avg = el("td", { class: "num", "data-label": "Average" }, average(st.grades));
       const cells = QUARTERS.map((qr) => {
         const input = el("input", { type: "number", inputmode: "decimal", min: "0", max: "100", step: "0.01", value: st.grades[qr] ?? "", "aria-label": `${st.name}, quarter ${qr}`, class: "grade-in" });
-        input.addEventListener("change", async () => {
-          const raw = input.value.trim();
+        const key = `${st.id}:${qr}`;
+        input.addEventListener("input", () => {
           input.removeAttribute("aria-invalid");
-          try {
-            const r = await api("PUT", "/portal/teacher/grades/", { section_subject: data.id, student: st.id, quarter: qr, score: raw === "" ? null : raw });
-            if (r.score == null) delete st.grades[qr]; else { st.grades[qr] = r.score; input.value = r.score; }
-            avg.textContent = average(st.grades);
-            status.textContent = `Saved ${st.name}, quarter ${qr}.`;
-          } catch (e) { input.setAttribute("aria-invalid", "true"); status.textContent = `Not saved: ${e.message}`; input.focus(); }
+          const same = input.value.trim() === String(st.grades[qr] ?? "");
+          input.classList.toggle("changed", !same);
+          if (same) dirty.delete(key); else dirty.set(key, { st, qr, input, avg });
+          status.textContent = "";
+          refreshSave();
         });
         return el("td", { "data-label": `Quarter ${qr}` }, input);
       });
       return el("tr", {}, el("td", {}, el("span", { class: "u-name" }, st.name), el("span", { class: "u-email" }, st.student_no)), ...cells, avg);
     });
+    current = data;
     box.replaceChildren(rows.length
       ? el("div", { class: "table-wrap" }, el("table", { class: "single grades" }, el("caption", { class: "sr" }, `${data.subject_name} grades, ${data.section_name}`),
           el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Student"), ...QUARTERS.map((qr) => el("th", { scope: "col" }, `Quarter ${qr}`)), el("th", { scope: "col", class: "num" }, "Average"))), el("tbody", {}, ...rows)))
       : el("div", { class: "empty" }, el("p", {}, "No active students in this section yet. Your school office puts students in sections.")));
   }
-  pick.addEventListener("change", load);
+  pick.addEventListener("change", () => {
+    if (dirty.size && !confirm("You have grades that are not saved. Switch class and lose them?")) { pick.value = shown; return; }
+    shown = pick.value; load();
+  });
   load();
-  return [el("div", { class: "tt-bar" }, el("label", {}, "Class", pick), status), box,
-    el("p", { class: "read-note" }, "Enter a score from 0 to 100. It saves when you leave the box. Clear the box to remove a grade. You can grade only the subjects the school assigned to you.")];
+  return [el("div", { class: "tt-bar" }, el("label", {}, "Class", pick), save, status), box,
+    el("p", { class: "read-note" }, "Enter a score from 0 to 100, then press Save grades. Nothing saves until you do. Clear the box to remove a grade. You can grade only the subjects the school assigned to you.")];
 }
 
 const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")),

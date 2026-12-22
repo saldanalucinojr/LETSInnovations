@@ -423,7 +423,7 @@ class FirstLoginPasswordChangeTests(ApiTestCase):
 
 class SignupTests(ApiTestCase):
     signup = "/api/v1/auth/signup/"
-    body = {"name": "Pat Lim", "school_name": "Lakeside School", "school_email": "Office@Lakeside.example", "school_phone": "+63 912 345 6789", "email": "pat@lakeside.example", "password": "Tr1cky-Bridge-77"}
+    body = {"first_name": "Pat", "middle_name": "cruz", "last_name": "Lim", "school_name": "Lakeside School", "school_email": "Office@Lakeside.example", "school_phone": "+63 912 345 6789", "email": "pat@lakeside.example", "password": "Tr1cky-Bridge-77"}
 
     def ask(self, **change):
         return self.client.post(self.signup, {**self.body, **change}, format="json")
@@ -435,6 +435,7 @@ class SignupTests(ApiTestCase):
         stored = SignupRequest.objects.get()
         self.assertNotEqual(stored.password, self.body["password"])
         self.assertEqual(stored.school_email, "office@lakeside.example")
+        self.assertEqual((stored.name, stored.first_name, stored.middle_name, stored.last_name), ("Pat C. Lim", "Pat", "cruz", "Lim"))
         r = self.client.post("/api/v1/auth/login/", {"email": self.body["email"], "password": self.body["password"]}, format="json")
         self.assertEqual(r.status_code, 403)
         self.assertIn("waiting", r.json()["detail"])
@@ -448,9 +449,15 @@ class SignupTests(ApiTestCase):
         r = self.ask(email="no spaces!", school_email="nope", school_phone="call me").json()
         self.assertEqual(sorted(r), ["email", "school_email", "school_phone"])
         self.assertEqual(self.ask().status_code, 201)
-        self.assertIn("email", self.ask(name="Again").json())  # login name already waiting
+        self.assertIn("email", self.ask(first_name="Again").json())  # login name already waiting
         self.assertIn("school_name", self.ask(email="other@lakeside.example").json())  # school already waiting
         self.assertEqual(SignupRequest.objects.count(), 1)
+
+    def test_first_and_last_name_are_required_middle_is_not(self):
+        r = self.ask(first_name="", last_name="").json()
+        self.assertEqual(sorted(r), ["first_name", "last_name"])
+        self.assertEqual(self.ask(middle_name="").status_code, 201)
+        self.assertEqual(SignupRequest.objects.get().name, "Pat Lim")
 
     def test_a_school_that_is_already_a_client_cannot_apply(self):
         r = self.ask(school_name="school A")
@@ -478,6 +485,7 @@ class SignupTests(ApiTestCase):
         self.assertEqual(SignupRequest.objects.count(), 0)
         user = User.objects.get(email=self.body["email"])
         self.assertEqual((user.role, user.status, user.must_change_password), ("School admin", "Active", False))
+        self.assertEqual((user.name, user.first_name, user.middle_name, user.last_name), ("Pat C. Lim", "Pat", "cruz", "Lim"))
         self.assertEqual((user.school.name, user.school.plan, user.school.email, user.school.phone), ("Lakeside School", "Trial", "office@lakeside.example", "+63 912 345 6789"))
         self.client.cookies.clear()
         login = self.client.post("/api/v1/auth/login/", {"email": self.body["email"], "password": self.body["password"]}, format="json")

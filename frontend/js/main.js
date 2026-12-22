@@ -1,5 +1,6 @@
 import { api, ApiError } from "./api.js";
 import "./password-eye.js";
+import { strength } from "./strength.js";
 import { homeFor } from "./home.js";
 const $ = (id) => document.getElementById(id);
 const money = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -111,6 +112,13 @@ $("login-form").addEventListener("submit", async (e) => {
   }
 });
 
+function showStrength() {
+  const level = strength($("su-password").value);
+  $("su-health").dataset.level = $("su-pw-level").value = level;
+}
+$("su-password").addEventListener("input", showStrength);
+$("signup-form").addEventListener("reset", () => setTimeout(showStrength)); // values clear after the event
+
 $("signup-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const say = $("signup-status");
@@ -123,7 +131,7 @@ $("signup-form").addEventListener("submit", async (e) => {
   say.className = "status ok";
   say.textContent = "Sending your application…";
   try {
-    await api("POST", "/auth/signup/", { name: $("su-name").value.trim(), school_name: $("su-school").value.trim(), school_email: $("su-school-email").value.trim(), school_phone: $("su-phone").value.trim(), email: $("su-email").value.trim(), password: $("su-password").value });
+    await api("POST", "/auth/signup/", { first_name: $("su-first").value.trim(), middle_name: $("su-middle").value.trim(), last_name: $("su-last").value.trim(), school_name: $("su-school").value.trim(), school_email: $("su-school-email").value.trim(), school_phone: $("su-phone").value.trim(), email: $("su-email").value.trim(), password: $("su-password").value });
     $("signup-form").hidden = $("signup-intro").hidden = true;
     $("signup-done").hidden = false;
     $("signup-form").reset();

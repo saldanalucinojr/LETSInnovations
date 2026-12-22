@@ -27,3 +27,26 @@
 .auth-note { margin: .25rem 0 0; text-align: center; color: #5b6b6a; font-size: .95rem; }
 .status { margin: 0; min-height: 1.5em; font-size: .95rem; color: var(--error); }
 .status.ok { color: var(--a-ink); }
+
+/* register school: landscape, two columns side by side */
+#login:has(#panel-signup:not([hidden])) { width: min(880px, 100% - 1.5rem); }
+#login:has(#signup-done:not([hidden])) { width: min(420px, 100% - 1.5rem); }
+#signup-form { grid-template-columns: 2fr 3fr; column-gap: 2rem; align-items: start; }
+#signup-form fieldset { display: grid; gap: 1.1rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+#signup-form legend { width: 100%; padding: 0 0 .5rem; margin-bottom: 1rem; border-bottom: 2px solid #c9efe8; font-size: 1.1rem; font-weight: 700; color: var(--a-ink); }
+#signup-form legend small { margin-left: .5rem; font-size: .85rem; font-weight: 400; color: #5b6b6a; }
+#signup-form > .status, #signup-form > .btn { grid-column: 1 / -1; }
+.su-names { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; }
+.su-pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+#signup-form label { align-content: start; }
+.pw-health { display: grid; grid-template-columns: 1fr 3.5rem; align-items: center; gap: .75rem; margin-top: -.5rem; --level: #98a3a2; }
+.pw-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.pw-bar i { height: 8px; border-radius: 4px; background: #e3e8e8; transition: background .15s; }
+.pw-health output { font-size: .9rem; font-weight: 700; color: var(--level); text-align: right; }
+.pw-health[data-level="Low"] { --level: #b3261e; }
+.pw-health[data-level="Good"] { --level: #8a5d00; }
+.pw-health[data-level="Best"] { --level: #11786d; }
+.pw-health[data-level="Low"] i:nth-child(1), .pw-health[data-level="Good"] i:nth-child(-n+2), .pw-health[data-level="Best"] i { background: var(--level); }
+#signup-form .auth-hint { margin: -.5rem 0 0; }
+@media (max-width: 760px) { #signup-form { grid-template-columns: 1fr; row-gap: 1.5rem; } }
+@media (max-width: 460px) { .su-pair, .su-names { grid-template-columns: 1fr; } }

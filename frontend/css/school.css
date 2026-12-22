@@ -162,3 +162,6 @@ button.period:hover { box-shadow: 0 0 0 2px var(--navy) inset; }
 
 /* a student with a grade but no section yet */
 .no-section { color: var(--bad); font-weight: 500; }
+
+.grade-in.changed { background: #fff3c4; outline: 2px solid #e2b93b; }
+.tt-bar .btn { display: inline-flex; align-items: center; gap: .4rem; align-self: flex-end; }

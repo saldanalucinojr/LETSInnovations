@@ -36,7 +36,9 @@ class PasswordChangeSerializer(serializers.Serializer):
 
 
 class SignupSerializer(serializers.Serializer):
-    name = serializers.CharField(max_length=150)
+    first_name = serializers.CharField(max_length=70)
+    middle_name = serializers.CharField(max_length=70, required=False, allow_blank=True, default="")
+    last_name = serializers.CharField(max_length=70)
     school_name = serializers.CharField(max_length=150)
     school_email = serializers.EmailField(max_length=254)
     school_phone = serializers.RegexField(
@@ -45,6 +47,11 @@ class SignupSerializer(serializers.Serializer):
     )
     email = LoginIdField()
     password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
+
+    def validate(self, data):
+        initial = data["middle_name"].lstrip(". ")[:1].upper()
+        data["name"] = " ".join(filter(None, [data["first_name"], initial and f"{initial}.", data["last_name"]]))
+        return data
 
     def validate_school_name(self, value):
         if school_selectors.school_name_taken(value):
@@ -74,7 +81,7 @@ class SignupRequestSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = SignupRequest
-        fields = ["id", "name", "school_name", "school_email", "school_phone", "similar_school", "email", "created_at"]
+        fields = ["id", "name", "first_name", "middle_name", "last_name", "school_name", "school_email", "school_phone", "similar_school", "email", "created_at"]
 
 
 class LoginSerializer(serializers.Serializer):

@@ -139,29 +139,48 @@
       <p class="auth-sub">For schools that want to use LETS Solution. Staff of a school already here are added by its school admin.</p>
     </div>
     <form id="signup-form">
-      <label>School name
-        <input id="su-school" type="text" name="school" placeholder="Lakeside School" autocomplete="organization" maxlength="150" required>
-      </label>
-      <label>School email
-        <input id="su-school-email" type="email" name="school-email" placeholder="office@lakeside.example" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" required>
-      </label>
-      <label>School contact number
-        <input id="su-phone" type="tel" name="phone" placeholder="+63 912 345 6789" autocomplete="tel" inputmode="tel" maxlength="30" required>
-      </label>
-      <label>Your name
-        <input id="su-name" type="text" name="name" placeholder="Maria Santos" autocomplete="name" maxlength="150" required>
-        <span class="auth-hint">You become the school admin.</span>
-      </label>
-      <label>Your email or username
-        <input id="su-email" type="text" name="email" placeholder="you@school.example" autocomplete="username" autocapitalize="none" spellcheck="false" required>
-      </label>
-      <label>Password
-        <input id="su-password" type="password" name="password" autocomplete="new-password" minlength="10" required>
-        <span class="auth-hint">At least 10 characters.</span>
-      </label>
-      <label>Re-type password
-        <input id="su-password2" type="password" name="password2" autocomplete="new-password" minlength="10" required>
-      </label>
+      <fieldset>
+        <legend>Your school</legend>
+        <label>School name
+          <input id="su-school" type="text" name="school" placeholder="Lakeside School" autocomplete="organization" maxlength="150" required>
+        </label>
+        <label>School email
+          <input id="su-school-email" type="email" name="school-email" placeholder="office@lakeside.example" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" required>
+        </label>
+        <label>School contact number
+          <input id="su-phone" type="tel" name="phone" placeholder="+63 912 345 6789" autocomplete="tel" inputmode="tel" maxlength="30" required>
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>Your account <small>You become the school admin.</small></legend>
+        <div class="su-names">
+          <label>Last name
+            <input id="su-last" type="text" name="last" placeholder="Santos" autocomplete="family-name" maxlength="70" required>
+          </label>
+          <label>First name
+            <input id="su-first" type="text" name="first" placeholder="Maria" autocomplete="given-name" maxlength="70" required>
+          </label>
+          <label>Middle name
+            <input id="su-middle" type="text" name="middle" placeholder="Dizon" autocomplete="additional-name" maxlength="70">
+          </label>
+        </div>
+        <label>Your email or username
+          <input id="su-email" type="text" name="email" placeholder="you@school.example" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </label>
+        <div class="su-pair">
+          <label>Password
+            <input id="su-password" type="password" name="password" autocomplete="new-password" minlength="10" aria-describedby="su-pw-help su-pw-level" required>
+          </label>
+          <label>Re-type password
+            <input id="su-password2" type="password" name="password2" autocomplete="new-password" minlength="10" required>
+          </label>
+        </div>
+        <div class="pw-health" id="su-health" data-level="">
+          <span class="pw-bar" aria-hidden="true"><i></i><i></i><i></i></span>
+          <output id="su-pw-level" for="su-password"></output>
+        </div>
+        <p class="auth-hint" id="su-pw-help">Use at least 10 characters with letters (a-z, A-Z), numbers (0-9) and symbols (! @ # ?). 12 or more with all three is best.</p>
+      </fieldset>
       <p class="status" id="signup-status" role="status"></p>
       <button class="btn" type="submit">Send application</button>
     </form>
