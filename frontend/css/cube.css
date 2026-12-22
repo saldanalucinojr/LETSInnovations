@@ -32,3 +32,4 @@
 /* the small cube in a page header */
 .stage.mini { --s: clamp(40px, 5vw, 52px); --gap: 2px; --round: 8px; --pop: 3px; width: var(--s); height: var(--s); perspective: 420px; flex: none; margin-right: .3rem; }
 .mini .face b { font-size: calc(var(--s) * .34); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); }
+.rail .stage.mini { --s: 40px; }
