@@ -1,0 +1,61 @@
+/* One look for every signed-in page, matching the landing page: abstract background, glass panels,
+   teal and gold. Loaded last. Dark is the default; html[data-theme="light"] is light mode. */
+html[data-theme] {
+  --gold: #e3b04b;
+  --navy: #1b6b63; --navy-2: #2a8a80; --blue: #1b6b63; --blue-dark: #12524b;
+  --paper: #f3f5fa; --white: #ffffff; --card: rgba(255, 255, 255, .66);
+  --ink: #12252b; --ink-soft: #46595e; --line: rgba(18, 37, 43, .14);
+  --edge: rgba(255, 255, 255, .95);
+  --blob-1: rgba(40, 190, 170, .34); --blob-2: rgba(140, 108, 240, .26); --blob-3: rgba(240, 190, 80, .24); --blob-4: rgba(100, 140, 240, .2);
+  --shade: 0 18px 44px -28px rgba(30, 45, 90, .45);
+  background: var(--paper);
+}
+html[data-theme="dark"] {
+  --navy: #2a9d8a; --navy-2: #5fe0c4; --blue: #2a9d8a; --blue-dark: #5fe0c4;
+  --paper: #050608; --white: #141a21; --card: rgba(255, 255, 255, .065);
+  --ink: #eef3f1; --ink-soft: #a9bbb8; --line: rgba(238, 243, 241, .14);
+  --edge: rgba(255, 255, 255, .14);
+  --blob-1: rgba(30, 170, 150, .3); --blob-2: rgba(105, 72, 220, .28); --blob-3: rgba(227, 176, 75, .13); --blob-4: rgba(44, 66, 150, .26);
+  --shade: 0 22px 50px -28px rgba(0, 0, 0, .9);
+}
+html[data-theme] body { background: transparent; }
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    linear-gradient(118deg, transparent 46%, rgba(120, 140, 255, .08) 52%, rgba(46, 214, 185, .12) 55%, transparent 63%),
+    radial-gradient(34% 42% at 82% 14%, var(--blob-1), transparent 70%),
+    radial-gradient(30% 40% at 96% 86%, var(--blob-2), transparent 70%),
+    radial-gradient(28% 32% at 48% 100%, var(--blob-3), transparent 70%),
+    radial-gradient(45% 50% at 4% 6%, var(--blob-4), transparent 70%);
+}
+
+/* glass surfaces */
+:is(.stats .stat, .panel, .empty, .activity ol, .today, .latest, .setup-card) { background: var(--card); border: 1px solid var(--edge); box-shadow: var(--shade); }
+.panel .activity ol { border: 0; box-shadow: none; }
+html[data-theme] .setup-card { -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%); border-radius: 20px; }
+.bar-track { background: var(--line); }
+
+html[data-theme] .rail { background: linear-gradient(165deg, rgba(32, 122, 111, .96), rgba(18, 82, 75, .94)); color: #e6f5ef; border: 1px solid rgba(255, 255, 255, .18); box-shadow: var(--shade); }
+html[data-theme="dark"] .rail { background: linear-gradient(165deg, rgba(36, 140, 124, .38), rgba(255, 255, 255, .05)); -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%); }
+html[data-theme] :is(.school-btn, .nav-btn)[aria-current="true"] { background: var(--gold); color: #12252b; }
+html[data-theme] :is(.school-btn, .nav-btn)[aria-current="true"] .school-sub { color: #3d3210; }
+html[data-theme] .super-tag { border-color: var(--gold); }
+html[data-theme] .avatar { background: var(--navy); color: #fff; }
+html[data-theme="dark"] .avatar { background: var(--gold); color: #12252b; }
+
+html[data-theme] dialog { background: rgba(255, 255, 255, .9); color: var(--ink); border: 1px solid var(--edge); -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%); box-shadow: 0 30px 70px -24px rgba(0, 0, 0, .7); }
+html[data-theme="dark"] dialog { background: rgba(18, 24, 31, .86); }
+html[data-theme] dialog::backdrop { background: rgba(3, 4, 7, .45); }
+html[data-theme="dark"] option { background: #141a21; color: #eef3f1; }
+
+/* the payment form joins the glass; its scalloped paper edge goes */
+html[data-theme] .slip { background: var(--card); border: 1px solid var(--edge); border-radius: 16px; box-shadow: var(--shade); }
+html[data-theme] .slip::before { content: none; }
+html[data-theme] .slip input:not([type=radio]), html[data-theme] .slip select, html[data-theme] .picked { background: var(--card); border-color: var(--line); }
+html[data-theme] .postbar { background: linear-gradient(180deg, transparent, var(--white) 30%); border-radius: 0 0 16px 16px; }
+
+/* paper is white with black ink, whatever the screen theme */
+@media print {
+  html[data-theme] { --paper: #fff; --white: #fff; --card: #fff; --ink: #000; --ink-soft: #333; --line: #ccc; background: #fff; }
+  body::before { display: none; }
+}

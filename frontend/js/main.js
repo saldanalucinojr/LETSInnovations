@@ -143,3 +143,13 @@ $("signup-form").addEventListener("submit", async (e) => {
   }
 });
 $("back-to-login").addEventListener("click", () => { resetSignup(); showTab("login"); $("email").focus(); });
+
+/* light / dark: the same saved choice the dashboards use */
+const root = document.documentElement, toggle = $("theme-toggle");
+const labelTheme = () => toggle.setAttribute("aria-label", root.dataset.theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
+toggle.addEventListener("click", () => {
+  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  localStorage.setItem("lets-theme", root.dataset.theme);
+  labelTheme();
+});
+labelTheme();
