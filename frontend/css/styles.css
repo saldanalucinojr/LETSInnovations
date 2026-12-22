@@ -57,20 +57,14 @@ button, input { font: inherit; }
 
 .site-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.75rem clamp(1.5rem, 5vw, 5rem); }
 .brand { position: relative; display: flex; align-items: center; gap: .7rem; color: var(--white); text-decoration: none; letter-spacing: -.01em; padding-block: .2rem; }
-.brand .mark { width: clamp(46px, 6vw, 60px); height: clamp(46px, 6vw, 60px); flex: none; overflow: visible; filter: drop-shadow(0 6px 10px rgba(5, 10, 40, .45)); }
-.brand .slip { transform-box: fill-box; transform-origin: 20% 90%; }
 .wordmark { font-size: clamp(1.6rem, 3vw, 2.3rem); line-height: 1; font-weight: 300; white-space: nowrap; }
 .wordmark b { font-weight: 600; letter-spacing: .02em; }
 .wordmark span { color: rgba(255, 255, 255, .82); }
-/* a gold line draws under the name, and the receipt slips fan out */
-.brand::after { content: ""; position: absolute; left: calc(clamp(46px, 6vw, 60px) + .7rem); right: 0; bottom: -2px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--gold), rgba(227, 176, 75, 0)); transform: scaleX(0); transform-origin: left; }
+/* a gold line draws under the name */
+.brand::after { content: ""; position: absolute; left: calc(clamp(40px, 5vw, 52px) + 1rem); right: 0; bottom: -2px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--gold), rgba(227, 176, 75, 0)); transform: scaleX(0); transform-origin: left; }
 @media (prefers-reduced-motion: no-preference) {
-  .brand .slip { transition: transform .45s cubic-bezier(.3, 1.5, .5, 1); }
   .brand::after { transition: transform .35s ease-out; }
 }
-.brand:hover .s3, .brand:focus-visible .s3 { transform: rotate(16deg) translate(2px, 1px); }
-.brand:hover .s2, .brand:focus-visible .s2 { transform: rotate(8deg); }
-.brand:hover .s1, .brand:focus-visible .s1 { transform: rotate(-5deg) translate(-1px, -1px); }
 .brand:hover::after, .brand:focus-visible::after { transform: scaleX(1); }
 .brand:focus-visible { border-radius: 8px; }
 nav { display: flex; align-items: center; gap: 2rem; }
@@ -210,7 +204,6 @@ html[data-theme="light"] dialog::backdrop { background: rgba(30, 40, 60, .35); }
 .btn-ghost { white-space: nowrap; }
 @media (max-width: 420px) {
   .site-header { padding-inline: 1rem; gap: .5rem; }
-  .brand .mark { width: 40px; height: 40px; }
   .wordmark { font-size: 1.35rem; }
-  .brand::after { left: calc(40px + .7rem); }
+  .brand::after { left: calc(40px + 1rem); }
 }
