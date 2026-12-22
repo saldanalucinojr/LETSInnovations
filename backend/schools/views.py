@@ -20,7 +20,12 @@ class SchoolListCreateView(APIView):
     def post(self, request):
         serializer = SchoolCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        school = services.create_school(actor=request.user, **serializer.validated_data)
+        data = dict(serializer.validated_data)
+        admin = None
+        if "login" in data:
+            admin = {"name": data.pop("admin_name"), "email": data.pop("login"), "password": data.pop("password"),
+                     **{k: data.pop(k) for k in ("first_name", "middle_name", "last_name")}}
+        school = services.create_school_with_admin(actor=request.user, admin=admin, **data)
         return Response(SchoolSerializer(school).data, status=status.HTTP_201_CREATED)
 
 

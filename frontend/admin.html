@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="css/theme.css">
 <link rel="stylesheet" href="css/school.css">
 <link rel="stylesheet" href="css/dark.css">
+<link rel="stylesheet" href="css/password.css">
 <link rel="stylesheet" href="css/look.css">
 </head>
 <body hidden>
@@ -215,16 +216,36 @@
   </form>
 </dialog>
 
-<dialog id="school-dialog" aria-labelledby="school-title">
+<dialog id="school-dialog" class="student" aria-labelledby="school-title">
   <form id="school-form" novalidate>
     <h2 id="school-title">Add school</h2>
-    <label>School name <input id="s-name" required autocomplete="off"></label>
-    <label>School email <input id="s-email" type="email" required autocomplete="off" autocapitalize="none" spellcheck="false">
-      <small class="hint">The school’s contact address. It is not a log in.</small>
-    </label>
-    <label>Plan
-      <select id="s-plan"><option>Trial</option><option>Standard</option></select>
-    </label>
+    <div class="st-cols">
+      <fieldset>
+        <legend>School</legend>
+        <label>School name <input id="s-name" required autocomplete="off" maxlength="150"></label>
+        <label>School email <input id="s-email" type="email" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254"></label>
+        <label>School contact number <input id="s-phone" type="tel" required autocomplete="off" maxlength="40"></label>
+        <label>Plan
+          <select id="s-plan"><option>Trial</option><option>Standard</option></select>
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>School admin</legend>
+        <div class="st-names">
+          <label>Last name <input id="s-last" required autocomplete="off" maxlength="70"></label>
+          <label>First name <input id="s-first" required autocomplete="off" maxlength="70"></label>
+          <label>Middle name <input id="s-middle" autocomplete="off" maxlength="70"></label>
+        </div>
+        <label>Email or username <input id="s-login" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+        <label>Password <input id="s-pw" type="password" required autocomplete="new-password" minlength="10" aria-describedby="s-pw-help s-pw-level"></label>
+        <label>Re-type password <input id="s-pw2" type="password" required autocomplete="new-password" minlength="10"></label>
+        <div class="pw-health" id="s-health" data-level="">
+          <span class="pw-bar" aria-hidden="true"><i></i><i></i><i></i></span>
+          <output id="s-pw-level" for="s-pw"></output>
+        </div>
+        <small class="hint" id="s-pw-help">Use at least 10 characters with letters, numbers and symbols. The school admin chooses a new one at first log in.</small>
+      </fieldset>
+    </div>
     <p class="form-error" id="school-error" role="alert"></p>
     <div class="dlg-actions">
       <button class="btn btn-outline" type="button" data-close>Cancel</button>
@@ -236,7 +257,6 @@
     <p id="school-done-text"></p>
     <div class="dlg-actions">
       <button class="btn btn-outline" type="button" data-close>Close</button>
-      <button class="btn" type="button" id="school-done-admin">Add school admin</button>
     </div>
   </div>
 </dialog>

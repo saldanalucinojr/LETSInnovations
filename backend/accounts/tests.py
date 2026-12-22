@@ -442,6 +442,28 @@ class StaffNamePartsTests(ApiTestCase):
         self.assertIn("contact_number", r)
 
 
+class AddSchoolWithAdminTests(ApiTestCase):
+    url = "/api/v1/schools/"
+    body = {"name": "Lakeside School", "plan": "Trial", "email": "office@lakeside.example", "phone": "+63 912 345 6789",
+            "first_name": "Pat", "middle_name": "Cruz", "last_name": "Lim", "login": "pat@lakeside.example", "password": "Tr1cky-Bridge-77"}
+
+    def test_the_school_and_its_admin_are_made_together(self):
+        sign_in_as(self.client, self.super_admin)
+        r = self.client.post(self.url, self.body, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        user = User.objects.get(email="pat@lakeside.example")
+        self.assertEqual((user.name, user.role, user.school.phone, user.must_change_password), ("Lim, Pat Cruz", "School admin", "+63 912 345 6789", True))
+        self.assertTrue(user.check_password(self.body["password"]))
+
+    def test_a_bad_admin_leaves_no_school(self):
+        sign_in_as(self.client, self.super_admin)
+        r = self.client.post(self.url, {**self.body, "password": "short"}, format="json")
+        self.assertIn("password", r.json())
+        r = self.client.post(self.url, {**self.body, "last_name": ""}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(School.objects.filter(name="Lakeside School").exists())
+
+
 class SignupTests(ApiTestCase):
     signup = "/api/v1/auth/signup/"
     body = {"first_name": "Pat", "middle_name": "cruz", "last_name": "Lim", "school_name": "Lakeside School", "school_email": "Office@Lakeside.example", "school_phone": "+63 912 345 6789", "email": "pat@lakeside.example", "password": "Tr1cky-Bridge-77"}

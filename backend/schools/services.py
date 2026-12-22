@@ -1,6 +1,6 @@
 from django.db import transaction
 
-from accounts import services as account_services
+from accounts import roles, services as account_services
 
 from .models import School
 
@@ -10,6 +10,16 @@ def create_school(*, actor, name, plan, email, phone=""):
     """Only the school. Its school admin is added afterwards by the super admin."""
     school = School.objects.create(name=name, plan=plan, email=email.strip().lower(), phone=phone)
     account_services.record_event(actor, f"{school.name} was added on the {plan} plan", school)
+    return school
+
+
+@transaction.atomic
+def create_school_with_admin(*, actor, admin=None, **school_data):
+    """The super admin's Add school. With `admin` details the school admin is made too, with the password typed in,
+    which they replace at their first log in."""
+    school = create_school(actor=actor, **school_data)
+    if admin:
+        account_services.create_school_user(actor=actor, school=school, role=roles.SCHOOL_ADMIN, **admin)
     return school
 
 

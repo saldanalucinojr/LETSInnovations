@@ -103,10 +103,10 @@ def revoke_all_sessions(user):
 
 
 @transaction.atomic
-def create_school_user(*, actor, name, email, school, role, **details):  # details: name parts, contact number
+def create_school_user(*, actor, name, email, school, role, password=None, **details):  # details: name parts, contact number
     """The new user gets a random password that the super admin or school admin passes on by hand.
     They must replace it at their first log in. Returns (user, temporary_password): the only time it is visible."""
-    temporary = make_temporary_password()
+    temporary = password or make_temporary_password()
     user = User.objects.create_user(
         email=email, password=temporary, name=name, school=school, status=User.Status.INVITED, must_change_password=True, **details
     )

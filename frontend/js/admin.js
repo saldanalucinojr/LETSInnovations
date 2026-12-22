@@ -5,6 +5,8 @@ import { homeFor } from "./home.js";
 import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
 import { bars, icon, pie, statCards } from "./charts.js";
+import { strength } from "./strength.js";
+import "./password-eye.js";
 
 const ROLES = ["School admin"];
 const $ = (id) => document.getElementById(id);
@@ -307,32 +309,38 @@ $("user-form").addEventListener("submit", async (e) => {
   if (created) showCredentials({ title: `Log in details for ${name}`, user: created, password: created.temporary_password });
 });
 
+function showStrength() {
+  $("s-health").dataset.level = $("s-pw-level").value = strength($("s-pw").value);
+}
+$("s-pw").addEventListener("input", showStrength);
 $("add-school").addEventListener("click", () => {
-  $("s-name").value = ""; $("s-email").value = ""; $("s-plan").value = "Trial"; $("school-error").textContent = "";
+  $("school-form").reset(); showStrength(); $("school-error").textContent = "";
   $("school-form").hidden = false; $("school-done").hidden = true;
   $("school-dialog").showModal();
   $("s-name").focus();
 });
 $("school-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const name = $("s-name").value.trim();
-  const email = $("s-email").value.trim();
   const err = $("school-error");
-  if (!name) { err.textContent = "Enter the school’s name."; $("s-name").focus(); return; }
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = "Enter the school’s email address, like office@school.example."; $("s-email").focus(); return; }
-  let created;
-  const ok = await commit(async () => { created = await api("POST", "/schools/", { name, plan: $("s-plan").value, email }); }, (m) => { err.textContent = m; });
-  if (!ok) return;
+  const val = (id) => $(id).value.trim();
+  const fail = (id, message) => { err.textContent = message; $(id).focus(); };
+  if (!val("s-name")) return fail("s-name", "Enter the school’s name.");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val("s-email"))) return fail("s-email", "Enter the school’s email address, like office@school.example.");
+  if (!val("s-phone")) return fail("s-phone", "Enter the school’s contact number.");
+  if (!val("s-last")) return fail("s-last", "Enter the school admin’s last name.");
+  if (!val("s-first")) return fail("s-first", "Enter the school admin’s first name.");
+  if (!val("s-login")) return fail("s-login", "Enter the school admin’s email or username.");
+  if ($("s-pw").value.length < 10) return fail("s-pw", "Use a password of at least 10 characters.");
+  if ($("s-pw").value !== $("s-pw2").value) return fail("s-pw2", "The two passwords do not match. Type the same password in both boxes.");
+  const name = val("s-name");
+  const body = { name, plan: $("s-plan").value, email: val("s-email"), phone: val("s-phone"), first_name: val("s-first"), middle_name: val("s-middle"), last_name: val("s-last"), login: val("s-login"), password: $("s-pw").value };
+  if (!(await commit(() => api("POST", "/schools/", body), (m) => { err.textContent = m; }))) return;
   render();
-  newSchoolId = created.id;
-  // The dialog stays open until the user closes it: it now offers the next step.
+  $("school-form").reset();
   $("school-form").hidden = true;
   $("school-done").hidden = false;
-  $("school-done-text").textContent = `${name} is ready. It has no log ins yet. Add its school admin next.`;
-  $("school-done-admin").focus();
+  $("school-done-text").textContent = `${name} is ready. Its school admin logs in as ${body.login} with the password you typed, then chooses a new one.`;
 });
-let newSchoolId = null;
-$("school-done-admin").addEventListener("click", () => { $("school-dialog").close(); openUserDialog(null, newSchoolId); });
 
 /* ---------- actions ---------- */
 const actionFailed = (m) => toast(m);

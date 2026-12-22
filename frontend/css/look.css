@@ -54,6 +54,18 @@ html[data-theme] .slip::before { content: none; }
 html[data-theme] .slip input:not([type=radio]), html[data-theme] .slip select, html[data-theme] .picked { background: var(--card); border-color: var(--line); }
 html[data-theme] .postbar { background: linear-gradient(180deg, transparent, var(--white) 30%); border-radius: 0 0 16px 16px; }
 
+/* password strength bar in signed-in forms */
+html[data-theme] .pw-health { display: grid; grid-template-columns: 1fr 3.5rem; align-items: center; gap: .75rem; margin-top: -.5rem; --level: var(--ink-soft); }
+html[data-theme] .pw-health .pw-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+html[data-theme] .pw-health i { height: 8px; border-radius: 4px; background: var(--line); }
+html[data-theme] .pw-health output { font-size: .9rem; font-weight: 700; color: var(--level); text-align: right; }
+html[data-theme] .pw-health[data-level="Low"] { --level: var(--bad); }
+html[data-theme] .pw-health[data-level="Good"] { --level: var(--warn); }
+html[data-theme] .pw-health[data-level="Best"] { --level: var(--ok); }
+html[data-theme] .pw-health[data-level="Low"] i:nth-child(1),
+html[data-theme] .pw-health[data-level="Good"] i:nth-child(-n+2),
+html[data-theme] .pw-health[data-level="Best"] i { background: var(--level); }
+
 /* paper is white with black ink, whatever the screen theme */
 @media print {
   html[data-theme] { --paper: #fff; --white: #fff; --card: #fff; --ink: #000; --ink-soft: #333; --line: #ccc; background: #fff; }
