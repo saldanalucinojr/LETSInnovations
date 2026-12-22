@@ -7,12 +7,25 @@
 .stage:focus-visible { outline: 3px solid #e3b04b; }
 .cube { display: block; --rx: -22deg; --ry: -32deg; position: relative; width: var(--s); height: var(--s); transform-style: preserve-3d; transform: rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .8s cubic-bezier(.2, 1.3, .35, 1); }
 .dragging .cube { transition: none; }
-.face { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap, 6px); padding: var(--gap, 6px); box-sizing: border-box; background: #0b1614; border-radius: var(--round, 18px); backface-visibility: hidden; }
-.face b { display: grid; place-items: center; border-radius: calc(var(--round, 18px) * .7); font-weight: 600; font-size: calc(var(--s) * .3); line-height: 1; color: #12252b; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .5), inset 0 -6px 14px rgba(0, 0, 0, .18); transition: transform .25s, filter .25s; }
-.face b:nth-child(1) { background: #fff; color: #1b6b63; }
-.face b:nth-child(2) { background: #ffefa0; }
-.face b:nth-child(3) { background: #ffcfd8; }
-.face b:nth-child(4) { background: #1b6b63; color: #fff; }
+/* robot core: dark chip modules on a circuit board, lit edges, one amber power module */
+.face { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap, 8px); padding: var(--gap, 8px); box-sizing: border-box; border: 1px solid #2ee6d0; border-radius: var(--round, 8px); backface-visibility: hidden;
+  background: repeating-linear-gradient(90deg, rgba(46, 230, 208, .22) 0 1px, transparent 1px 14px), repeating-linear-gradient(0deg, rgba(46, 230, 208, .22) 0 1px, transparent 1px 14px), #071219; box-shadow: 0 0 18px rgba(46, 230, 208, .35); }
+/* the core where the four modules meet */
+.face::after { content: ""; position: absolute; top: 50%; left: 50%; width: calc(var(--s) * .11); aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%) translateZ(1px);
+  background: radial-gradient(circle, #fff 0 18%, #2ee6d0 32%, #06222a 48% 62%, #2ee6d0 66% 74%, transparent 76%); box-shadow: 0 0 12px #2ee6d0; }
+.face b { --led: #2ee6d0; display: grid; place-items: center; font-family: "Orbitron", "Outfit", sans-serif; font-weight: 800; font-size: calc(var(--s) * .25); line-height: 1; color: #d9fffa; text-shadow: 0 0 10px var(--led), 0 0 2px var(--led);
+  clip-path: polygon(14% 0, 100% 0, 100% 86%, 86% 100%, 0 100%, 0 14%);
+  background: linear-gradient(150deg, #24414d, #0d1e27 55%, #081218); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--led) 75%, transparent), inset 0 0 18px color-mix(in srgb, var(--led) 35%, transparent); transition: transform .25s, filter .25s; }
+.face b:nth-child(4) { --led: #ffb020; color: #fff3d6; }
+@media (prefers-reduced-motion: no-preference) {
+  /* the modules power on in turn: L, E, T, S */
+  .face b { animation: boot 4s ease-in-out infinite; }
+  .face b:nth-child(2) { animation-delay: .25s; }
+  .face b:nth-child(3) { animation-delay: .5s; }
+  .face b:nth-child(4) { animation-delay: .75s; }
+}
+/* only the glow pulses, so the letters stay readable all the time */
+@keyframes boot { 0%, 22%, 100% { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--led) 75%, transparent), inset 0 0 18px color-mix(in srgb, var(--led) 35%, transparent); } 9% { box-shadow: inset 0 0 0 3px var(--led), inset 0 0 36px var(--led); } }
 .stage:hover b { transform: translateZ(var(--pop, 14px)); }
 .stage:hover b:nth-child(2) { transition-delay: .05s; }
 .stage:hover b:nth-child(3) { transition-delay: .1s; }
@@ -31,5 +44,19 @@
 
 /* the small cube in a page header */
 .stage.mini { --s: clamp(40px, 5vw, 52px); --gap: 2px; --round: 8px; --pop: 3px; width: var(--s); height: var(--s); perspective: 420px; flex: none; margin-right: .3rem; }
-.mini .face b { font-size: calc(var(--s) * .34); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); }
+.mini .face { background: #071219; box-shadow: 0 0 8px rgba(46, 230, 208, .45); }
+.mini .face::after { display: none; }
+.mini .face b { font-size: calc(var(--s) * .3); clip-path: none; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--led); }
 .rail .stage.mini { --s: 40px; }
+
+/* the name, set in the cube's own lettering: LETS lit like a module, Innovations as its readout underneath */
+.brand .wordmark.tech { display: grid; gap: .3rem; font-family: "Orbitron", "Outfit", sans-serif; line-height: 1; }
+.brand .wordmark.tech b { font-size: clamp(1.35rem, 2.4vw, 1.8rem); font-weight: 800; letter-spacing: .14em; color: #d9fffa; text-shadow: 0 0 10px rgba(46, 230, 208, .8); }
+.brand .wordmark.tech span { font-size: clamp(.62rem, 1.1vw, .8rem); font-weight: 500; letter-spacing: .12em; color: #2ee6d0; }
+html[data-theme="light"] .brand .wordmark.tech b { color: #073b39; text-shadow: none; }
+html[data-theme="light"] .brand .wordmark.tech span { color: #0b6f66; }
+/* the line under the name becomes a circuit trace ending in the amber module's light */
+.brand:has(.tech)::after { bottom: -6px; background: radial-gradient(circle at calc(100% - 3px) 50%, #ffb020 0 3px, transparent 4px), linear-gradient(90deg, #2ee6d0, rgba(46, 230, 208, .2)) center / 100% 2px no-repeat; height: 8px; }
+.rail .brand .wordmark.tech b { font-size: 1.3rem; }
+.rail .brand .wordmark.tech span { font-size: .64rem; }
+@media (min-width: 901px) { .rail-mini .brand .wordmark.tech { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }

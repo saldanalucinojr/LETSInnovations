@@ -102,7 +102,7 @@ function renderHead() {
   $("title").textContent = v.title;
   const s = state.school;
   $("subtitle").textContent = current === "dashboard" && s
-    ? (s.status === "Suspended" ? "This school is suspended. Contact LETS Solution to restore access." : `${s.name}. ${s.plan} plan.`)
+    ? (s.status === "Suspended" ? "This school is suspended. Contact LETS Innovations to restore access." : `${s.name}. ${s.plan} plan.`)
     : v.sub;
   $("add-student").hidden = $("add-parent").hidden = current !== "students";
   $("add-teacher").hidden = $("add-registrar").hidden = $("add-cashier").hidden = current !== "staff";

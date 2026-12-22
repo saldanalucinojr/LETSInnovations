@@ -1,4 +1,4 @@
-"""Create the PostgreSQL role and database for LETS Solution, write backend/.env, and test the connection.
+"""Create the PostgreSQL role and database for LETS Innovations, write backend/.env, and test the connection.
 
 Run from backend/:  uv run python scripts/create_database.py
 

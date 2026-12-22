@@ -101,7 +101,7 @@ REST_FRAMEWORK = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "LETS Solution API",
+    "TITLE": "LETS Innovations API",
     "DESCRIPTION": "School Information System. Super admin dashboard endpoints.",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
