@@ -55,7 +55,7 @@ export function makeAcademics(h) {
 
   const addYear = () => openForm({
     title: "Add school year", submit: "Add school year",
-    fields: [{ key: "name", label: "School year", what: "the school year, for example 2026-2027", placeholder: "2026-2027", required: true },
+    fields: [{ key: "name", label: "School year", what: "the school year, for example 2026-2027", placeholder: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`, required: true },
       { key: "is_current", label: "Make this the current school year", type: "check", value: !data.years.length }],
     save: async (v) => { const y = await api("POST", "/school/academics/years/", v); yearId = y.id; toast(`School year ${y.name} added`); },
   });

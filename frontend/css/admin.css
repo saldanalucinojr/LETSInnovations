@@ -82,6 +82,7 @@ h1 { margin: 0; font-size: clamp(1.7rem, 3vw, 2.3rem); font-weight: 500; letter-
 .toolbar { display: grid; grid-template-columns: minmax(0, 1fr) 180px 180px; gap: .75rem; margin-bottom: 1rem; }
 .toolbar label, #user-form label, #school-form label { display: grid; gap: .25rem; font-size: .92rem; font-weight: 500; }
 input, select { min-height: 42px; width: 100%; padding: .35rem .75rem; border: 1.5px solid #b9c1de; border-radius: 8px; background: var(--white); font-weight: 400; }
+input[type=checkbox] { width: 18px; height: 18px; min-height: 0; padding: 0; flex: none; }
 input:focus-visible, select:focus-visible { outline-offset: 0; border-color: var(--blue); }
 
 .table-wrap { background: var(--white); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }

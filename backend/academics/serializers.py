@@ -1,3 +1,6 @@
+import re
+
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -59,8 +62,21 @@ class YearWriteSerializer(serializers.Serializer):
     is_current = serializers.BooleanField(required=False)
 
     def validate_name(self, value):
-        value = value.strip()
-        clash = selectors.years_of(self.context["school_id"]).filter(name__iexact=value).exclude(pk=self.context.get("exclude_id"))
+        match = re.fullmatch(r"([0-9]{4}) *[-–] *([0-9]{4})", value.strip())
+        if not match:
+            raise serializers.ValidationError("Enter the school year as two years, for example 2026-2027.")
+        start, end = int(match[1]), int(match[2])
+        if not 2000 <= start <= 2099:
+            raise serializers.ValidationError("The first year must be between 2000 and 2099.")
+        if end != start + 1:
+            raise serializers.ValidationError(f"The second year must be {start + 1}, one year after {start}.")
+        value = f"{start}-{end}"
+        years, editing = selectors.years_of(self.context["school_id"]), self.context.get("exclude_id")
+        # An older year already on file can still be saved under its own name; only a new or renamed one must not be past.
+        this_year = timezone.localdate().year
+        if start < this_year and not years.filter(pk=editing, name=value).exists():
+            raise serializers.ValidationError(f"The school year cannot start before {this_year}.")
+        clash = years.filter(name__iexact=value).exclude(pk=editing)
         if clash.exists():
             raise serializers.ValidationError("This school year already exists.")
         return value

@@ -73,12 +73,14 @@ html[data-theme] .pw-health[data-level="Best"] i { background: var(--level); }
   .rail-top .rail-collapse { display: grid; place-items: center; position: absolute; top: 1.35rem; right: .9rem; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: rgba(255, 255, 255, .1); color: inherit; cursor: pointer; }
   .rail-top .rail-collapse:hover { background: rgba(255, 255, 255, .2); }
   .rail-collapse svg { width: 20px; height: 20px; }
+  .rail-top:has(.rail-collapse) .rail-school { padding-right: 2.6rem; }
   .shell.rail-mini { grid-template-columns: 100px minmax(0, 1fr); }
   .rail-mini .rail-top { display: grid; justify-items: center; gap: .75rem; padding: 1.35rem 0 .5rem; }
   .rail-mini .brand { font-size: 0; gap: 0; }
   .rail-mini .rail-collapse { position: static; }
   .rail-mini .chev { transform: translateX(29px) scaleX(-1); }
   .rail-mini .super-tag { display: none; }
+  .rail-mini .rail-school { display: none; }
   .rail-mini :is(.rail nav, .rail-bottom) { padding-inline: .6rem; }
   .rail-mini .nav-item { grid-template-columns: 24px; justify-content: center; min-height: 46px; align-content: center; }
   /* names stay readable to screen readers */

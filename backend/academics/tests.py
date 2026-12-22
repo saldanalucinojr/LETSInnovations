@@ -1,3 +1,6 @@
+from datetime import date
+from unittest import mock
+
 from rest_framework.test import APIClient
 
 from accounts import tests as base
@@ -8,6 +11,10 @@ BASE = "/api/v1/school/academics/"
 
 class AcademicsTestCase(base.ApiTestCase):
     def setUp(self):
+        # The tests use fixed school years; pin "today" so they keep passing in later years.
+        clock = mock.patch("academics.serializers.timezone.localdate", return_value=date(2025, 1, 1))
+        self.today = clock.start()
+        self.addCleanup(clock.stop)
         super().setUp()
         self.teacher_a = base.make_user("t@a.example", self.school_a, "Teacher")
         self.teacher_b = base.make_user("t@b.example", self.school_b, "Teacher")
@@ -24,6 +31,21 @@ class AcademicsTestCase(base.ApiTestCase):
 
 
 class YearTests(AcademicsTestCase):
+    def test_no_past_school_year_and_no_duplicate(self):
+        old = self.post("years/", {"name": "2025-2026"}).json()["id"]
+        self.today.return_value = date(2026, 12, 23)
+        self.assertIn("name", self.post("years/", {"name": "2024-2025"}).json())
+        self.assertEqual(self.post("years/", {"name": "2026-2027"}).status_code, 201)
+        self.assertIn("name", self.post("years/", {"name": "2026 - 2027"}).json())  # same year, typed differently
+        url = f"{BASE}years/{old}/"
+        self.assertEqual(self.client.patch(url, {"name": "2025-2026", "is_current": True}, format="json").status_code, 200)
+        self.assertEqual(self.client.patch(url, {"name": "2026-2027"}, format="json").status_code, 400)
+
+    def test_school_year_must_be_two_years_in_a_row(self):
+        for bad in ("2026", "2026-2028", "2027-2026", "1999-2000", "SY 2026-2027", "abcd-efgh"):
+            self.assertIn("name", self.post("years/", {"name": bad}).json(), bad)
+        self.assertEqual(self.post("years/", {"name": "2026 – 2027"}).json()["name"], "2026-2027")
+
     def test_first_year_is_current_and_only_one_stays_current(self):
         a = self.post("years/", {"name": "2025-2026"}).json()
         b = self.post("years/", {"name": "2026-2027", "is_current": True}).json()
