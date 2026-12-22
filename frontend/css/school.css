@@ -180,3 +180,13 @@ dialog.student { width: min(860px, calc(100vw - 1.5rem)); }
 /* add / edit staff */
 dialog.staff { width: min(600px, calc(100vw - 1.5rem)); }
 dialog.staff .st-names input { width: 100%; min-width: 0; }
+
+/* parent's children: search, then tick */
+.kids label[hidden] { display: none; }
+.kids input[type="search"] { width: 100%; }
+#u-kids-list { display: grid; gap: .35rem; max-height: 15rem; overflow-y: auto; margin-block: .5rem; }
+#u-kids-list label { display: flex; align-items: flex-start; gap: .6rem; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+#u-kids-list label:has(input:checked) { border-color: var(--navy-2); }
+#u-kids-list input { width: auto; min-height: 0; margin: .3rem 0 0; flex: none; }
+#u-kids-list span { display: grid; min-width: 0; }
+#u-kids-list span small { color: var(--ink-soft); }

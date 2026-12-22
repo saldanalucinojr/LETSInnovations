@@ -278,7 +278,11 @@
     <label>Contact number <input id="u-contact" type="tel" autocomplete="off" maxlength="40"></label>
     <label>Email or username <input id="u-email" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
     <label id="u-role-label">Role <select id="u-role" required></select></label>
-    <fieldset class="kids" id="u-kids" hidden><legend>Children</legend><div id="u-kids-list"></div><small class="hint">Tick the students this parent can see. You can add the parent without any.</small></fieldset>
+    <fieldset class="kids" id="u-kids" hidden><legend>Children</legend>
+      <label for="u-kids-q">Find a student by ID number or name</label>
+      <input id="u-kids-q" type="search" autocomplete="off" placeholder="For example: 2026-001 or Santos">
+      <div id="u-kids-list"></div>
+      <small class="hint" id="u-kids-note" role="status"></small></fieldset>
     <p class="form-error" id="user-error" role="alert"></p>
     <div class="dlg-actions">
       <button class="btn btn-outline" type="button" data-close>Cancel</button>
