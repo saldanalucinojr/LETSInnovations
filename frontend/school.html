@@ -280,17 +280,30 @@
   </form>
 </dialog>
 
-<dialog id="student-dialog" aria-labelledby="student-title">
+<dialog id="student-dialog" class="student" aria-labelledby="student-title">
   <form id="student-form" novalidate>
     <h2 id="student-title">Add student</h2>
-    <label>Full name <input id="st-name" required autocomplete="off"></label>
-    <label>Student number <input id="st-no" required autocomplete="off"></label>
-    <label>Grade <select id="st-grade"></select></label>
-    <label>Section <select id="st-section"></select></label>
-    <label>Guardian name <input id="st-guardian" autocomplete="off"></label>
-    <label>Guardian phone <input id="st-phone" autocomplete="off" inputmode="tel"></label>
-    <label id="st-login-label">Student log in name <input id="st-login" autocomplete="off" autocapitalize="none" spellcheck="false">
-      <small class="hint">Optional. An email or username. The student gets their own dashboard. Leave empty for no log in.</small></label>
+    <div class="st-cols">
+      <fieldset>
+        <legend>Student</legend>
+        <label>Student ID number <input id="st-no" required autocomplete="off" maxlength="32"></label>
+        <div class="st-names">
+          <label>Last name <input id="st-last" required autocomplete="off" maxlength="70"></label>
+          <label>First name <input id="st-first" required autocomplete="off" maxlength="70"></label>
+          <label>Middle name <input id="st-middle" autocomplete="off" maxlength="70"></label>
+        </div>
+        <label>Contact number <input id="st-contact" type="tel" autocomplete="off" maxlength="40"></label>
+        <label id="st-login-label">Student log in name <input id="st-login" autocomplete="off" autocapitalize="none" spellcheck="false">
+          <small class="hint">Optional. An email or username. The student gets their own dashboard. Leave empty for no log in.</small></label>
+      </fieldset>
+      <fieldset>
+        <legend>Class and guardian</legend>
+        <label>Grade <select id="st-grade"></select></label>
+        <label>Section <select id="st-section"></select></label>
+        <label>Guardian name <input id="st-guardian" autocomplete="off" maxlength="150"></label>
+        <label>Guardian phone <input id="st-phone" type="tel" autocomplete="off" maxlength="40"></label>
+      </fieldset>
+    </div>
     <p class="form-error" id="student-error" role="alert"></p>
     <div class="dlg-actions">
       <button class="btn btn-outline" type="button" data-close>Cancel</button>

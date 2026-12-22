@@ -3,7 +3,7 @@ from decimal import Decimal
 from rest_framework import serializers
 
 from accounts import selectors as accounts_selectors
-from accounts.serializers import LoginIdField
+from accounts.serializers import LoginIdField, full_name
 
 from . import selectors
 from drf_spectacular.utils import extend_schema_field
@@ -29,12 +29,17 @@ class StudentSerializer(SectionFields):
 
     class Meta:
         model = Student
-        fields = ["id", "student_no", "name", "grade", "guardian_name", "guardian_phone", "status", "total_paid", "login", "user_id", "parent", "section", "section_name"]
+        fields = ["id", "student_no", "name", "first_name", "middle_name", "last_name", "contact_number", "grade", "guardian_name", "guardian_phone", "status", "total_paid", "login", "user_id", "parent", "section", "section_name"]
 
 
 class StudentWriteSerializer(serializers.Serializer):
     student_no = serializers.CharField(max_length=32)
-    name = serializers.CharField(max_length=150)
+    name = serializers.CharField(max_length=150, required=False)  # or the three parts below, which build it
+    first_name = serializers.CharField(max_length=70, required=False)
+    middle_name = serializers.CharField(max_length=70, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=70, required=False)
+    contact_number = serializers.RegexField(r"^\+?[0-9][0-9 ()-]{5,22}[0-9]$", max_length=40, required=False, allow_blank=True,
+                                            error_messages={"invalid": "Enter a phone number, like +63 912 345 6789."})
     grade = serializers.ChoiceField(choices=GRADE_LEVELS, required=False, allow_blank=True)
     guardian_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
     guardian_phone = serializers.RegexField(r"^\+?[0-9][0-9 ()-]{5,22}[0-9]$", max_length=40, required=False, allow_blank=True,
@@ -48,6 +53,14 @@ class StudentWriteSerializer(serializers.Serializer):
         return value
 
     def validate(self, attrs):
+        if {"first_name", "middle_name", "last_name"} & attrs.keys():
+            missing = {k: "This field is required." for k in ("first_name", "last_name") if not attrs.get(k)}
+            if missing:
+                raise serializers.ValidationError(missing)
+            attrs.setdefault("middle_name", "")
+            attrs["name"] = full_name(attrs["first_name"], attrs["middle_name"], attrs["last_name"])
+        elif "name" not in attrs and not self.context.get("student_id"):
+            raise serializers.ValidationError({k: "This field is required." for k in ("first_name", "last_name")})
         if "grade" in attrs and "section" not in attrs and self.context.get("student_id"):
             old = Student.objects.filter(pk=self.context["student_id"]).select_related("section").first()
             if old and old.section_id and old.section.grade_level != attrs["grade"]:
@@ -64,7 +77,7 @@ class TeacherStudentSerializer(SectionFields):
 
     class Meta:
         model = Student
-        fields = ["id", "student_no", "name", "grade", "guardian_name", "guardian_phone", "status", "section", "section_name"]
+        fields = ["id", "student_no", "name", "first_name", "middle_name", "last_name", "contact_number", "grade", "guardian_name", "guardian_phone", "status", "section", "section_name"]
 
 
 class StaffStudentWriteSerializer(StudentWriteSerializer):
@@ -88,7 +101,6 @@ class StaffStudentWriteSerializer(StudentWriteSerializer):
             grade = attrs["grade"] if "grade" in attrs else (Student.objects.filter(pk=self.context.get("student_id")).values_list("grade", flat=True).first() or "")
             if grade != section.grade_level:
                 raise serializers.ValidationError({"section": f"{section.grade_level} {section.name} is a section of {section.grade_level}. Set the student's grade level to {section.grade_level} first."})
-            return attrs
         return super().validate(attrs)
 
 

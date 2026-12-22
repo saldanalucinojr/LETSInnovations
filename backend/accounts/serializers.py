@@ -35,6 +35,12 @@ class PasswordChangeSerializer(serializers.Serializer):
     current_password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True, required=False)  # not needed at the first log in
 
 
+def full_name(first, middle, last):
+    """"Maria D. Santos": the one name shown everywhere, built from the three parts."""
+    initial = middle.lstrip(". ")[:1].upper()
+    return " ".join(filter(None, [first, initial and f"{initial}.", last]))
+
+
 class SignupSerializer(serializers.Serializer):
     first_name = serializers.CharField(max_length=70)
     middle_name = serializers.CharField(max_length=70, required=False, allow_blank=True, default="")
@@ -49,8 +55,7 @@ class SignupSerializer(serializers.Serializer):
     password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
 
     def validate(self, data):
-        initial = data["middle_name"].lstrip(". ")[:1].upper()
-        data["name"] = " ".join(filter(None, [data["first_name"], initial and f"{initial}.", data["last_name"]]))
+        data["name"] = full_name(data["first_name"], data["middle_name"], data["last_name"])
         return data
 
     def validate_school_name(self, value):

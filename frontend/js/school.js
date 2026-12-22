@@ -2,7 +2,7 @@
 import { api, ApiError } from "./api.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
-import { GRADES, setGrade } from "./grades.js";
+import { GRADES, nameParts, setGrade } from "./grades.js";
 import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
@@ -390,7 +390,7 @@ function openStudentDialog(s = null) {
   editingStudent = s;
   $("student-title").textContent = $("student-submit").textContent = s ? "Save changes" : "Add student";
   if (s) $("student-title").textContent = "Edit student";
-  $("st-name").value = s?.name ?? ""; $("st-no").value = s?.student_no ?? "";
+  [$("st-last").value, $("st-first").value, $("st-middle").value] = nameParts(s); $("st-contact").value = s?.contact_number ?? ""; $("st-no").value = s?.student_no ?? "";
   $("st-guardian").value = s?.guardian_name ?? ""; $("st-phone").value = s?.guardian_phone ?? ""; $("st-login").value = "";
   setGrade($("st-grade"), s?.grade ?? "");
   const yr = new Map((state.academics?.years ?? []).map((y) => [y.id, y.name]));
@@ -398,17 +398,19 @@ function openStudentDialog(s = null) {
   $("st-login-label").hidden = !!s; // a log in is set when the student is added; afterwards use Reset password
   $("student-error").textContent = "";
   $("student-dialog").showModal();
-  $("st-name").focus();
+  $("st-no").focus();
 }
 $("add-student").addEventListener("click", () => openStudentDialog());
 $("student-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = $("student-error");
-  const name = $("st-name").value.trim(), no = $("st-no").value.trim(), login = $("st-login").value.trim();
-  if (!name) { err.textContent = "Enter the student’s full name."; $("st-name").focus(); return; }
-  if (!no) { err.textContent = "Enter the student number."; $("st-no").focus(); return; }
+  const no = $("st-no").value.trim(), login = $("st-login").value.trim();
+  const last = $("st-last").value.trim(), first = $("st-first").value.trim(), name = `${first} ${last}`;
+  if (!no) { err.textContent = "Enter the student ID number."; $("st-no").focus(); return; }
+  if (!last) { err.textContent = "Enter the student’s last name."; $("st-last").focus(); return; }
+  if (!first) { err.textContent = "Enter the student’s first name."; $("st-first").focus(); return; }
   if (login && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(login) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(login)) { err.textContent = "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."; $("st-login").focus(); return; }
-  const body = { name, student_no: no, grade: $("st-grade").value.trim(), guardian_name: $("st-guardian").value.trim(), guardian_phone: $("st-phone").value.trim(), section: $("st-section").value ? Number($("st-section").value) : null };
+  const body = { student_no: no, last_name: last, first_name: first, middle_name: $("st-middle").value.trim(), contact_number: $("st-contact").value.trim(), grade: $("st-grade").value.trim(), guardian_name: $("st-guardian").value.trim(), guardian_phone: $("st-phone").value.trim(), section: $("st-section").value ? Number($("st-section").value) : null };
   if (login && !editingStudent) body.login = login;
   let created;
   if (!(await commit(async () => {

@@ -1,7 +1,7 @@
 // Registrar dashboard. Registrars keep student profiles; the API never gives them payment details.
 import { api, ApiError } from "./api.js";
 import { lockDialog } from "./dialogs.js";
-import { GRADES, setGrade } from "./grades.js";
+import { GRADES, setGrade, nameParts } from "./grades.js";
 import { bars, icon, statCards } from "./charts.js";
 import { $, el, plural, drawNav, soonCard, setHead, kv } from "./portal-kit.js";
 
@@ -109,12 +109,18 @@ const profile = () => [el("section", { class: "panel" }, el("div", { class: "pan
 
 /* ---------- add / edit dialog ---------- */
 const field = (id, label, extra = {}) => el("label", {}, label, el("input", { id, autocomplete: "off", ...extra }));
-const dialog = el("dialog", { "aria-labelledby": "rg-title" },
+const dialog = el("dialog", { class: "student", "aria-labelledby": "rg-title" },
   el("form", { id: "rg-form", novalidate: true },
     el("h2", { id: "rg-title" }),
-    field("rg-name", "Full name", { required: true }), field("rg-no", "Student number", { required: true }), el("label", {}, "Grade", el("select", { id: "rg-grade" })),
-    field("rg-guardian", "Guardian name"), field("rg-phone", "Guardian phone", { inputmode: "tel" }),
-    el("label", { id: "rg-status-label" }, "Status", el("select", { id: "rg-status" }, el("option", {}, "Active"), el("option", {}, "Inactive"))),
+    el("div", { class: "st-cols" },
+      el("fieldset", {}, el("legend", {}, "Student"),
+        field("rg-no", "Student ID number", { required: true, maxlength: 32 }),
+        el("div", { class: "st-names" }, field("rg-last", "Last name", { required: true, maxlength: 70 }), field("rg-first", "First name", { required: true, maxlength: 70 }), field("rg-middle", "Middle name", { maxlength: 70 })),
+        field("rg-contact", "Contact number", { type: "tel", maxlength: 40 })),
+      el("fieldset", {}, el("legend", {}, "Class and guardian"),
+        el("label", {}, "Grade", el("select", { id: "rg-grade" })),
+        field("rg-guardian", "Guardian name"), field("rg-phone", "Guardian phone", { inputmode: "tel" }),
+        el("label", { id: "rg-status-label" }, "Status", el("select", { id: "rg-status" }, el("option", {}, "Active"), el("option", {}, "Inactive"))))),
     el("p", { class: "form-error", id: "rg-error", role: "alert" }),
     el("div", { class: "dlg-actions" }, el("button", { class: "btn btn-outline", type: "button", "data-close": true }, "Cancel"), el("button", { class: "btn", type: "submit", id: "rg-submit" }))));
 document.body.append(dialog);
@@ -125,25 +131,26 @@ async function openDialog(s) {
   $("rg-title").textContent = s ? "Edit student" : "Add student";
   $("rg-submit").textContent = s ? "Save changes" : "Add student";
   $("rg-status-label").hidden = !s;
-  $("rg-name").value = s?.name ?? ""; $("rg-no").value = s?.student_no ?? ""; setGrade($("rg-grade"), s?.grade ?? "");
+  [$("rg-last").value, $("rg-first").value, $("rg-middle").value] = nameParts(s); $("rg-contact").value = s?.contact_number ?? ""; $("rg-no").value = s?.student_no ?? ""; setGrade($("rg-grade"), s?.grade ?? "");
   $("rg-guardian").value = s?.guardian_name ?? ""; $("rg-phone").value = s?.guardian_phone ?? ""; $("rg-status").value = s?.status ?? "Active";
   $("rg-error").textContent = "";
   dialog.showModal();
-  $("rg-name").focus();
+  $("rg-no").focus();
 }
 $("rg-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = $("rg-error");
-  const body = { name: $("rg-name").value.trim(), student_no: $("rg-no").value.trim(), grade: $("rg-grade").value.trim(), guardian_name: $("rg-guardian").value.trim(), guardian_phone: $("rg-phone").value.trim() };
+  const body = { last_name: $("rg-last").value.trim(), first_name: $("rg-first").value.trim(), middle_name: $("rg-middle").value.trim(), contact_number: $("rg-contact").value.trim(), student_no: $("rg-no").value.trim(), grade: $("rg-grade").value.trim(), guardian_name: $("rg-guardian").value.trim(), guardian_phone: $("rg-phone").value.trim() };
   if (editing) body.status = $("rg-status").value;
-  if (!body.name) { err.textContent = "Enter the student’s full name."; $("rg-name").focus(); return; }
-  if (!body.student_no) { err.textContent = "Enter the student number."; $("rg-no").focus(); return; }
+  if (!body.student_no) { err.textContent = "Enter the student ID number."; $("rg-no").focus(); return; }
+  if (!body.last_name) { err.textContent = "Enter the student’s last name."; $("rg-last").focus(); return; }
+  if (!body.first_name) { err.textContent = "Enter the student’s first name."; $("rg-first").focus(); return; }
   try {
     if (editing) await api("PATCH", `/portal/registrar/students/${editing.id}/`, body);
     else await api("POST", "/portal/registrar/students/", body);
   } catch (x) { err.textContent = x instanceof ApiError ? x.message : "Could not reach the server. Check your connection and try again."; return; }
   dialog.close();
-  const toastMsg = editing ? `Saved changes to ${body.name}` : `Added ${body.name}`;
+  const toastMsg = editing ? `Saved changes to ${body.first_name} ${body.last_name}` : `Added ${body.first_name} ${body.last_name}`;
   await show();
   announce(toastMsg);
 });

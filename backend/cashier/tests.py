@@ -128,6 +128,30 @@ class StudentTests(CashierTestCase):
         self.assertEqual(self.pay().status_code, 400)
 
 
+class StudentNamePartsTests(CashierTestCase):
+    urls = (("/api/v1/school/students/", "admin"), ("/api/v1/portal/registrar/students/", "registrar"))
+
+    def test_admin_and_registrar_store_the_parts_and_contact_number(self):
+        users = {"admin": self.admin_a, "registrar": base.make_user("reg@a.example", self.school_a, "Registrar")}
+        for n, (url, who) in enumerate(self.urls):
+            client = self.admin_client(users[who])
+            r = client.post(url, {"student_no": f"N-{n}", "first_name": "Maria", "middle_name": "dizon", "last_name": "Santos", "contact_number": "+63 912 345 6789"}, format="json")
+            self.assertEqual(r.status_code, 201, r.content)
+            s = Student.objects.get(student_no=f"N-{n}")
+            self.assertEqual((s.name, s.first_name, s.middle_name, s.last_name, s.contact_number), ("Maria D. Santos", "Maria", "dizon", "Santos", "+63 912 345 6789"))
+            bad = client.post(url, {"student_no": f"M-{n}", "contact_number": "call me"}, format="json")
+            self.assertIn("contact_number", bad.json())
+            self.assertIn("first_name", client.post(url, {"student_no": f"M-{n}"}, format="json").json())
+            self.assertIn("last_name", client.patch(f"{url}{s.pk}/", {"first_name": "Mia"}, format="json").json())
+
+    def test_a_typed_full_name_clears_stale_parts(self):
+        Student.objects.filter(pk=self.stu_a.pk).update(first_name="Ana", last_name="Cruz")
+        r = self.client.patch(f"/api/v1/cashier/students/{self.stu_a.pk}/", {"name": "Ana Reyes"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.stu_a.refresh_from_db()
+        self.assertEqual((self.stu_a.name, self.stu_a.first_name, self.stu_a.last_name), ("Ana Reyes", "", ""))
+
+
 class PaymentTests(CashierTestCase):
     def test_post_payment_numbers_receipts_per_school(self):
         first, second = self.pay().json(), self.pay().json()

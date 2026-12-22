@@ -16,7 +16,11 @@ class Student(models.Model):
 
     school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="students")
     student_no = models.CharField(max_length=32)
-    name = models.CharField(max_length=150)
+    name = models.CharField(max_length=150)  # what is shown everywhere
+    first_name = models.CharField(max_length=70, blank=True, default="")
+    middle_name = models.CharField(max_length=70, blank=True, default="")
+    last_name = models.CharField(max_length=70, blank=True, default="")
+    contact_number = models.CharField(max_length=40, blank=True, default="")
     grade = models.CharField(max_length=50, blank=True)
     guardian_name = models.CharField(max_length=150, blank=True)
     guardian_phone = models.CharField(max_length=40, blank=True)

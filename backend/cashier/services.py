@@ -31,6 +31,9 @@ def create_student_with_login(*, actor, login=None, **data):
     temporary = None
     if login:
         user, temporary = account_services.create_school_user(actor=actor, name=student.name, email=login, school=actor.school, role=roles.STUDENT)
+        for part in ("first_name", "middle_name", "last_name"):
+            setattr(user, part, getattr(student, part))
+        user.save(update_fields=["first_name", "middle_name", "last_name"])
         student.user = user
         student.save(update_fields=["user"])
     return student, temporary
@@ -86,6 +89,8 @@ def link_parent(*, school_id, parent, student_ids):
 
 @transaction.atomic
 def update_student(*, student, data):
+    if "first_name" not in data and data.get("name", student.name) != student.name:
+        data = {**data, "first_name": "", "middle_name": "", "last_name": ""}  # a typed full name makes the parts stale
     for key, value in data.items():
         setattr(student, key, value)
     student.save()

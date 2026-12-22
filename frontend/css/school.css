@@ -165,3 +165,14 @@ button.period:hover { box-shadow: 0 0 0 2px var(--navy) inset; }
 
 .grade-in.changed { background: #fff3c4; outline: 2px solid #e2b93b; }
 .tt-bar .btn { display: inline-flex; align-items: center; gap: .4rem; align-self: flex-end; }
+
+/* add / edit student: landscape, two columns */
+dialog.student { width: min(860px, calc(100vw - 1.5rem)); }
+.st-cols { display: grid; grid-template-columns: 3fr 2fr; gap: 1.5rem; align-items: start; }
+.st-cols fieldset { display: grid; gap: 1rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.st-cols legend { width: 100%; margin-bottom: .75rem; padding: 0 0 .4rem; border-bottom: 2px solid var(--line); font-weight: 600; }
+.st-cols label { align-content: start; min-width: 0; }
+.st-cols input, .st-cols select { width: 100%; min-width: 0; }
+.st-names { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+@media (max-width: 720px) { .st-cols { grid-template-columns: 1fr; } }
+@media (max-width: 460px) { .st-names { grid-template-columns: 1fr; } }
