@@ -67,10 +67,10 @@ function authLost(e) {
 /* ---------- views ---------- */
 const VIEWS = {
   dash: { title: "Dashboard", sub: "Daily collection and financial overview", icon: "grid" },
-  students: { title: "Student Accounts", sub: "Search students and see what each has paid", icon: "search" },
   pay: { title: "Payment Collection", sub: "Record tuition and other school payments", icon: "receipt" },
   payments: { title: "Payment History", sub: "View previous student transactions", icon: "history" },
   receipts: { title: "Official Receipts", sub: "Generate, print and reprint receipts", icon: "file" },
+  students: { title: "Student Accounts", sub: "Search students and see what each has paid", icon: "search" },
   fees: { title: "Fee Management", sub: "View tuition fees and payment schedules", icon: "wallet", soon: "Fee Management is not built yet. It will hold your tuition fees and payment schedules. Until then, enter the amount on Payment Collection.", go: ["pay", "Open Payment Collection"] },
   report: { title: "Reports", sub: "Pick a date, view the details, print or download", icon: "clipboard" },
   announcements: { title: "Announcements", sub: "View school announcements", icon: "bell", soon: "Announcements are not built yet. Notices from your school will appear here.", go: ["dash", "Back to the dashboard"] },

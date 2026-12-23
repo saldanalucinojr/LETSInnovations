@@ -47,6 +47,10 @@ html[data-theme] dialog { background: rgba(255, 255, 255, .9); color: var(--ink)
 html[data-theme="dark"] dialog { background: rgba(18, 24, 31, .86); }
 html[data-theme] dialog::backdrop { background: rgba(3, 4, 7, .45); }
 html[data-theme="dark"] option { background: #141a21; color: #eef3f1; }
+/* group headings in a drop-down ("One section"): without these they are pale text on a white row */
+html[data-theme="dark"] optgroup { background: #0b1117; color: #2ee6d0; font-style: normal; font-weight: 700; }
+html[data-theme="dark"] optgroup option { font-weight: 400; }
+html[data-theme="dark"] option:checked { background: #1f6f66; color: #fff; font-weight: 600; }
 
 /* the payment form joins the glass; its scalloped paper edge goes */
 html[data-theme] .slip { background: var(--card); border: 1px solid var(--edge); border-radius: 16px; box-shadow: var(--shade); }
