@@ -277,8 +277,7 @@ $("pay-form").addEventListener("submit", async (e) => {
 /* ---------- receipts ---------- */
 function buildSlip(p) {
   const row = ([k, v], cls = "") => el("div", { class: cls }, el("dt", {}, k), el("dd", {}, v));
-  const tail = [["Paid by", p.method], ["Received by", p.received_by || "-"]];
-  if (p.note) tail.push(["Note", p.note]);
+  const tail = [["Received by", p.received_by || "-"], ...(p.note ? [["Paid by", p.note]] : []), ["Mode of payment", p.method]];
   const rule = () => el("hr", { class: "receipt-rule" });
   return el("div", { class: "receipt thermal" },
     el("p", { class: "receipt-school" }, data.summary.school),
@@ -331,7 +330,7 @@ function renderPayments() {
     el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `No. ${p.student_no}`)),
     el("td", { "data-label": "For" }, summary(p)),
     el("td", { class: `num ${p.status === "Voided" ? "void-amt" : ""}`, "data-label": "Amount" }, fmt(p.amount)),
-    el("td", { "data-label": "Paid by" }, p.method),
+    el("td", { "data-label": "Mode of payment" }, p.method),
     el("td", { "data-label": "Date" }, when(p.created_at)),
     el("td", { "data-label": "Status" }, el("span", { class: `status status-${p.status}` }, p.status)),
     el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
@@ -480,7 +479,7 @@ function renderReport() {
     el("td", { "data-label": "Receipt" }, p.receipt),
     el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `No. ${p.student_no}`)),
     el("td", { "data-label": "Date and time" }, when(p.created_at)),
-    el("td", { "data-label": "Paid by" }, p.method),
+    el("td", { "data-label": "Mode of payment" }, p.method),
     el("td", { "data-label": "Status" }, el("span", { class: `status status-${p.status}` }, p.status)),
     el("td", { class: `num ${p.status === "Voided" ? "void-amt" : ""}`, "data-label": "Amount" }, fmt(p.amount)))));
   $("rp-empty").hidden = r.payments.length > 0;
@@ -492,9 +491,9 @@ function reportDoc() {
     title: "Collection report", lines: [r.school, periodText(r)],
     summary: [["Collected", fmt(r.total)], ["Receipts", String(r.count)], ["Voided", String(r.voided)]],
     tables: [
-      ...(r.by_method.length ? [{ heading: "By payment method", head: ["Method", "Receipts", "Amount"], rows: r.by_method.map((m) => [m.method, String(m.count), Number(m.total)]), right: [1, 2] }] : []),
+      ...(r.by_method.length ? [{ heading: "By mode of payment", head: ["Mode of payment", "Receipts", "Amount"], rows: r.by_method.map((m) => [m.method, String(m.count), Number(m.total)]), right: [1, 2] }] : []),
       ...(r.by_category.length ? [{ heading: "By type of payment", head: ["Type", "Receipts", "Amount"], rows: r.by_category.map((c) => [c.category, String(c.count), Number(c.total)]), right: [1, 2] }] : []),
-      { heading: "Receipts", head: ["Receipt", "Student", "Date and time", "Paid by", "Status", "Amount"], right: [5],
+      { heading: "Receipts", head: ["Receipt", "Student", "Date and time", "Mode of payment", "Status", "Amount"], right: [5],
         rows: r.payments.map((p) => [p.receipt, p.student_name, when(p.created_at), p.method, p.status, Number(p.amount)]) },
     ],
   };

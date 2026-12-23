@@ -138,13 +138,13 @@
           </div>
 
           <fieldset class="field step">
-            <legend>Paid by <span class="picked-name" id="method-name">Cash</span></legend>
+            <legend>Mode of payment <span class="picked-name" id="method-name">Cash</span></legend>
             <div class="chips" id="methods"></div>
           </fieldset>
 
           <div class="field">
-            <label for="note">Note for the whole receipt (optional)</label>
-            <input id="note" maxlength="200" autocomplete="off" placeholder="For example: paid by the aunt">
+            <label for="note">Paid by (optional)</label>
+            <input id="note" maxlength="200" autocomplete="off" placeholder="For example: Maria Santos, aunt">
           </div>
 
           <div class="postbar">
@@ -194,7 +194,7 @@
           <caption class="sr">Payments</caption>
           <thead><tr>
             <th scope="col">Receipt</th><th scope="col">Student</th><th scope="col">For</th><th scope="col" class="num">Amount</th>
-            <th scope="col">Paid by</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col"><span class="sr">Actions</span></th>
+            <th scope="col">Mode of payment</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col"><span class="sr">Actions</span></th>
           </tr></thead>
           <tbody id="pay-rows"></tbody>
         </table>
@@ -267,12 +267,12 @@
       <dl class="stats" id="rp-stats"></dl>
       <div class="panels even">
         <section class="panel" aria-labelledby="rp-c-h"><div class="panel-head"><h2 id="rp-c-h">By type of payment</h2></div><div id="rp-cats"></div></section>
-        <section class="panel" aria-labelledby="rp-m-h"><div class="panel-head"><h2 id="rp-m-h">By payment method</h2></div><div id="rp-methods"></div></section>
+        <section class="panel" aria-labelledby="rp-m-h"><div class="panel-head"><h2 id="rp-m-h">By mode of payment</h2></div><div id="rp-methods"></div></section>
       </div>
       <div class="table-wrap">
         <table class="single">
           <caption class="sr">Receipts in this period</caption>
-          <thead><tr><th scope="col">Receipt</th><th scope="col">Student</th><th scope="col">Date and time</th><th scope="col">Paid by</th><th scope="col">Status</th><th scope="col" class="num">Amount</th></tr></thead>
+          <thead><tr><th scope="col">Receipt</th><th scope="col">Student</th><th scope="col">Date and time</th><th scope="col">Mode of payment</th><th scope="col">Status</th><th scope="col" class="num">Amount</th></tr></thead>
           <tbody id="rp-rows"></tbody>
         </table>
         <div id="rp-empty" class="empty" hidden><p>No receipts in this period.</p></div>

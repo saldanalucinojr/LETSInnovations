@@ -261,7 +261,7 @@ function renderPayments() {
     el("td", {}, el("span", { class: "u-name" }, p.receipt), el("span", { class: "u-email" }, when(p.created_at))),
     el("td", { "data-label": "Student" }, p.student_name),
     el("td", { class: "items-cell", "data-label": "Items" }, p.items.map((i) => i.description ? `${i.category} (${i.description})` : i.category).join(", ")),
-    el("td", { "data-label": "Method" }, p.method),
+    el("td", { "data-label": "Mode of payment" }, p.method),
     el("td", { "data-label": "Received by" }, p.received_by || "Unknown"),
     el("td", { "data-label": "Status" }, el("span", { class: `status status-${p.status}`, title: p.void_reason || null }, p.status)),
     el("td", { class: "num", "data-label": "Amount" }, money(p.amount)))));

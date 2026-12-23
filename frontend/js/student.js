@@ -69,12 +69,12 @@ function payments() {
   const rows = rec.payments.map((p) => el("tr", {},
     el("td", {}, el("span", { class: "u-name" }, p.receipt), el("span", { class: "u-email" }, when(p.created_at))),
     el("td", { class: "items-cell", "data-label": "Items" }, p.items.map((i) => i.description ? `${i.category} (${i.description})` : i.category).join(", ")),
-    el("td", { "data-label": "Method" }, p.method),
+    el("td", { "data-label": "Mode of payment" }, p.method),
     el("td", { "data-label": "Status" }, el("span", { class: `status status-${p.status}`, title: p.void_reason || null }, p.status)),
     el("td", { class: "num", "data-label": "Amount" }, money(p.amount))));
   return [stats,
     rows.length ? el("div", { class: "table-wrap" }, el("table", { class: "single" }, el("caption", { class: "sr" }, "Payments"),
-      el("thead", {}, el("tr", {}, ...["Receipt", "Items", "Method", "Status", "Amount"].map((h, i) => el("th", { scope: "col", class: i === 4 ? "num" : null }, h)))), el("tbody", {}, ...rows)))
+      el("thead", {}, el("tr", {}, ...["Receipt", "Items", "Mode of payment", "Status", "Amount"].map((h, i) => el("th", { scope: "col", class: i === 4 ? "num" : null }, h)))), el("tbody", {}, ...rows)))
       : el("p", { class: "read-note" }, "No payments yet. They appear here after the school office posts them."),
     el("p", { class: "read-note" }, "Balances and amounts due are not tracked yet. This shows what the school has received.")];
 }
