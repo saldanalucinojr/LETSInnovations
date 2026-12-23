@@ -17,7 +17,7 @@ export function weekGrid(slots, { line, onPick } = {}) {
   const today = (new Date().getDay() + 6) % 7;
   const days = DAYS.map((name, i) => ({ name, i, rows: slots.filter((s) => s.day === i).sort((a, b) => a.start_time.localeCompare(b.start_time)) }))
     .filter((d) => d.i < 5 || d.rows.length);
-  return el("div", { class: "week", role: "list" }, ...days.map((d) => el("section", { class: `week-day${d.i === today ? " today" : ""}`, role: "listitem", "aria-label": d.name },
+  return el("div", { class: "week", role: "list" }, ...days.map((d) => el("section", { class: "week-day", role: "listitem", "aria-label": d.name },
     el("h3", {}, d.name, d.i === today ? el("small", {}, "Today") : ""),
     ...(d.rows.length ? d.rows.map((s) => {
       const inner = [el("strong", {}, s.subject_name), el("span", { class: "when" }, span(s)), el("span", { class: "meta" }, [line?.(s), s.room && `Room ${s.room}`].filter(Boolean).join(", "))];

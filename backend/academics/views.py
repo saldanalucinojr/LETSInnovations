@@ -160,14 +160,16 @@ def _conflict(e):
 class SlotsView(APIView):
     permission_classes = [IsSchoolAdmin]
 
-    @extend_schema(request=SlotWriteSerializer, responses={201: SlotSerializer})
+    @extend_schema(request=SlotWriteSerializer, responses={201: SlotSerializer(many=True)})
     def post(self, request):
         data = _valid(SlotWriteSerializer, request)
         try:
-            slot = services.create_slot(actor=request.user, **data)
+            slots = services.create_slots(actor=request.user, **data)
         except services.Conflict as e:
             return _conflict(e)
-        return Response(SlotSerializer(selectors.get_slot_or_404(request.user.school_id, slot.pk)).data, status=status.HTTP_201_CREATED)
+        ids = {s.pk for s in slots}
+        added = [s for s in selectors.slots_of(request.user.school_id) if s.pk in ids]
+        return Response(SlotSerializer(added, many=True).data, status=status.HTTP_201_CREATED)
 
 
 class SlotDetailView(APIView):

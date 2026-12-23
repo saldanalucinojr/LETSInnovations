@@ -123,9 +123,16 @@ def _check_free(link, day, start, end, exclude=None):
 
 
 @transaction.atomic
-def create_slot(*, actor, section_subject, day, start_time, end_time, room=""):
-    _check_free(section_subject, day, start_time, end_time)
-    return TimetableSlot.objects.create(school=actor.school, section_subject=section_subject, day=day, start_time=start_time, end_time=end_time, room=room)
+def create_slots(*, actor, section_subject, days, start_time, end_time, room=""):
+    """The same period on each of the days. All are added, or, if any day is taken, none."""
+    slots = []
+    for day in days:
+        try:
+            _check_free(section_subject, day, start_time, end_time)
+        except Conflict as e:
+            raise Conflict(f"{TimetableSlot.DAYS[day]}: {e}")
+        slots.append(TimetableSlot.objects.create(school=actor.school, section_subject=section_subject, day=day, start_time=start_time, end_time=end_time, room=room))
+    return slots
 
 
 @transaction.atomic

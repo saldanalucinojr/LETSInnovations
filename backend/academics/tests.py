@@ -149,11 +149,21 @@ class TimetableTests(AcademicsTestCase):
 
     def test_admin_builds_and_edits_the_master_timetable(self):
         r = self.slot(self.l1, room="R1")
-        self.assertEqual((r.status_code, r.json()["subject_name"], r.json()["start_time"], r.json()["teacher_name"]), (201, "Math", "08:00", self.teacher_a.name))
-        sid = r.json()["id"]
+        self.assertEqual((r.status_code, r.json()[0]["subject_name"], r.json()[0]["start_time"], r.json()[0]["teacher_name"]), (201, "Math", "08:00", self.teacher_a.name))
+        sid = r.json()[0]["id"]
         self.assertEqual(self.client.patch(f"{BASE}slots/{sid}/", {"start_time": "08:30"}, format="json").json()["start_time"], "08:30")
         self.assertEqual(len(self.client.get(BASE).json()["slots"]), 1)
         self.assertEqual(self.client.delete(f"{BASE}slots/{sid}/").status_code, 204)
+
+    def test_one_period_on_several_days_is_all_or_nothing(self):
+        body = {"section_subject": self.l1, "days": [0, 4], "start_time": "08:00", "end_time": "09:00"}
+        r = self.post("slots/", body)
+        self.assertEqual((r.status_code, [s["day"] for s in r.json()]), (201, [0, 4]))
+        r = self.post("slots/", {**body, "days": [1, 2, 4]})  # Friday is taken
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Friday", str(r.json()))
+        self.assertEqual(len(self.client.get(BASE).json()["slots"]), 2)
+        self.assertEqual(self.post("slots/", {**body, "days": []}).status_code, 400)
 
     def test_bad_times_and_clashes_are_refused(self):
         self.assertEqual(self.slot(self.l1, start="09:00", end="08:00").status_code, 400)
@@ -199,7 +209,7 @@ class TimetableTests(AcademicsTestCase):
         self.assertEqual([x["day"] for x in get(stu, "student/timetable/").json()["slots"]], [1])
 
     def test_other_school_cannot_touch_slots_and_staff_cannot_write(self):
-        sid = self.slot(self.l1).json()["id"]
+        sid = self.slot(self.l1).json()[0]["id"]
         self.assertEqual(self.client_b.patch(f"{BASE}slots/{sid}/", {"room": "x"}, format="json").status_code, 404)
         self.assertEqual(self.client_b.delete(f"{BASE}slots/{sid}/").status_code, 404)
         self.assertEqual(self.slot(self.l1, day=2, client=self.client_b).status_code, 404)

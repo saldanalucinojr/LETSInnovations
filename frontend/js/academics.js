@@ -33,6 +33,11 @@ export function makeAcademics(h) {
     $("ac-remove").hidden = !remove;
     $("ac-remove").onclick = async () => { if (await commit(remove, (m) => { $("ac-error").textContent = m; })) $("ac-dialog").close(); };
     const inputs = fields.map((f) => {
+      if (f.type === "days") {
+        const input = el("fieldset", { class: "days" }, el("legend", {}, f.label),
+          ...DAYS.map((d, i) => el("label", {}, el("input", { type: "checkbox", value: String(i) }), d)));
+        return { f, input };
+      }
       const input = f.type === "select"
         ? el("select", {}, ...f.options.map(([v, t, off]) => el("option", { value: v, disabled: !!off }, t)))
         : el("input", f.type === "check" ? { type: "checkbox" } : { type: f.type === "time" ? "time" : "text", autocomplete: "off", placeholder: f.placeholder ?? null });
@@ -41,12 +46,17 @@ export function makeAcademics(h) {
     });
     $("ac-fields").replaceChildren(...inputs.map(({ f, input }) => f.type === "check"
       ? el("label", { class: "check" }, input, f.label)
-      : el("label", {}, f.label, input)));
+      : f.type === "days" ? input : el("label", {}, f.label, input)));
     $("ac-form").onsubmit = async (e) => {
       e.preventDefault();
-      const values = Object.fromEntries(inputs.map(({ f, input }) => [f.key, f.type === "check" ? input.checked : input.value.trim()]));
-      const missing = inputs.find(({ f, input }) => f.required && !input.value.trim());
-      if (missing) { $("ac-error").textContent = `Enter ${missing.f.what}.`; missing.input.focus(); return; }
+      const values = Object.fromEntries(inputs.map(({ f, input }) => [f.key, f.type === "check" ? input.checked
+        : f.type === "days" ? [...input.querySelectorAll(":checked")].map((c) => Number(c.value)) : input.value.trim()]));
+      const missing = inputs.find(({ f }) => f.required && !values[f.key].length);
+      if (missing) {
+        $("ac-error").textContent = missing.f.type === "days" ? "Tick at least one day." : `Enter ${missing.f.what}.`;
+        (missing.f.type === "days" ? missing.input.querySelector("input") : missing.input).focus();
+        return;
+      }
       if (await commit(() => save(values), (m) => { $("ac-error").textContent = m; })) $("ac-dialog").close();
     };
     $("ac-dialog").showModal();
@@ -119,15 +129,16 @@ export function makeAcademics(h) {
       title: p ? "Edit period" : "Add period", submit: p ? "Save changes" : "Add period",
       fields: [
         { key: "section_subject", label: "Subject and section", what: "the subject", type: "select", options: p ? links : [["", "Choose a subject"], ...links], value: p ? String(p.section_subject) : "", required: true },
-        { key: "day", label: "Day", type: "select", options: DAYS.map((d, i) => [String(i), d]), value: String(p?.day ?? 0) },
+        p ? { key: "day", label: "Day", type: "select", options: DAYS.map((d, i) => [String(i), d]), value: String(p.day) }
+          : { key: "days", label: "Days", type: "days", required: true },
         { key: "start_time", label: "Starts", what: "the start time", type: "time", value: p?.start_time ?? "", required: true },
         { key: "end_time", label: "Ends", what: "the end time", type: "time", value: p?.end_time ?? "", required: true },
         { key: "room", label: "Room (optional)", placeholder: "Room 101", value: p?.room ?? "" },
       ],
       save: async (v) => {
-        const body = { section_subject: Number(v.section_subject), day: Number(v.day), start_time: v.start_time, end_time: v.end_time, room: v.room };
+        const body = { section_subject: Number(v.section_subject), ...(p ? { day: Number(v.day) } : { days: v.days }), start_time: v.start_time, end_time: v.end_time, room: v.room };
         await api(p ? "PATCH" : "POST", `/school/academics/slots/${p ? p.id + "/" : ""}`, body);
-        toast(p ? "Period saved" : "Period added");
+        toast(p ? "Period saved" : v.days.length > 1 ? `${v.days.length} periods added` : "Period added");
       },
       remove: p ? async () => { await api("DELETE", `/school/academics/slots/${p.id}/`); toast("Period removed"); } : null,
     });

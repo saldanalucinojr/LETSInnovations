@@ -167,6 +167,7 @@ class SlotSerializer(serializers.ModelSerializer):
 class SlotWriteSerializer(serializers.Serializer):
     section_subject = serializers.IntegerField(required=False)
     day = serializers.IntegerField(min_value=0, max_value=5, required=False)
+    days = serializers.ListField(child=serializers.IntegerField(min_value=0, max_value=5), allow_empty=False, required=False)  # new periods only
     start_time = serializers.TimeField(required=False)
     end_time = serializers.TimeField(required=False)
     room = serializers.CharField(max_length=40, required=False, allow_blank=True)
@@ -176,8 +177,13 @@ class SlotWriteSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         slot = self.context.get("slot")
-        if not slot and not {"section_subject", "day", "start_time", "end_time"} <= attrs.keys():
-            raise serializers.ValidationError("Choose a subject, a day, a start time and an end time.")
+        days = attrs.pop("days", None)
+        if not slot:
+            if "day" in attrs:
+                days = days or [attrs.pop("day")]
+            if not days or not {"section_subject", "start_time", "end_time"} <= attrs.keys():
+                raise serializers.ValidationError("Choose a subject, a day, a start time and an end time.")
+            attrs["days"] = sorted(set(days))
         start = attrs.get("start_time", slot and slot.start_time)
         end = attrs.get("end_time", slot and slot.end_time)
         if end <= start:
