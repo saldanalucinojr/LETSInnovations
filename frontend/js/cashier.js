@@ -70,7 +70,7 @@ const VIEWS = {
   dash: { title: "Dashboard", sub: "Daily collection and financial overview", icon: "grid" },
   pay: { title: "Payment Collection", sub: "Record tuition and other school payments", icon: "receipt" },
   payments: { title: "Payment History", sub: "View previous student transactions", icon: "history" },
-  receipts: { title: "Official Receipts", sub: "Generate, print and reprint receipts", icon: "file" },
+  receipts: { title: "Receipts", sub: "Generate, print and reprint receipts", icon: "file" },
   students: { title: "Student Accounts", sub: "Search students and see what each has paid", icon: "search" },
   fees: { title: "Fee Management", sub: "View tuition fees and payment schedules", icon: "wallet", soon: "Fee Management is not built yet. It will hold your tuition fees and payment schedules. Until then, enter the amount on Payment Collection.", go: ["pay", "Open Payment Collection"] },
   report: { title: "Reports", sub: "Pick a date, view the details, print or download", icon: "clipboard" },
@@ -282,7 +282,8 @@ function buildSlip(p) {
   const rule = () => el("hr", { class: "receipt-rule" });
   return el("div", { class: "receipt thermal" },
     el("p", { class: "receipt-school" }, data.summary.school),
-    el("p", { class: "receipt-sub" }, "Official receipt"),
+    el("p", { class: "receipt-sub" }, "Payment acknowledgment"),
+    el("p", { class: "receipt-sub" }, "Not a BIR invoice. Not valid for claim of input tax."),
     el("h2", {}, `No. ${p.receipt}`),
     ...(p.status === "Voided" ? [el("p", { class: "receipt-status" }, `Voided: ${p.void_reason}`)] : []),
     rule(),
@@ -423,7 +424,7 @@ $("student-form").addEventListener("submit", async (e) => {
 /* ---------- shared ---------- */
 ["student-dialog", "void-dialog", "receipt-dialog", "download-dialog"].forEach((id) => lockDialog($(id)));
 
-/* ---------- official receipts, daily report, profile, soon ---------- */
+/* ---------- receipts, daily report, profile, soon ---------- */
 function renderReceipts() {
   const q = $("rc-q").value.trim().toLowerCase(), st = $("rc-status").value;
   const rows = data.payments.filter((p) => (!q || `${p.receipt} ${p.student_name} ${p.student_no}`.toLowerCase().includes(q)) && (!st || p.status === st));

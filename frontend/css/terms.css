@@ -1,0 +1,17 @@
+/* Terms of Service and Privacy Notice: a plain reading page in both themes. */
+:root { --bg: #f7f9fa; --ink: #12252b; --line: rgba(18, 37, 43, .18); --link: #0b6f66; }
+html[data-theme="dark"] { color-scheme: dark; --bg: #06080b; --ink: #e8efed; --line: rgba(232, 239, 237, .18); --link: #2ee6d0; }
+html { scroll-behavior: auto; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.65 "Outfit", system-ui, sans-serif; }
+header, main { max-width: 46rem; margin-inline: auto; padding: 1.5rem 1.25rem; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem 1.5rem; border-bottom: 1px solid var(--line); }
+nav { display: flex; flex-wrap: wrap; gap: 1.25rem; }
+a { color: var(--link); }
+a:focus-visible { outline: 3px solid #e3b04b; outline-offset: 3px; }
+h1 { font-size: 2rem; line-height: 1.2; margin: 2.5rem 0 1rem; font-weight: 500; }
+h2 { font-size: 1.25rem; margin: 2rem 0 .5rem; font-weight: 600; }
+p, li { overflow-wrap: anywhere; }
+.draft { border: 1px solid #e3b04b; border-radius: 8px; padding: .75rem 1rem; }
+.legal-table { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--line); }

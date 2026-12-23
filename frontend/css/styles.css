@@ -207,3 +207,4 @@ html[data-theme="light"] dialog::backdrop { background: rgba(30, 40, 60, .35); }
   .wordmark { font-size: 1.35rem; }
   .brand::after { left: calc(40px + 1rem); }
 }
+footer a, #signup-form .auth-hint a { color: inherit; text-decoration: underline; }
