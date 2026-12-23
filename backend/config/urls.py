@@ -10,6 +10,7 @@ urlpatterns = [
     path("api/v1/", include("schools.urls")),
     path("api/v1/", include("cashier.urls")),
     path("api/v1/", include("academics.urls")),
+    path("api/v1/", include("chat.urls")),
 ]
 
 if settings.DEBUG:

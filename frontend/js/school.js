@@ -10,6 +10,7 @@ import { area, bars, icon, statCards } from "./charts.js";
 import { makeAcademics } from "./academics.js";
 import { setSection } from "./sections.js";
 import { childPicker } from "./kids.js";
+import { staffChat } from "./chat.js";
 
 const ROLES = ["School admin", "Teacher", "Registrar", "Cashier", "Student", "Parent"];
 const STAFF_ROLES = ["Teacher", "Registrar", "Cashier"]; // the employees the school admin adds on Teachers & Staff, one button each
@@ -134,7 +135,11 @@ function loadFailed(e) {
 }
 
 /* ---------- sections ---------- */
+const chat = staffChat();
+
 function renderDashboard() {
+  if (!chat.isConnected) $("view-dashboard").append(chat);
+  chat.start();
   const { today, month } = state.summary;
   const active = state.users.filter((u) => u.status === "Active").length;
   const diff = Number(month.total) - Number(month.last_total);

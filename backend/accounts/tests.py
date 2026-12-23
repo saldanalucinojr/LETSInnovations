@@ -605,12 +605,12 @@ class UrlAccessTests(ApiTestCase):
         paths = [p for p in _api_paths() if p not in self.PUBLIC and p != "/api/v1/auth/me/" and p != "/api/v1/auth/password/change/"]
         own = {
             self.super_admin: ("/api/v1/users/", "/api/v1/schools/", "/api/v1/signup-requests/", "/api/v1/activity/", "/api/v1/schema/"),
-            self.admin_a: ("/api/v1/school/",),
-            cashier: ("/api/v1/cashier/",),
+            self.admin_a: ("/api/v1/school/", "/api/v1/chat/"),
+            cashier: ("/api/v1/cashier/", "/api/v1/chat/"),
             make_user("stu@a.example", self.school_a, "Student"): ("/api/v1/portal/student/",),
             make_user("par@a.example", self.school_a, "Parent"): ("/api/v1/portal/children/",),
-            make_user("teach@a.example", self.school_a, "Teacher"): ("/api/v1/portal/teacher/",),
-            make_user("regi@a.example", self.school_a, "Registrar"): ("/api/v1/portal/registrar/",),
+            make_user("teach@a.example", self.school_a, "Teacher"): ("/api/v1/portal/teacher/", "/api/v1/chat/"),
+            make_user("regi@a.example", self.school_a, "Registrar"): ("/api/v1/portal/registrar/", "/api/v1/chat/"),
         }
         for user, allowed in own.items():
             client = APIClient()

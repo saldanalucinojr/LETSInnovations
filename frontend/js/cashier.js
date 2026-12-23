@@ -7,6 +7,7 @@ import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
 import { area, bars, icon, pie, statCards } from "./charts.js";
 import { downloadDocx, downloadPdf, downloadXlsx } from "./export.js";
+import { staffChat } from "./chat.js";
 
 const CATEGORIES = ["Tuition Fee", "Enrollment Fee", "Registration Fee", "Miscellaneous Fee", "Science Laboratory Fee", "Computer Laboratory Fee", "Library Fee", "Medical Fee", "Student ID Fee", "Student Insurance", "School Development Fee", "Technology Fee", "Guidance Fee", "Sports Fee", "Internet Fee", "School Uniform", "PE Uniform", "Textbooks", "Learning Modules", "School Supplies", "School Activities", "Graduation Fee", "Recognition Fee", "Educational Field Trip", "School Transportation", "School Publication Fee", "Competition Fee", "Other"];
 const METHODS = ["Cash", "GCash", "Maya", "Bank transfer", "E-Wallet"];
@@ -110,7 +111,11 @@ function renderHead() {
 
 /* ---------- dashboard ---------- */
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const chat = staffChat();
+
 function renderDash() {
+  if (!chat.isConnected) $("view-dash").append(chat);
+  queueMicrotask(chat.start); // after the view is shown
   const { today, month } = data.summary;
   const total = Number(month.total), last = Number(month.last_total);
   const change = last ? Math.round(((total - last) / last) * 100) : null;

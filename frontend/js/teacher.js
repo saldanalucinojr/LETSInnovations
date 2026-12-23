@@ -3,6 +3,7 @@ import { api } from "./api.js";
 import { bars, icon, statCards } from "./charts.js";
 import { DAYS, keepFresh, span, weekGrid } from "./timetable.js";
 import { inOrder } from "./names.js";
+import { staffChat } from "./chat.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -45,7 +46,10 @@ const byGrade = () => {
   return [...map].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }));
 };
 
+const chat = staffChat();
+
 function dashboard() {
+  queueMicrotask(chat.start); // after the box is on the page
   const active = students.filter((s) => s.status === "Active");
   const grades = byGrade();
   const stats = el("dl", { class: "stats" });
@@ -59,7 +63,7 @@ function dashboard() {
   const list = el("ul", { class: "mini-list" }, ...(latest.length
     ? latest.map((s) => el("li", {}, el("span", {}, s.name, el("small", {}, s.grade || "No grade")), el("span", { class: "amt" }, s.student_no)))
     : [el("li", {}, "No students yet. Your school adds them.")]));
-  return [stats,
+  return [stats, chat,
     el("div", { class: "panels even" },
       el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Students by grade")), chart),
       el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Newest students"), el("a", { class: "panel-note", href: "#students" }, "See all")), list)),

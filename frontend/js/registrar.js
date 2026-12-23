@@ -6,6 +6,7 @@ import { bars, icon, statCards } from "./charts.js";
 import { $, el, plural, drawNav, soonCard, setHead, kv } from "./portal-kit.js";
 import { inOrder } from "./names.js";
 import { childPicker } from "./kids.js";
+import { staffChat } from "./chat.js";
 import { showCredentials } from "./credentials.js";
 
 const VIEWS = {
@@ -22,7 +23,10 @@ let me, students = [], current = "dashboard", editing = null;
 const gradeOf = (s) => s.grade || "No grade";
 const byNumber = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 
+const chat = staffChat();
+
 function dashboard() {
+  queueMicrotask(chat.start); // after the box is on the page
   const active = students.filter((s) => s.status === "Active");
   const map = new Map();
   for (const s of active) map.set(gradeOf(s), (map.get(gradeOf(s)) ?? 0) + 1);
@@ -36,7 +40,7 @@ function dashboard() {
   const chart = el("div");
   bars(chart, [...map].sort((a, b) => byNumber(a[0], b[0])).map(([label, value]) => ({ label, value })), (n) => plural(n, "student"));
   const latest = [...students].sort((a, b) => b.id - a.id).slice(0, 5);
-  return [stats, el("div", { class: "panels even" },
+  return [stats, chat, el("div", { class: "panels even" },
     el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Students by grade")), chart),
     el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Newest records"), el("a", { class: "panel-note", href: "#students" }, "See all")),
       el("ul", { class: "mini-list" }, ...(latest.length ? latest.map((s) => el("li", {}, el("span", {}, s.name, el("small", {}, gradeOf(s))), el("span", { class: "amt" }, s.student_no))) : [el("li", {}, "No students yet. Add one on Student Records.")]))))];
