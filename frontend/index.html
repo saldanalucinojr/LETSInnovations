@@ -13,6 +13,8 @@
 <link rel="stylesheet" href="css/password.css">
 <link rel="stylesheet" href="css/auth.css">
 <link rel="stylesheet" href="css/cube.css">
+<link rel="stylesheet" href="css/tour.css">
+<link rel="stylesheet" href="css/covers.css">
 </head>
 <body>
 
@@ -82,15 +84,99 @@
 </section>
 
 <main>
+  <section class="tour" id="tour" aria-roledescription="carousel" aria-labelledby="tour-title">
+    <div class="wrap">
+      <h2 id="tour-title">See a school day in the system</h2>
+      <div class="tour-stage">
+        <div class="tour-slide on" role="group" aria-roledescription="slide" aria-label="1 of 7">
+          <div class="tour-text"><h3>Register your school</h3><p>Send one short form. Once it is approved, you are the school admin.</p></div>
+          <div class="tour-art" aria-hidden="true"><div class="a-card"><span class="a-field" style="--i:0">Lakeside School</span><span class="a-field" style="--i:1">office@lakeside.example</span><span class="a-field" style="--i:2">Your name and password</span><span class="a-stamp">Approved</span></div></div>
+        </div>
+        <div class="tour-slide" role="group" aria-roledescription="slide" aria-label="2 of 7" inert>
+          <div class="tour-text"><h3>Keep every student on file</h3><p>The school admin or registrar adds students and links each parent to their children.</p></div>
+          <div class="tour-art" aria-hidden="true"><div class="a-stack"><div class="a-card a-file" style="--i:0"><b>Maria Santos</b><small>Grade 7, guardian on file</small></div><div class="a-card a-file" style="--i:1"><b>Jose Reyes</b><small>Grade 9, parent linked</small></div><div class="a-card a-file" style="--i:2"><b>Ana Cruz</b><small>Grade 4, active</small></div></div></div>
+        </div>
+        <div class="tour-slide" role="group" aria-roledescription="slide" aria-label="3 of 7" inert>
+          <div class="tour-text"><h3>Plan classes and the timetable</h3><p>Set school years, sections, subjects and teachers. One timetable serves the whole school.</p></div>
+          <div class="tour-art" aria-hidden="true"><div class="a-week"><span class="a-day" style="--i:0">Mon</span><span class="a-day" style="--i:1">Tue</span><span class="a-day" style="--i:2">Wed</span><span class="a-day" style="--i:3">Thu</span><span class="a-day" style="--i:4">Fri</span><span class="a-period" style="--i:0">Math</span><span class="a-period" style="--i:1">Science</span><span class="a-period" style="--i:2">Math</span><span class="a-period" style="--i:3">English</span><span class="a-period" style="--i:4">Math</span><span class="a-period" style="--i:5">English</span><span class="a-period" style="--i:6">Filipino</span><span class="a-period" style="--i:7">Science</span><span class="a-period" style="--i:8">Filipino</span><span class="a-period" style="--i:9">Science</span></div></div>
+        </div>
+        <div class="tour-slide" role="group" aria-roledescription="slide" aria-label="4 of 7" inert>
+          <div class="tour-text"><h3>Take payments and print receipts</h3><p>Put tuition, uniform and book payments on one numbered receipt for an 80mm roll.</p></div>
+          <div class="tour-art" aria-hidden="true"><div class="a-slip"><p class="a-head">Receipt 1042</p><p class="a-row" style="--i:1"><span>Tuition fee</span><span>1,200.00</span></p><p class="a-row" style="--i:2"><span>PE uniform</span><span>85.00</span></p><p class="a-row" style="--i:3"><span>Books</span><span>140.00</span></p><p class="a-row a-total" style="--i:5"><span>Total</span><span>1,425.00</span></p></div></div>
+        </div>
+        <div class="tour-slide" role="group" aria-roledescription="slide" aria-label="5 of 7" inert>
+          <div class="tour-text"><h3>Encode grades</h3><p>Teachers enter quarterly grades for the subjects they teach.</p></div>
+          <div class="tour-art" aria-hidden="true"><div class="a-card"><p class="a-row a-headrow" style="--i:0"><span>Student</span><span>Q1&emsp;Q2</span></p><p class="a-row" style="--i:1"><span>Maria Santos</span><span><b>91</b><b>93</b></span></p><p class="a-row" style="--i:2"><span>Jose Reyes</span><span><b>88</b><b>90</b></span></p><p class="a-row" style="--i:3"><span>Ana Cruz</span><span><b>95</b><b>94</b></span></p></div></div>
+        </div>
+        <div class="tour-slide" role="group" aria-roledescription="slide" aria-label="6 of 7" inert>
+          <div class="tour-text"><h3>Students and parents stay informed</h3><p>They sign in to see their own class schedule and payments, and nothing else.</p></div>
+          <div class="tour-art" aria-hidden="true"><div class="a-phone"><span class="a-line" style="--i:0"><b>Today</b></span><span class="a-line" style="--i:1">8:00 Math</span><span class="a-line" style="--i:2">9:00 Science</span><span class="a-line" style="--i:3"><b>Payments</b></span><span class="a-line" style="--i:4">Tuition fee 1,200.00</span></div></div>
+        </div>
+        <div class="tour-slide" role="group" aria-roledescription="slide" aria-label="7 of 7" inert>
+          <div class="tour-text"><h3>Talk with your staff</h3><p>Admins, registrars, teachers and cashiers share a chat that only their school can read.</p></div>
+          <div class="tour-art" aria-hidden="true"><div class="a-chat"><p class="a-bubble" style="--i:0"><small>Registrar</small>Two new students are on file.</p><p class="a-bubble" style="--i:1"><small>School cashier</small>Their receipts are printed.</p><p class="a-bubble" style="--i:2"><small>Teacher</small>Thanks, I see them in my class.</p></div></div>
+        </div>
+      </div>
+      <div class="tour-controls">
+        <button type="button" class="tour-btn" data-tour="-1" aria-label="Previous slide">&#10094;</button>
+        <div class="tour-dots"><button type="button" class="tour-dot on" aria-label="Register your school" aria-current="true"><i></i></button><button type="button" class="tour-dot" aria-label="Keep every student on file"><i></i></button><button type="button" class="tour-dot" aria-label="Plan classes and the timetable"><i></i></button><button type="button" class="tour-dot" aria-label="Take payments and print receipts"><i></i></button><button type="button" class="tour-dot" aria-label="Encode grades"><i></i></button><button type="button" class="tour-dot" aria-label="Students and parents stay informed"><i></i></button><button type="button" class="tour-dot" aria-label="Talk with your staff"><i></i></button></div>
+        <button type="button" class="tour-btn" data-tour="1" aria-label="Next slide">&#10095;</button>
+        <button type="button" class="tour-btn tour-play" aria-label="Pause slideshow">&#10074;&#10074;</button>
+      </div>
+    </div>
+  </section>
+
   <section class="covers" id="covers">
     <div class="wrap">
       <h2>What the School Information System covers</h2>
-      <ul>
-        <li><details><summary><h3>Student records</h3><p>Keep each student, grade and guardian contact in one list that the whole school works from.</p></summary><ul class="more"><li>Search by name or student number.</li><li>Mark students active or inactive.</li><li>Every school sees only its own students.</li></ul></details></li>
-        <li><details><summary><h3>Payments and receipts</h3><p>Take tuition, uniform, book and ID payments in one go, and print the receipt on an 80mm roll.</p></summary><ul class="more"><li>Several items on one receipt, with a total.</li><li>Receipts are numbered for you.</li><li>A voided receipt stays on file with its reason.</li></ul></details></li>
-        <li><details><summary><h3>Staff and access</h3><p>Your super admin sets up each school, and the school admin adds staff with the role their job needs.</p></summary><ul class="more"><li>Roles for school admin, registrar, school cashier, teacher, student and parent.</li><li>New staff choose their own password at first log in.</li></ul></details></li>
-        <li><details><summary><h3>Classes and grades</h3><p>Build one timetable for the whole school. Teachers, students and parents each see the part that is theirs.</p></summary><ul class="more"><li>School years, sections, subjects and a teacher for each.</li><li>Teachers enter quarterly grades for the subjects they teach.</li><li>A change to the timetable shows on every dashboard.</li></ul></details></li>
-      </ul>
+      <p class="cv-sub">Choose an area and try it. The names here are made up, and nothing is saved.</p>
+      <div class="cv-tabs" role="tablist" aria-label="Areas the system covers">
+        <button type="button" role="tab" id="cv-t-records" aria-controls="cv-p-records" aria-selected="true" data-icon="users">Student records</button>
+        <button type="button" role="tab" id="cv-t-pay" aria-controls="cv-p-pay" aria-selected="false" tabindex="-1" data-icon="wallet">Payments and receipts</button>
+        <button type="button" role="tab" id="cv-t-access" aria-controls="cv-p-access" aria-selected="false" tabindex="-1" data-icon="cap">Staff and access</button>
+        <button type="button" role="tab" id="cv-t-classes" aria-controls="cv-p-classes" aria-selected="false" tabindex="-1" data-icon="grid">Classes and grades</button>
+      </div>
+
+      <div class="cv-panel" role="tabpanel" id="cv-p-records" aria-labelledby="cv-t-records">
+        <div class="cv-text"><p>Keep each student, grade and guardian contact in one list that the whole school works from.</p>
+          <ul><li>Search by name or student number.</li><li>Mark students active or inactive.</li><li>Every school sees only its own students.</li></ul></div>
+        <div class="cv-demo">
+          <label class="cv-field">Find a student <input type="search" id="cv-q" placeholder="Try Santos or 2026-004" autocomplete="off"></label>
+          <ul class="cv-list" id="cv-students"></ul>
+          <div class="cv-meter" aria-hidden="true"><i id="cv-bar"></i></div>
+          <p class="cv-note" id="cv-count" role="status"></p>
+        </div>
+      </div>
+
+      <div class="cv-panel" role="tabpanel" id="cv-p-pay" aria-labelledby="cv-t-pay" hidden>
+        <div class="cv-text"><p>Take tuition, uniform, book and ID payments in one go, and print the receipt on an 80mm roll.</p>
+          <ul><li>Several items on one receipt, with a total.</li><li>Receipts are numbered for you.</li><li>A voided receipt stays on file with its reason.</li></ul></div>
+        <div class="cv-demo">
+          <p class="cv-big"><small>Collected today</small><b id="cv-total"></b></p>
+          <ul class="cv-list" id="cv-receipts"></ul>
+          <p class="cv-note" id="cv-pay-note" role="status">Void a receipt to see the total change.</p>
+          <button type="button" class="cv-mini" id="cv-reset">Reset demo</button>
+        </div>
+      </div>
+
+      <div class="cv-panel" role="tabpanel" id="cv-p-access" aria-labelledby="cv-t-access" hidden>
+        <div class="cv-text"><p>The super admin sets up each school, and the school admin adds staff with the role their job needs.</p>
+          <ul><li>Six roles inside a school.</li><li>New users choose their own password at first log in.</li></ul></div>
+        <div class="cv-demo">
+          <div class="cv-picks" role="group" aria-label="Choose a role" id="cv-roles"></div>
+          <ul class="cv-access" id="cv-areas" aria-live="polite"></ul>
+        </div>
+      </div>
+
+      <div class="cv-panel" role="tabpanel" id="cv-p-classes" aria-labelledby="cv-t-classes" hidden>
+        <div class="cv-text"><p>Build one timetable for the whole school. Teachers, students and parents each see the part that is theirs.</p>
+          <ul><li>School years, sections, subjects and a teacher for each.</li><li>Teachers enter quarterly grades for the subjects they teach.</li><li>A change to the timetable shows on every dashboard.</li></ul></div>
+        <div class="cv-demo">
+          <div class="cv-picks" role="group" aria-label="See the timetable as" id="cv-views"></div>
+          <div class="cv-week" id="cv-week"></div>
+          <p class="cv-note" id="cv-week-note" role="status"></p>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -109,7 +195,24 @@
   </section>
 </main>
 
-<footer><div class="wrap">© 2026 LETS Innovations. <a href="terms.html#terms">Terms of Service</a> and <a href="terms.html#privacy">Privacy Notice</a></div></footer>
+<footer>
+  <div class="wrap">
+    <section class="contact" aria-labelledby="contact-title">
+      <h2 id="contact-title">Contact us</h2>
+      <p>Ask us about bringing your school on board.</p>
+      <ul>
+        <!-- replace both stand-in links with the real Facebook page and Gmail address -->
+        <li><a href="https://www.facebook.com/" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#1877f2"/><path fill="#fff" d="M13.4 24v-8.4h2.8l.5-3.6h-3.3V9.7c0-1 .4-1.8 1.9-1.8h1.6V4.8c-.5-.1-1.4-.2-2.5-.2-2.6 0-4.200 1.5-4.2 4.3V12H7.400v3.600h2.8V24z"/></svg>
+          <span>Facebook</span></a></li>
+        <li><a href="mailto:yourname@example.com">
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="#4285f4" d="M1 6.500V19a1 1 0 001 1h3V10.200z"/><path fill="#34a853" d="M19 20h3a1 1 0 001-1V6.500l-4 3.700z"/><path fill="#fbbc04" d="M19 4.800v5.400l4-3.700V5.700c0-1.900-2.100-2.900-3.600-1.700z"/><path fill="#ea4335" d="M5 10.200V4.800l7 5.300 7-5.300v5.400l-7 5.300z"/><path fill="#c5221f" d="M1 5.700v.8l4 3.700V4.800L4.600 4C3.100 2.8 1 3.8 1 5.700z"/></svg>
+          <span>yourname@example.com</span></a></li>
+      </ul>
+    </section>
+    <p class="legal">© 2026 LETS Innovations. <a href="terms.html#terms">Terms of Service</a> and <a href="terms.html#privacy">Privacy Notice</a></p>
+  </div>
+</footer>
 
 <dialog id="login" class="glass" aria-label="Log in or register your school">
   <button class="close" type="button" aria-label="Close" data-close-login>&times;</button>
@@ -197,5 +300,7 @@
 
 <script type="module" src="js/cube.js"></script>
 <script type="module" src="js/main.js"></script>
+<script type="module" src="js/tour.js"></script>
+<script type="module" src="js/covers.js"></script>
 </body>
 </html>

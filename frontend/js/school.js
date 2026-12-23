@@ -172,11 +172,11 @@ function renderStudents() {
   const status = $("stu-status").value;
   const gradeSel = $("stu-grade-filter"), grade = gradeSel.value;
   const levels = [...GRADES, ...new Set(state.students.map((s) => s.grade).filter((g) => g && !GRADES.includes(g)))]; // older free-text grades stay filterable
-  gradeSel.replaceChildren(new Option("All grades", ""), ...levels.map((g) => new Option(g, g)));
-  gradeSel.value = levels.includes(grade) ? grade : "";
+  gradeSel.replaceChildren(new Option("", ""), new Option("All grades", "all"), ...levels.map((g) => new Option(g, g)));
+  gradeSel.value = grade === "all" || levels.includes(grade) ? grade : "";
   const idle = !q && !status && !gradeSel.value; // nothing is listed until someone searches or picks a filter
   const rows = idle ? [] : state.students.filter((s) =>
-    (!q || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(q))) && (!status || s.status === status) && (!gradeSel.value || s.grade === gradeSel.value));
+    (!q || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(q))) && (["", "all"].includes(status) || s.status === status) && (["", "all"].includes(gradeSel.value) || s.grade === gradeSel.value));
   $("stu-rows").replaceChildren(...rows.map((s) => el("tr", {},
     el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.student_no)),
     el("td", { "data-label": "Grade" }, s.grade || "None", s.grade ? el("span", { class: s.section_name ? "u-email" : "u-email no-section" }, s.section_name || "No section yet") : ""),

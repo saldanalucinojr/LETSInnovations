@@ -1,0 +1,63 @@
+/* "What it covers": four tabs over one panel with a hands-on demo. */
+.covers { border-top: 1px solid var(--line); padding-block: clamp(3rem, 6vw, 5rem); }
+.covers h2 { margin: 0; font-size: clamp(1.9rem, 3.6vw, 2.9rem); font-weight: 400; line-height: 1.08; letter-spacing: -.025em; }
+.cv-sub { margin: .6rem 0 1.75rem; color: var(--fg-soft); }
+.cv-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; }
+.cv-tabs button { display: grid; justify-items: start; gap: .7rem; padding: 1.1rem; text-align: left; color: var(--fg); background: none; border: 1px solid var(--line); border-radius: 16px; font-weight: 400; line-height: 1.25; cursor: pointer; }
+.cv-tabs button:hover { border-color: var(--gold); }
+.cv-tabs button[aria-selected="true"] { background: #1b6b63; border-color: #5fe0c4; color: #fff; }
+.cv-panel { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 2.5rem; margin-top: .6rem; padding: clamp(1.1rem, 3vw, 2.5rem); border: 1px solid var(--line); border-radius: 24px; min-height: 31rem;
+  background: radial-gradient(45% 70% at 80% 30%, rgba(46, 214, 185, .16), transparent 70%); }
+.cv-panel[hidden] { display: none; }
+.cv-text p { margin: 0 0 1rem; }
+.cv-text ul { margin: 0; padding-left: 1.1rem; color: var(--fg-soft); }
+.cv-text li::marker { color: var(--gold); }
+.cv-demo { min-width: 0; font-weight: 400; line-height: 1.4; align-self: start; }
+.cv-demo small { display: block; font-size: .85rem; color: var(--fg-soft); }
+.cv-note { margin: .75rem 0 0; color: var(--fg-soft); font-size: .95rem; }
+
+.cv-field { display: grid; gap: .35rem; margin-bottom: .75rem; }
+.cv-demo :is(input, select) { min-height: 44px; padding: .4rem .7rem; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+.cv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.cv-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; padding: .6rem .8rem; border: 1px solid var(--line); border-left: 4px solid #2ab8a0; border-radius: 12px; }
+.cv-list li[hidden] { display: none; }
+.cv-list li > span { flex: 1; min-width: 8rem; }
+.cv-list li.off { border-left-color: var(--gold); }
+.cv-list li.off > b { text-decoration: line-through; color: var(--fg-soft); }
+.cv-mini, .cv-picks button { min-height: 44px; padding: .35rem 1rem; color: var(--fg); background: none; border: 1px solid var(--line); border-radius: 999px; font-weight: 400; cursor: pointer; }
+.cv-mini:hover, .cv-picks button:hover { border-color: var(--fg); }
+#cv-reset { margin-top: .75rem; }
+.cv-meter { height: 8px; margin-top: 1rem; border-radius: 4px; background: var(--gold); overflow: hidden; }
+.cv-meter i { display: block; height: 100%; background: #2ab8a0; }
+.cv-big { margin: 0 0 .9rem; }
+.cv-big b { font-size: 2.4rem; font-weight: 500; line-height: 1.15; }
+
+.cv-picks { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.cv-picks button[aria-pressed="true"] { background: #e3b04b; border-color: #e3b04b; color: #12252b; }
+.cv-access { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.cv-access li { display: grid; align-content: space-between; gap: 1.2rem; padding: .9rem; border-radius: 14px; border: 1px solid var(--line); }
+.cv-access strong { font-weight: 500; }
+.cv-access li.yes { background: #1b6b63; border-color: #5fe0c4; color: #fff; }
+.cv-access li.no { border-style: dashed; color: var(--fg-soft); }
+
+.cv-week { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .4rem; text-align: center; }
+.cv-week > div { padding: .8rem .2rem; border-radius: 10px; background: #1b6b63; color: #fff; overflow-wrap: anywhere; }
+.cv-week strong { display: block; font-weight: 500; }
+.cv-week small { color: rgba(255, 255, 255, .85); }
+.cv-week > div.off { background: none; outline: 1px dashed var(--line); color: var(--fg-soft); }
+.cv-week > div.off small { color: inherit; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .cv-panel:not([hidden]) .cv-demo { animation: cv-in .35s ease-out; }
+  .cv-meter i, .cv-access li, .cv-week > div { transition: width .35s, background-color .3s, color .3s; }
+}
+@keyframes cv-in { from { opacity: 0; transform: translateY(10px); } }
+@media (max-width: 900px) {
+  .cv-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cv-panel { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; min-height: 0; }
+}
+@media (max-width: 520px) {
+  .cv-access { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cv-week { gap: .2rem; font-size: .75rem; }
+  .cv-week small { font-size: .65rem; }
+}

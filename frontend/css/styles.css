@@ -125,23 +125,6 @@ h1 { text-wrap: balance; margin: 0 0 1.1rem; font-size: clamp(2.4rem, 4.8vw, 4.2
   @keyframes stamp { from { opacity: 0; transform: rotate(-10deg) scale(1.8); } }
 }
 
-/* what it covers */
-.covers h2 { margin: 0 0 1.75rem; font-size: clamp(1.9rem, 3.6vw, 2.9rem); font-weight: 400; line-height: 1.08; letter-spacing: -.025em; }
-.covers { border-top: 1px solid var(--line); padding-block: clamp(3rem, 6vw, 5rem); }
-.covers > .wrap > ul { list-style: none; margin: 0; padding: 0; }
-.covers > .wrap > ul > li { border-top: 1px solid var(--line); }
-.covers > .wrap > ul > li:last-child { border-bottom: 1px solid var(--line); }
-.covers summary, .covers .more { display: grid; grid-template-columns: 1fr 2fr 2rem; gap: 1.5rem; align-items: baseline; }
-.covers summary { padding-block: 1.3rem; cursor: pointer; list-style: none; }
-.covers summary::-webkit-details-marker { display: none; }
-.covers summary::after { content: "+"; font-size: 1.7rem; font-weight: 300; line-height: 1; color: var(--gold); text-align: right; }
-.covers details[open] summary::after { content: "\2212"; }
-.covers summary:hover h3 { color: var(--gold); }
-.covers h3 { margin: 0; font-size: 1.35rem; font-weight: 400; }
-.covers summary p { margin: 0; max-width: 52ch; color: var(--fg-soft); }
-.covers .more { margin: 0; padding: 0 0 1.4rem; list-style: none; color: var(--fg-soft); }
-.covers .more li { grid-column: 2; padding: .35rem 0 .35rem 1.1rem; position: relative; }
-.covers .more li::before { content: ""; position: absolute; left: 0; top: 1.05rem; width: .5rem; height: 2px; background: var(--gold); }
 
 footer { padding-block: 1.75rem; font-size: .95rem; color: var(--fg-soft); border-top: 1px solid var(--line); }
 
@@ -152,10 +135,6 @@ dialog[open] { animation: rise .2s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 @media (max-width: 900px) {
   .hero-grid { grid-template-columns: 1fr; }
-  .covers summary, .covers .more { grid-template-columns: 1fr 2rem; gap: .3rem 1rem; }
-  .covers summary p { grid-column: 1; grid-row: 2; }
-  .covers summary::after { grid-column: 2; grid-row: 1; }
-  .covers .more li { grid-column: 1; }
 }
 @media (max-width: 640px) {
   nav a { display: none; }
@@ -208,3 +187,13 @@ html[data-theme="light"] dialog::backdrop { background: rgba(30, 40, 60, .35); }
   .brand::after { left: calc(40px + 1rem); }
 }
 footer a, #signup-form .auth-hint a { color: inherit; text-decoration: underline; }
+
+/* contact us, at the foot of the landing page */
+.contact { display: flex; flex-direction: column; align-items: center; text-align: center; padding-block: 1.5rem 2.5rem; }
+.contact h2 { margin: 0; color: var(--fg); font-size: clamp(1.7rem, 3vw, 2.3rem); font-weight: 400; letter-spacing: -.025em; }
+.contact p { margin: .25rem 0 1.25rem; }
+.contact ul { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; margin: 0; padding: 0; list-style: none; }
+.contact a { display: flex; align-items: center; gap: .65rem; min-height: 48px; padding: .5rem 1.25rem; border: 1px solid var(--line); border-radius: 999px; color: var(--fg); text-decoration: none; overflow-wrap: anywhere; }
+.contact a:hover { border-color: var(--gold); }
+.contact svg { flex: none; }
+footer .legal { margin: 0; padding-top: 1.5rem; border-top: 1px solid var(--line); text-align: center; }
