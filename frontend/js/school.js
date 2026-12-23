@@ -9,6 +9,7 @@ import { showCredentials } from "./credentials.js";
 import { area, bars, icon, statCards } from "./charts.js";
 import { makeAcademics } from "./academics.js";
 import { setSection } from "./sections.js";
+import { childPicker } from "./kids.js";
 
 const ROLES = ["School admin", "Teacher", "Registrar", "Cashier", "Student", "Parent"];
 const STAFF_ROLES = ["Teacher", "Registrar", "Cashier"]; // the employees the school admin adds on Teachers & Staff, one button each
@@ -348,47 +349,13 @@ async function openUserDialog(user, role = null) {
   kids.hidden = role !== "Parent" || !!user;
   if (!kids.hidden) {
     const students = await api("GET", "/school/students/").catch(() => []);
-    $("u-kids-list").replaceChildren(...students.map((s) => {
-      const row = el("label", {}, el("input", { type: "checkbox", value: s.id, onchange: findKids }),
-        el("span", {}, s.name, el("small", {}, `ID ${s.student_no}${s.grade ? `, ${s.grade}` : ""}${s.parent ? ". Already has a parent; linking moves them to this one" : ""}`)));
-      row.dataset.find = `${s.student_no} ${s.name}`.toLowerCase();
-      return row;
-    }));
-    $("u-kids-q").value = "";
-    $("u-kids-q").disabled = !students.length;
-    findKids();
+    kidPicker.fill(students);
   }
   $("user-dialog").showModal();
   $("u-last").focus();
 }
 
-// Picked children stay listed; others show only while they match what is typed (every word, any order).
-function findKids() {
-  const words = $("u-kids-q").value.toLowerCase().split(/[\s,]+/).filter(Boolean);
-  const rows = [...$("u-kids-list").children];
-  let matches = 0, picked = 0;
-  for (const row of rows) {
-    const checked = row.firstChild.checked;
-    const hit = !checked && words.length > 0 && words.every((w) => row.dataset.find.includes(w));
-    if (hit) matches++;
-    if (checked) picked++;
-    row.hidden = !(checked || (hit && matches <= 8));
-  }
-  $("u-kids-note").textContent = !rows.length ? "No students yet. Add students first, or link the parent later."
-    : words.length && !matches ? "No student matches. Check the ID number or spelling."
-    : matches > 8 ? `${matches} students match. Type more to narrow them down.`
-    : picked ? `${picked} ${picked === 1 ? "child" : "children"} selected.` : "Tick each child. You can also add the parent without any.";
-}
-$("u-kids-q").addEventListener("input", findKids);
-$("u-kids-q").addEventListener("keydown", (e) => { // Enter picks the first match instead of saving the parent
-  if (e.key !== "Enter") return;
-  e.preventDefault();
-  const row = [...$("u-kids-list").children].find((r) => !r.hidden && !r.firstChild.checked);
-  if (!row) return;
-  row.firstChild.checked = true;
-  e.target.value = "";
-  findKids();
-});
+const kidPicker = childPicker($("u-kids-list"), $("u-kids-q"), $("u-kids-note"));
 
 $("user-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -401,7 +368,7 @@ $("user-form").addEventListener("submit", async (e) => {
   const body = { last_name: last, first_name: first, middle_name: $("u-middle").value.trim(), contact_number: $("u-contact").value.trim(), email };
   if (newRole) body.role = newRole;
   else if (!$("u-role").disabled) body.role = $("u-role").value;
-  if (newRole === "Parent") body.students = [...$("u-kids-list").querySelectorAll("input:checked")].map((i) => Number(i.value));
+  if (newRole === "Parent") body.students = kidPicker.ids();
   let created;
   const ok = await commit(async () => {
     if (editingId) await api("PATCH", `/school/users/${editingId}/`, body);

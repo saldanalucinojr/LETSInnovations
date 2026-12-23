@@ -15,7 +15,8 @@ from . import selectors, services
 from schools import selectors as school_selectors
 from schools.serializers import SchoolSerializer
 
-from .permissions import IsSchoolAdmin, IsSuperAdmin
+from . import roles
+from .permissions import IsSchoolAdmin, IsSuperAdmin, IsRegistrar
 from .throttles import LoginIpThrottle, LoginNameThrottle
 from .serializers import (
     AuditEventSerializer,
@@ -192,6 +193,33 @@ class OwnSchoolView(APIView):
         return Response(SchoolSerializer(school_selectors.find_school(request.user.school_id)).data)
 
 
+def _add_to_own_school(request, incoming):
+    """Create a user in the caller's school and, for a parent, link their children."""
+    serializer = OwnSchoolUserWriteSerializer(data=incoming, context={"creating": True})
+    serializer.is_valid(raise_exception=True)
+    data = dict(serializer.validated_data)
+    children = data.pop("students", [])
+    data.pop("status", None)  # a new user always starts Invited
+    user, temporary = services.create_user_in_own_school(actor=request.user, **data)
+    if children and data["role"] == "Parent":
+        from cashier import services as cashier_services
+
+        cashier_services.link_parent(school_id=request.user.school_id, parent=user, student_ids=children)
+    body = {**SchoolUserSerializer(selectors.get_user_of_school_or_404(request.user.school_id, user.pk)).data, "temporary_password": temporary}
+    return Response(body, status=status.HTTP_201_CREATED)
+
+
+class RegistrarParentsView(APIView):
+    """A registrar adds parent accounts, and nothing else: the role is fixed here, not taken from the request."""
+
+    permission_classes = [IsRegistrar]
+
+    @extend_schema(request=OwnSchoolUserWriteSerializer, responses={201: SchoolUserSerializer})
+    def post(self, request):
+        data = request.data.dict() if hasattr(request.data, "dict") else dict(request.data)
+        return _add_to_own_school(request, {**data, "role": roles.PARENT})
+
+
 class OwnSchoolUsersView(APIView):
     permission_classes = [IsSchoolAdmin]
 
@@ -201,18 +229,7 @@ class OwnSchoolUsersView(APIView):
 
     @extend_schema(request=OwnSchoolUserWriteSerializer, responses={201: SchoolUserSerializer})
     def post(self, request):
-        serializer = OwnSchoolUserWriteSerializer(data=request.data, context={"creating": True})
-        serializer.is_valid(raise_exception=True)
-        data = dict(serializer.validated_data)
-        children = data.pop("students", [])
-        data.pop("status", None)  # a new user always starts Invited
-        user, temporary = services.create_user_in_own_school(actor=request.user, **data)
-        if children and data["role"] == "Parent":
-            from cashier import services as cashier_services
-
-            cashier_services.link_parent(school_id=request.user.school_id, parent=user, student_ids=children)
-        body = {**SchoolUserSerializer(selectors.get_user_of_school_or_404(request.user.school_id, user.pk)).data, "temporary_password": temporary}
-        return Response(body, status=status.HTTP_201_CREATED)
+        return _add_to_own_school(request, request.data)
 
 
 class OwnSchoolUserDetailView(APIView):

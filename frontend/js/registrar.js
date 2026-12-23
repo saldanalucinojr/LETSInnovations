@@ -5,6 +5,8 @@ import { GRADES, setGrade, nameParts } from "./grades.js";
 import { bars, icon, statCards } from "./charts.js";
 import { $, el, plural, drawNav, soonCard, setHead, kv } from "./portal-kit.js";
 import { inOrder } from "./names.js";
+import { childPicker } from "./kids.js";
+import { showCredentials } from "./credentials.js";
 
 const VIEWS = {
   dashboard: { title: "Dashboard", sub: "Enrollment overview and pending tasks", icon: "grid" },
@@ -161,13 +163,56 @@ function announce(msg) {
   t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 3500);
 }
 
+/* ---------- add parent: the same form as the school admin's ---------- */
+const kidsSearch = el("input", { id: "u-kids-q", type: "search", autocomplete: "off", placeholder: "For example: 2026-001 or Santos" });
+const kidsList = el("div", { id: "u-kids-list" });
+const kidsNote = el("small", { class: "hint", role: "status" });
+const parentDialog = el("dialog", { class: "staff", "aria-labelledby": "rp-title" },
+  el("form", { id: "rp-form", novalidate: true },
+    el("h2", { id: "rp-title" }, "Add parent"),
+    el("div", { class: "st-names" }, field("rp-last", "Last name", { required: true, maxlength: 70 }), field("rp-first", "First name", { required: true, maxlength: 70 }), field("rp-middle", "Middle name", { maxlength: 70 })),
+    field("rp-contact", "Contact number", { type: "tel", maxlength: 40 }),
+    field("rp-email", "Email or username", { required: true, autocapitalize: "none", spellcheck: "false" }),
+    el("fieldset", { class: "kids" }, el("legend", {}, "Children"), el("label", { for: "u-kids-q" }, "Find a student by ID number or name"), kidsSearch, kidsList, kidsNote),
+    el("p", { class: "form-error", id: "rp-error", role: "alert" }),
+    el("div", { class: "dlg-actions" }, el("button", { class: "btn btn-outline", type: "button", "data-close": true }, "Cancel"), el("button", { class: "btn", type: "submit" }, "Add parent"))));
+document.body.append(parentDialog);
+lockDialog(parentDialog);
+const kidPicker = childPicker(kidsList, kidsSearch, kidsNote);
+
+function openParentDialog() {
+  $("rp-form").reset();
+  $("rp-error").textContent = "";
+  kidPicker.fill(students);
+  parentDialog.showModal();
+  $("rp-last").focus();
+}
+$("rp-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("rp-error");
+  const val = (id) => $(id).value.trim();
+  const fail = (id, message) => { err.textContent = message; $(id).focus(); };
+  if (!val("rp-last")) return fail("rp-last", "Enter the parent’s last name.");
+  if (!val("rp-first")) return fail("rp-first", "Enter the parent’s first name.");
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val("rp-email")) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(val("rp-email"))) return fail("rp-email", "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores.");
+  const body = { last_name: val("rp-last"), first_name: val("rp-first"), middle_name: val("rp-middle"), contact_number: val("rp-contact"), email: val("rp-email"), students: kidPicker.ids() };
+  let created;
+  try { created = await api("POST", "/portal/registrar/parents/", body); }
+  catch (x) { err.textContent = x instanceof ApiError ? x.message : "Could not reach the server. Check your connection and try again."; return; }
+  parentDialog.close();
+  const name = `${body.first_name} ${body.last_name}`;
+  await show();
+  announce(`Added ${name}`);
+  showCredentials({ title: `Log in details for ${name}`, user: created, password: created.temporary_password });
+});
+
 async function show() {
   const name = location.hash.slice(1);
   current = VIEWS[name] ? name : "dashboard";
   const v = VIEWS[current];
   drawNav(VIEWS, current);
   setHead(current === "dashboard" ? `Welcome, ${inOrder(me.name).split(/\s+/)[0]}` : v.title, current === "dashboard" ? `${me.school_name}. ${v.sub}.` : v.sub);
-  $("add-student").hidden = current !== "students";
+  $("add-student").hidden = $("add-parent").hidden = current !== "students";
   if (["dashboard", "students", "enrollment"].includes(current)) students = await api("GET", "/portal/registrar/students/");
   $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, students: studentsView, enrollment: enrollmentView, profile }[current]()));
 }
@@ -177,6 +222,7 @@ export async function startRegistrar(user) {
   $("school-tag").textContent = "Registrar Portal";
   $("signout").prepend(icon("logout", 22));
   $("add-student").addEventListener("click", () => openDialog(null));
+  $("add-parent").addEventListener("click", openParentDialog);
   addEventListener("hashchange", show);
   await show();
 }

@@ -67,6 +67,15 @@ class TeacherStudentSerializer(SectionFields):
         fields = ["id", "student_no", "name", "first_name", "middle_name", "last_name", "contact_number", "grade", "guardian_name", "guardian_phone", "status", "section", "section_name"]
 
 
+class RegistrarStudentSerializer(TeacherStudentSerializer):
+    """Adds whether a parent is linked, so the registrar is told before moving a child to another parent."""
+
+    parent = serializers.IntegerField(source="parent_id", read_only=True, default=None)
+
+    class Meta(TeacherStudentSerializer.Meta):
+        fields = [*TeacherStudentSerializer.Meta.fields, "parent"]
+
+
 class StaffStudentWriteSerializer(StudentWriteSerializer):
     """What the school admin may send: the student's details, plus the section. Registrars and cashiers cannot set it."""
 

@@ -17,6 +17,7 @@ urlpatterns = [
     path("users/<int:pk>/", views.SchoolUserDetailView.as_view(), name="user-detail"),
     path("users/<int:pk>/password/", views.SchoolUserPasswordView.as_view(), name="user-password"),
     path("school/", views.OwnSchoolView.as_view(), name="own-school"),
+    path("portal/registrar/parents/", views.RegistrarParentsView.as_view(), name="portal-registrar-parents"),
     path("school/users/", views.OwnSchoolUsersView.as_view(), name="own-school-users"),
     path("school/users/<int:pk>/", views.OwnSchoolUserDetailView.as_view(), name="own-school-user-detail"),
     path("school/users/<int:pk>/password/", views.OwnSchoolUserPasswordView.as_view(), name="own-school-user-password"),

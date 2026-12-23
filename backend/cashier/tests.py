@@ -437,6 +437,22 @@ class RegistrarPortalTests(CashierTestCase):
         self.reg.get("/api/v1/auth/csrf/")
         self.h = {"HTTP_X_CSRFTOKEN": self.reg.cookies["csrftoken"].value}
 
+    def test_registrar_adds_a_parent_for_own_students_only_and_no_other_role(self):
+        url = "/api/v1/portal/registrar/parents/"
+        mine = self.reg.post("/api/v1/portal/registrar/students/", {"student_no": "P-1", "name": "Kid Here"}, format="json", **self.h).json()
+        other = Student.objects.create(school=self.school_b, student_no="P-2", name="Kid There")
+        body = {"first_name": "Pat", "last_name": "Cruz", "email": "pat.cruz", "role": "Cashier", "students": [mine["id"], other.pk]}
+        r = self.reg.post(url, body, format="json", **self.h)
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["role"], "Parent")  # the role sent by the client is ignored
+        self.assertTrue(r.json()["temporary_password"])
+        self.assertEqual(Student.objects.get(pk=mine["id"]).parent_id, r.json()["id"])
+        other.refresh_from_db()
+        self.assertIsNone(other.parent_id)
+        listed = self.reg.get("/api/v1/portal/registrar/students/").json()
+        self.assertIn(r.json()["id"], [s["parent"] for s in listed])
+        self.assertEqual(self.admin_client(self.admin_a).post(url, {**body, "email": "x.y"}, format="json").status_code, 403)
+
     def test_registrar_adds_and_edits_students_in_own_school_without_seeing_money(self):
         r = self.reg.post("/api/v1/portal/registrar/students/", {"student_no": "A-50", "name": "New Kid", "grade": "Grade 1"}, format="json", **self.h)
         self.assertEqual(r.status_code, 201, r.content)

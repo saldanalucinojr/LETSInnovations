@@ -32,16 +32,18 @@ for (const stage of document.querySelectorAll(".stage")) {
     x = Math.max(-110, Math.min(70, from.x - dy * 0.5));
     draw();
   });
+  let dragged = false;
   const release = () => {
     if (!from) return;
     const clicked = !from.moved;
+    dragged = from.moved;
     from = null;
     stage.classList.remove("dragging");
     if (clicked) { y += 360; draw(); } else settle();
   };
   stage.addEventListener("pointerup", release);
   stage.addEventListener("pointercancel", release);
-  stage.addEventListener("click", (e) => e.preventDefault()); // inside a link: a turn must not navigate
+  stage.addEventListener("click", (e) => { e.preventDefault(); if (dragged) e.stopPropagation(); }); // inside a link: a turn must not navigate, a drag must not act as a click on it
   stage.addEventListener("keydown", (e) => {
     const turn = { ArrowLeft: [0, -90], ArrowRight: [0, 90], ArrowUp: [90, 0], ArrowDown: [-90, 0], Enter: [0, 360], " ": [0, 360] }[e.key];
     if (!turn) return;

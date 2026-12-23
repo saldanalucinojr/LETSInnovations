@@ -18,7 +18,7 @@ from .serializers import (
     GradeLevelSerializer,
     StudentSerializer,
     StudentWriteSerializer,
-    TeacherStudentSerializer,
+    RegistrarStudentSerializer, TeacherStudentSerializer,
     VoidSerializer,
 )
 
@@ -134,9 +134,9 @@ class RegistrarStudentsView(APIView):
 
     permission_classes = [IsRegistrar]
 
-    @extend_schema(responses=TeacherStudentSerializer(many=True))
+    @extend_schema(responses=RegistrarStudentSerializer(many=True))
     def get(self, request):
-        return Response(TeacherStudentSerializer(selectors.students_of(request.user.school_id, request.query_params.get("q", "")), many=True).data)
+        return Response(RegistrarStudentSerializer(selectors.students_of(request.user.school_id, request.query_params.get("q", "")), many=True).data)
 
     @extend_schema(request=StudentWriteSerializer, responses={201: TeacherStudentSerializer})
     def post(self, request):
