@@ -22,9 +22,9 @@ const VIEWS = {
   dashboard: { title: "Dashboard", sub: "Overview of academic activities", icon: "grid" },
   profile: { title: "My Profile", sub: "Personal information and student details", icon: "user" },
   subjects: { title: "My Subjects", sub: "Enrolled subjects and teachers", icon: "book", soon: "My Subjects is not built yet. It will list the subjects you are enrolled in and who teaches them." },
-  schedule: { title: "Class Schedule", sub: "Daily and weekly class schedules", icon: "calendar" },
-  attendance: { title: "My Attendance", sub: "Attendance and absence records", icon: "check", soon: "My Attendance is not built yet. It will show the days you were present or absent." },
   grades: { title: "My Grades", sub: "Subject grades and report cards", icon: "cap", soon: "My Grades is not built yet. Your subject grades and report cards will appear here." },
+  attendance: { title: "My Attendance", sub: "Attendance and absence records", icon: "check", soon: "My Attendance is not built yet. It will show the days you were present or absent." },
+  schedule: { title: "Class Schedule", sub: "Daily and weekly class schedules", icon: "calendar" },
   payments: { title: "My Payments", sub: "Tuition fees, balances and payment history", icon: "wallet" },
   announcements: { title: "Announcements", sub: "School news and announcements", icon: "bell", soon: "Announcements are not built yet. News from your school will appear here." },
 };
