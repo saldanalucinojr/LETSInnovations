@@ -1,0 +1,10 @@
+# never upload secrets or local-only files
+.env
+**/.env
+**/.venv
+**/__pycache__
+backend/demo_logins.txt
+.claude
+.vscode
+reports
+research_notes

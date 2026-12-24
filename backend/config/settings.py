@@ -41,6 +41,10 @@ WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
 DATABASES = {"default": env.db("DATABASE_URL")}
+# Transaction-mode poolers (Supabase port 6543) cannot keep a cursor open between queries.
+DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
+# Log in throttles are counted here. Serverless hosts need a shared cache: CACHE_URL=dbcache://django_cache
+CACHES = {"default": env.cache("CACHE_URL", default="locmemcache://")}
 AUTH_USER_MODEL = "accounts.User"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
