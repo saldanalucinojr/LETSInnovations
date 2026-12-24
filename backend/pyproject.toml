@@ -9,4 +9,5 @@ dependencies = [
     "djangorestframework-simplejwt>=5.5.1",
     "drf-spectacular>=0.30.0",
     "psycopg[binary]>=3.3.10",
+    "supabase>=2.34.3",
 ]
