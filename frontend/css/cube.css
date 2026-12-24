@@ -62,14 +62,17 @@ html[data-theme="light"] .brand .wordmark.tech span { color: #0b6f66; }
 @media (min-width: 901px) { .rail-mini .brand .wordmark.tech { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 
 /* Landing page, wide screens: the logo grows into the space above the headline. The header keeps its height and
-   the copy sits at the bottom of its column, so the big logo never pushes or covers the text. */
+   the copy column is padded by the logo's height, so the big logo never covers the text. */
 @media (min-width: 901px) {
+  /* logo sizes follow window height too, so the copy under it has room */
+  .hero { --cube: clamp(90px, min(15vw, 20vh), 220px); --mark: clamp(2.4rem, min(5.6vw, 9vh), 5.2rem); }
   .hero .site-header { height: 7rem; box-sizing: border-box; align-items: flex-start; }
   .hero .site-header .brand { z-index: 1; flex-direction: column; align-items: center; gap: .5rem; }
-  .hero .site-header .stage.mini { --s: clamp(110px, 15vw, 220px); --gap: 6px; --round: 20px; --pop: 10px; perspective: 1400px; margin: 2rem 3rem 2.5rem; }
+  .hero .site-header .stage.mini { --s: var(--cube); --gap: 6px; --round: 20px; --pop: 10px; perspective: 1400px; margin: 2rem 3rem 2.5rem; }
   .hero .site-header .wordmark.tech { justify-items: center; gap: .7rem; }
-  .hero .site-header .wordmark.tech b { font-size: clamp(2.6rem, 5.6vw, 5.2rem); margin-right: -.14em; }
-  .hero .site-header .wordmark.tech span { font-size: clamp(1rem, 2vw, 1.9rem); }
+  .hero .site-header .wordmark.tech b { font-size: var(--mark); margin-right: -.14em; }
+  .hero .site-header .wordmark.tech span { font-size: calc(var(--mark) * .36); }
   .hero .site-header .brand::after { left: 0; }
-  .hero .hero-copy { align-self: end; }
+  .hero .hero-copy { align-self: end; padding-top: calc(var(--cube) + var(--mark) * 1.37 + .5rem); } /* clears the logo hanging out of the header */
+  .hero .counter { align-self: start; }
 }
