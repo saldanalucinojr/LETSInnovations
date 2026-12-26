@@ -1,0 +1,22 @@
+# One web service serves the site and the API, so log in cookies stay on one origin.
+services:
+  - type: web
+    name: letsinnovations
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    envVars:
+      - key: DATABASE_URL
+        sync: false # paste the database's Internal Database URL
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "False"
+      - key: CACHE_URL
+        value: dbcache://django_cache
+      - key: NUM_PROXIES
+        value: "1"
+      - key: TIME_ZONE
+        value: Asia/Manila

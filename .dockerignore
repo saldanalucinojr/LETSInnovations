@@ -1,0 +1,8 @@
+*
+!backend
+!frontend
+backend/.env
+backend/.env.*
+backend/.venv
+backend/demo_logins.txt
+**/__pycache__

@@ -32,7 +32,7 @@ Backend (run in `backend/`):
 
 Frontend (run in `frontend/`):
 
-- Dev server: with `DEBUG=True`, Django (`manage.py runserver`, port 8000) serves `frontend/` too, so site and API share one origin. Open http://localhost:8000.
+- Dev server: Django (`manage.py runserver`, port 8000) serves `frontend/` too, through WhiteNoise, so site and API share one origin. Open http://localhost:8000.
 - No install or build step.
 
 Do not use `pip`, `poetry`, `npm`, `pnpm` or `yarn`.
