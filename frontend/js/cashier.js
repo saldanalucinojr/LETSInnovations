@@ -1,4 +1,5 @@
 // Cashier dashboard. The API only ever returns this school's students and payments; this page never sends a school id.
+import { ZONE, today } from "./time.js";
 import { api, ApiError } from "./api.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
@@ -31,7 +32,7 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 const fmt = (s) => Number(s).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const when = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const when = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: ZONE });
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 let me = null;
@@ -443,10 +444,9 @@ $("rc-filters").addEventListener("submit", (e) => e.preventDefault());
 
 // Reports: the cashier picks a period and the server totals it. Voided receipts are listed but never counted.
 let report = null;
-const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const day = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { dateStyle: "long" });
 const periodText = (r) => (r.from === r.to ? day(r.from) : `${day(r.from)} to ${day(r.to)}`);
-function startReportDates() { if (!$("rp-from").value) $("rp-from").value = $("rp-to").value = ymd(new Date()); }
+function startReportDates() { if (!$("rp-from").value) $("rp-from").value = $("rp-to").value = today(); }
 async function loadReport(e) {
   e?.preventDefault();
   const err = $("rp-error");

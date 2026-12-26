@@ -1,4 +1,5 @@
 // School admin dashboard. The API only ever returns this school's data; this page never sends a school id.
+import { ZONE } from "./time.js";
 import { api, ApiError } from "./api.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
@@ -73,7 +74,7 @@ const LOADERS = {
 };
 
 const money = (v) => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: ZONE });
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 let toastTimer;
@@ -291,7 +292,7 @@ function renderSettings() {
   const s = state.school;
   $("school-profile").replaceChildren(...[
     ["School name", s.name], ["School email", s.email || "Not set"], ["Contact number", s.phone || "Not set"],
-    ["Plan", s.plan], ["Status", s.status], ["Registered", new Date(s.created_at).toLocaleDateString("en-US", { dateStyle: "medium" })],
+    ["Plan", s.plan], ["Status", s.status], ["Registered", new Date(s.created_at).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: ZONE })],
   ].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
   $("accounts-note").textContent = `${plural(state.users.length, "staff account")}. Add people, suspend them or reset what they can do on the Teachers & Staff screen.`;
   registration.set({ school: state.school.name, slug: state.school.slug, open: state.school.registration_open });

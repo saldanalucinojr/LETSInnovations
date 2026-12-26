@@ -1,4 +1,5 @@
 // The school admin's Reports section: grade results, money collected and student data, each as a Word, Excel or PDF file.
+import { ZONE, today } from "./time.js";
 import { api, ApiError } from "./api.js";
 import { bars, statCards } from "./charts.js";
 import { downloadDocx, downloadPdf, downloadXlsx } from "./export.js";
@@ -6,8 +7,7 @@ import { el } from "./portal-kit.js";
 
 const $ = (id) => document.getElementById(id);
 const money = (v) => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
-const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: ZONE });
 const message = (e) => (e instanceof ApiError ? e.message : "Could not load the report. Check your connection and try again.");
 const RULE = "A subject passes when the average of its four quarters is 75 or higher. One failed subject fails the student. A student with a missing quarter is incomplete.";
 
@@ -141,9 +141,9 @@ async function downloadStudents() {
   if (!data.students.length) { $("rs-error").textContent = "There are no students to download yet."; return; }
   const columns = details ? [...CLASS_LIST, ...PERSONAL] : CLASS_LIST;
   chooseType({
-    title: "Student data", lines: [data.school, `As of ${ymd(new Date())}`], summary: [["Students", String(data.students.length)]],
+    title: "Student data", lines: [data.school, `As of ${today()}`], summary: [["Students", String(data.students.length)]],
     tables: [{ heading: "Students", head: columns.map(([, label]) => label), rows: data.students.map((s) => columns.map(([key]) => String(s[key] ?? ""))) }],
-  }, `Student data ${ymd(new Date())}`, { sub: details ? "With personal details. Excel only: it is too wide for a page." : "Class list", excelOnly: details });
+  }, `Student data ${today()}`, { sub: details ? "With personal details. Excel only: it is too wide for a page." : "Class list", excelOnly: details });
 }
 
 /* ---------- wiring ---------- */
@@ -171,10 +171,9 @@ export async function loadReports(years) {
   const select = $("rg-year"), chosen = select.value;
   select.replaceChildren(...years.map((y) => new Option(y.name, y.id)));
   select.value = years.some((y) => String(y.id) === chosen) ? chosen : String((years.find((y) => y.is_current) ?? years[0])?.id ?? "");
-  const today = new Date();
   if (!$("rm-from").value) {
-    $("rm-from").value = ymd(new Date(today.getFullYear(), today.getMonth(), 1));
-    $("rm-to").value = ymd(today);
+    $("rm-from").value = `${today().slice(0, 8)}01`;
+    $("rm-to").value = today();
   }
   await Promise.all([loadGrades(), loadMoney()]);
 }

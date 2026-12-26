@@ -1,4 +1,5 @@
 // Super admin dashboard. All data comes from /api/v1/; the API decides who may see it, this page only shows what it is given.
+import { ZONE, now } from "./time.js";
 import { api, ApiError } from "./api.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
@@ -58,7 +59,7 @@ const adminOf = (id) => usersOf(id).find((u) => u.role === "School admin");
 
 function ago(ts) {
   if (ts == null) return "Never";
-  const m = Math.floor((Date.now() - ts) / 60000);
+  const m = Math.floor((now() - ts) / 60000);
   if (m < 1) return "Just now";
   if (m < 60) return `${m} min ago`;
   if (m < 1440) return `${Math.floor(m / 60)} h ago`;
@@ -199,7 +200,7 @@ function renderBilling() {
     el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.email || "")),
     el("td", { "data-label": "Plan" }, s.plan),
     el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
-    el("td", { "data-label": "Client since" }, new Date(s.created_at).toLocaleDateString("en-US", { dateStyle: "medium" })),
+    el("td", { "data-label": "Client since" }, new Date(s.created_at).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: ZONE })),
     el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
       el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Change plan for ${s.name}`, onclick: () => openPlan(s) }, "Change plan"))))));
   $("bill-empty").hidden = sc.length > 0;
@@ -219,7 +220,7 @@ function renderRoles() {
 }
 function renderMonitoring() {
   $("mon-note").textContent = plural(state.log.length, "recent event");
-  $("activity-all").replaceChildren(...(state.log.length ? state.log.map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, e.t ? new Date(e.t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""))) : [el("li", {}, "Nothing has happened yet.")]));
+  $("activity-all").replaceChildren(...(state.log.length ? state.log.map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, e.t ? new Date(e.t).toLocaleString("en-US", { timeZone: ZONE, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""))) : [el("li", {}, "Nothing has happened yet.")]));
 }
 function renderProfile() {
   $("profile-card").replaceChildren(...[["Name", me.name], ["Log in username", me.email], ["Role", "Super admin"]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));

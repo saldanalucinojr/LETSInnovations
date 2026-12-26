@@ -76,8 +76,8 @@ AUTH_PASSWORD_VALIDATORS = [
 # Where setup.html lives if the site is not served from the API origin. Empty = same origin as the request.
 
 LANGUAGE_CODE = "en-us"
-# "Today" on the cashier dashboard follows this zone. Set it to the school's local zone, e.g. Asia/Manila.
-TIME_ZONE = env("TIME_ZONE", default="UTC")
+# Schools are in the Philippines: days and "today" follow this zone. The pages use the same one (js/time.js).
+TIME_ZONE = env("TIME_ZONE", default="Asia/Manila")
 USE_TZ = True
 
 # Auth cookies. The browser never lets page scripts read the tokens (HttpOnly).

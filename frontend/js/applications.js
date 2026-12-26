@@ -1,5 +1,6 @@
 // Student applications: the list and the review dialog, shared by the school admin and the registrar.
 // The API only returns this school's applications.
+import { ZONE } from "./time.js";
 import { api, ApiError } from "./api.js";
 import { showCredentials } from "./credentials.js";
 import { lockDialog } from "./dialogs.js";
@@ -7,7 +8,7 @@ import { buildFields, documentBoxes } from "./enroll-fields.js";
 import { el, plural } from "./portal-kit.js";
 import { setSection } from "./sections.js";
 
-const date = (iso) => new Date(iso).toLocaleDateString("en-US", { dateStyle: "medium" });
+const date = (iso) => new Date(iso).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: ZONE });
 const failed = (e) => (e instanceof ApiError ? e.message : "Could not reach the server. Check your connection and try again.");
 
 /** say: shows a short message. sections: async () => this school's sections, only for the school admin, who alone may choose one. */

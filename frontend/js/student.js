@@ -1,4 +1,5 @@
 // Student dashboard. The API only ever returns the record linked to this student's own account.
+import { ZONE } from "./time.js";
 import { api, ApiError } from "./api.js";
 import { icon, statCards } from "./charts.js";
 import { keepFresh, weekGrid } from "./timetable.js";
@@ -16,7 +17,7 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 const money = (v) => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: ZONE });
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 const VIEWS = {

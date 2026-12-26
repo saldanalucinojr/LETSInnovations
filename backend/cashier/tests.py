@@ -515,6 +515,15 @@ class ReportTests(CashierTestCase):
         self.assertEqual(self.client.get(f"{self.URL}?start={self.day(-5)}&end={self.day(-1)}").json()["count"], 0)
         self.assertEqual(self.client.get(f"{self.URL}?start={self.day(-5)}&end={self.day(1)}").json()["count"], 1)
 
+    def test_a_day_is_a_philippine_day(self):
+        from datetime import datetime, timezone as dt
+        from .models import Payment
+        for hour, amount in ((15, "10.00"), (16, "20.00")):  # 23:00 and 00:00 the next day in Manila
+            pk = self.pay(amount=amount).json()["id"]
+            Payment.objects.filter(pk=pk).update(created_at=datetime(2026, 12, 26, hour, 17, tzinfo=dt.utc))
+        total = lambda day: self.client.get(f"{self.URL}?start={day}&end={day}").json()["total"]
+        self.assertEqual((total("2026-12-26"), total("2026-12-27")), ("10.00", "20.00"))
+
     def test_bad_periods_are_refused(self):
         for q in ("", "?start=x&end=y", f"?start={self.day(1)}&end={self.day()}", f"?start={self.day(-400)}&end={self.day()}"):
             self.assertEqual(self.client.get(self.URL + q).status_code, 400, q)

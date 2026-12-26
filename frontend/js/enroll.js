@@ -1,4 +1,5 @@
 // A school's public registration form. The school is the one named in the link; the server decides what it belongs to.
+import { today } from "./time.js";
 import { api, ApiError } from "./api.js";
 import { buildFields, DOCUMENTS } from "./enroll-fields.js";
 import { $, el } from "./portal-kit.js";
@@ -18,7 +19,7 @@ const message = (title, ...text) => {
 function isMinor() {
   const born = fields.inputs.birth_date.value;
   if (!born) return true;
-  const [y, m, d] = born.split("-").map(Number), now = new Date();
+  const [y, m, d] = born.split("-").map(Number), now = new Date(`${today()}T00:00`);
   return now.getFullYear() - y - (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d) ? 1 : 0) < 18;
 }
 function drawConsent() {
@@ -47,8 +48,7 @@ function start() {
   $("en-school").textContent = school;
   $("en-fields").replaceChildren(...fields.groups);
   $("en-bring").replaceChildren(...DOCUMENTS.map((d) => el("li", {}, d)));
-  const today = new Date();
-  fields.inputs.birth_date.max = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  fields.inputs.birth_date.max = today();
   fields.inputs.birth_date.addEventListener("input", drawConsent);
   drawConsent();
   if (walkIn) addCancel();

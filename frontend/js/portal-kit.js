@@ -1,4 +1,5 @@
 // Small helpers shared by the registrar and parent dashboards.
+import { ZONE, now } from "./time.js";
 import { icon } from "./charts.js";
 
 export const $ = (id) => document.getElementById(id);
@@ -14,12 +15,12 @@ export const el = (tag, props = {}, ...kids) => {
   return n;
 };
 export const money = (v) => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+export const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: ZONE });
 export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 /** "5 min ago", from a time in milliseconds. */
 export function ago(ts) {
   if (ts == null) return "Never";
-  const m = Math.floor((Date.now() - ts) / 60000);
+  const m = Math.floor((now() - ts) / 60000);
   if (m < 1) return "Just now";
   if (m < 60) return `${m} min ago`;
   if (m < 1440) return `${Math.floor(m / 60)} h ago`;
