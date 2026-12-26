@@ -72,7 +72,7 @@ export function buildFields(prefix, { details = false } = {}) {
   inputs.kind.addEventListener("change", () => sync());
   sync();
   return {
-    groups, inputs,
+    groups, inputs, sync,
     set(data, grade) { for (const [k, i] of Object.entries(inputs)) i.value = data?.[k] ?? ""; sync(grade); },
     get() {
       const out = {};

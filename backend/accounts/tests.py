@@ -12,6 +12,8 @@ from accounts.roles import ROLE_NAMES
 from schools.models import School
 
 PASSWORD = "correct-horse-battery-9"
+EMERGENCY = {"emergency_name": "Rosa Cruz", "emergency_relationship": "Mother", "emergency_phone": "0917 123 4567",
+             "birth_date": "1990-05-01", "sex": "Female", "civil_status": "Single", "address": "9 Pine St"}  # a new employee must have these
 
 
 def make_school(name, status=School.Status.ACTIVE):
@@ -325,7 +327,7 @@ class SchoolAdminApiTests(ApiTestCase):
     def test_created_user_always_lands_in_own_school_even_if_a_school_is_sent(self):
         r = self.client.post(
             "/api/v1/school/users/",
-            {"name": "New", "email": "n@a.example", "role": "Registrar", "school": self.school_b.pk},
+            {"name": "New", "email": "n@a.example", "role": "Registrar", "school": self.school_b.pk, "employee": EMERGENCY},
             format="json",
         )
         self.assertEqual(r.status_code, 201)
@@ -352,7 +354,7 @@ class SchoolAdminApiTests(ApiTestCase):
         self.assertEqual(self.client.delete(url).status_code, 204)
 
     def test_duplicate_email_across_schools_is_refused(self):
-        r = self.client.post("/api/v1/school/users/", {"name": "X", "email": "CASH@b.example", "role": "Cashier"}, format="json")
+        r = self.client.post("/api/v1/school/users/", {"name": "X", "email": "CASH@b.example", "role": "Cashier", "employee": EMERGENCY}, format="json")
         self.assertEqual(r.status_code, 400)
 
     def test_activity_shows_only_own_school_events(self):
@@ -423,7 +425,7 @@ class FirstLoginPasswordChangeTests(ApiTestCase):
 
 class StaffNamePartsTests(ApiTestCase):
     url = "/api/v1/school/users/"
-    body = {"first_name": "Maria", "middle_name": "dizon", "last_name": "Santos", "contact_number": "+63 912 345 6789", "email": "maria@a.example", "role": "Teacher"}
+    body = {"first_name": "Maria", "middle_name": "dizon", "last_name": "Santos", "contact_number": "+63 912 345 6789", "email": "maria@a.example", "role": "Teacher", "employee": EMERGENCY}
 
     def test_staff_are_stored_with_name_parts_and_contact_number(self):
         sign_in_as(self.client, self.admin_a)
@@ -627,7 +629,7 @@ class UrlAccessTests(ApiTestCase):
 class QaFixTests(ApiTestCase):
     def test_school_admin_create_user_ignores_a_status_field_instead_of_crashing(self):
         c = APIClient(); sign_in_as(c, self.admin_a)
-        r = c.post("/api/v1/school/users/", {"name": "T", "email": "teach3", "role": "Teacher", "status": "Active"}, format="json")
+        r = c.post("/api/v1/school/users/", {"name": "T", "email": "teach3", "role": "Teacher", "status": "Active", "employee": EMERGENCY}, format="json")
         self.assertEqual((r.status_code, User.objects.get(email="teach3").status), (201, "Invited"))
 
     def test_signed_in_user_needs_the_current_password_to_change_it(self):
@@ -647,3 +649,48 @@ class QaFixTests(ApiTestCase):
 
     def test_pages_cannot_be_framed_by_other_sites(self):
         self.assertEqual(self.client.get("/api/v1/auth/csrf/")["X-Frame-Options"], "SAMEORIGIN")
+
+
+class EmployeeDetailsTests(ApiTestCase):
+    url = "/api/v1/school/users/"
+
+    def add(self, **more):
+        sign_in_as(self.client, self.admin_a)
+        body = {"first_name": "Lina", "last_name": "Cruz", "email": "lina.cruz", "role": "Teacher", **more}
+        body["employee"] = {**EMERGENCY, **more.get("employee", {})}
+        return self.client.post(self.url, body, format="json")
+
+    def test_details_are_saved_edited_and_kept_out_of_the_list(self):
+        uid = self.add(employee={"sss_no": "12-3456789-0", "position": "Teacher I", "birth_date": "1990-05-01"}).json()["id"]
+        one = f"{self.url}{uid}/"
+        self.assertEqual(self.client.get(one).json()["employee"]["sss_no"], "12-3456789-0")
+        self.assertEqual(self.client.patch(one, {"employee": {"tin": "123-456-789"}}, format="json").status_code, 200)
+        saved = self.client.get(one).json()["employee"]
+        self.assertEqual((saved["tin"], saved["position"]), ("123-456-789", "Teacher I"))
+        self.assertNotIn("employee", self.client.get(self.url).json()[0])
+
+    def test_a_wrong_number_adds_nobody(self):
+        r = self.add(employee={"sss_no": "123"})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("sss_no", r.json()["employee"])
+        self.assertFalse(User.objects.filter(email="lina.cruz").exists())
+
+    def test_only_the_admin_of_the_same_school_can_read_them(self):
+        uid = self.add(employee={"sss_no": "1234567890"}).json()["id"]
+        sign_in_as(self.client, make_user("admin@b.example", self.school_b, "School admin"))
+        self.assertEqual(self.client.get(f"{self.url}{uid}/").status_code, 404)
+        sign_in_as(self.client, make_user("reg@a.example", self.school_a, "Registrar"))
+        self.assertEqual(self.client.get(f"{self.url}{uid}/").status_code, 403)
+
+    def test_an_employee_needs_an_emergency_contact(self):
+        sign_in_as(self.client, self.admin_a)
+        body = {"first_name": "Lina", "last_name": "Cruz", "email": "lina.cruz", "role": "Teacher"}
+        for employee in ({}, {"employee": {**EMERGENCY, "emergency_phone": ""}}, {"employee": {**EMERGENCY, "address": ""}}, {"employee": {"position": "x"}}):
+            self.assertEqual(self.client.post(self.url, {**body, **employee}, format="json").status_code, 400, employee)
+        uid = self.add().json()["id"]
+        r = self.client.patch(f"{self.url}{uid}/", {"employee": {"emergency_name": ""}}, format="json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_a_parent_gets_no_employee_record(self):
+        uid = self.add(role="Parent", employee={"position": "x"}).json()["id"]
+        self.assertFalse(User.objects.filter(pk=uid, employee__isnull=False).exists())

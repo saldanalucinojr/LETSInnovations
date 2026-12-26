@@ -42,7 +42,7 @@ class StudentWriteSerializer(NamePartsFields):
     def validate_student_no(self, value):
         value = value.strip()
         if selectors.student_no_taken(self.context["school_id"], value, exclude_id=self.context.get("student_id")):
-            raise serializers.ValidationError("Another student in this school already has this number.")
+            raise serializers.ValidationError("Another student in this school already has this LRN.")
         return value
 
     def validate(self, attrs):

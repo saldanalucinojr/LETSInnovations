@@ -79,6 +79,46 @@ class User(AbstractBaseUser, PermissionsMixin):
         return self.email
 
 
+class EmployeeDetails(models.Model):
+    """What a Philippine employer keeps about a staff member. All optional; only the school admin of the same school reads it.
+    It belongs to the school through its user."""
+
+    class Sex(models.TextChoices):
+        MALE = "Male"
+        FEMALE = "Female"
+
+    class CivilStatus(models.TextChoices):
+        SINGLE = "Single"
+        MARRIED = "Married"
+        WIDOWED = "Widowed"
+        SEPARATED = "Separated"
+
+    class Employment(models.TextChoices):
+        PROBATIONARY = "Probationary"
+        REGULAR = "Regular"
+        CONTRACTUAL = "Contractual"
+        PART_TIME = "Part-time"
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="employee")
+    birth_date = models.DateField(null=True, blank=True)
+    sex = models.CharField(max_length=10, choices=Sex.choices, blank=True, default="")
+    civil_status = models.CharField(max_length=20, choices=CivilStatus.choices, blank=True, default="")
+    address = models.CharField(max_length=300, blank=True, default="")
+    position = models.CharField(max_length=80, blank=True, default="")
+    employment_status = models.CharField(max_length=20, choices=Employment.choices, blank=True, default="")
+    date_hired = models.DateField(null=True, blank=True)
+    education = models.CharField(max_length=150, blank=True, default="")
+    prc_license_no = models.CharField(max_length=20, blank=True, default="")
+    prc_expiry = models.DateField(null=True, blank=True)
+    sss_no = models.CharField(max_length=20, blank=True, default="")
+    philhealth_no = models.CharField(max_length=20, blank=True, default="")
+    pagibig_no = models.CharField(max_length=20, blank=True, default="")
+    tin = models.CharField(max_length=20, blank=True, default="")
+    emergency_name = models.CharField(max_length=150, blank=True, default="")
+    emergency_relationship = models.CharField(max_length=40, blank=True, default="")
+    emergency_phone = models.CharField(max_length=40, blank=True, default="")
+
+
 class SignupRequest(models.Model):
     """A new school applying to become a client; the applicant becomes its school admin. It is not a User, so it cannot log in.
     The super admin approves it (a User is made) or denies it (the row is deleted). Old requests are deleted too."""

@@ -20,6 +20,7 @@ from .permissions import IsSchoolAdmin, IsSuperAdmin, IsRegistrar
 from .throttles import LoginIpThrottle, LoginNameThrottle
 from .serializers import (
     AuditEventSerializer,
+    EmployeeSerializer,
     LoginSerializer,
     MeSerializer,
     OwnSchoolUserWriteSerializer,
@@ -242,6 +243,12 @@ class OwnSchoolUsersView(APIView):
 
 class OwnSchoolUserDetailView(APIView):
     permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(responses=SchoolUserSerializer)
+    def get(self, request, pk):
+        """One user with their employee details. The list never carries them: they hold government ID numbers."""
+        user = selectors.get_user_of_school_or_404(request.user.school_id, pk)
+        return Response({**SchoolUserSerializer(user).data, "employee": EmployeeSerializer(selectors.employee_of(user)).data})
 
     @extend_schema(request=OwnSchoolUserWriteSerializer, responses=SchoolUserSerializer)
     def patch(self, request, pk):

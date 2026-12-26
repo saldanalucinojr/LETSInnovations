@@ -12,11 +12,11 @@ import { setSection } from "./sections.js";
 import { childPicker } from "./kids.js";
 import { staffChat } from "./chat.js";
 import { makeApplications } from "./applications.js";
-import { detailsButton } from "./student-details.js";
+import { openDetails } from "./student-details.js";
 import { registrationLink } from "./registration-link.js";
 
 const ROLES = ["School admin", "Teacher", "Registrar", "Cashier", "Student", "Parent"];
-const STAFF_ROLES = ["Teacher", "Registrar", "Cashier"]; // the employees the school admin adds on Teachers & Staff, one button each
+const STAFF_ROLES = ["Teacher", "Registrar", "Cashier"]; // the employees the school admin adds on Teachers & Staff
 const roleName = (r) => (r === "Cashier" ? "School Cashier" : r); // the stored role stays "Cashier"; people see "School Cashier"
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const $ = (id) => document.getElementById(id);
@@ -112,7 +112,7 @@ function renderHead() {
     : v.sub;
   $("add-parent").hidden = current !== "students";
   $("walk-in").hidden = !["students", "enrollment"].includes(current);
-  $("add-teacher").hidden = $("add-registrar").hidden = $("add-cashier").hidden = current !== "staff";
+  $("add-employee").hidden = current !== "staff";
   $("add-section").hidden = $("add-subject").hidden = $("add-year").hidden = current !== "academics";
   document.title = `${v.title} — ${s ? s.name : "School admin"}`;
 }
@@ -174,8 +174,7 @@ const paymentRow = (p) => el("li", {},
   el("span", { class: p.status === "Voided" ? "amt voided" : "amt" }, money(p.amount)));
 
 const studentActions = (s) => el("div", { class: "row-actions" },
-  el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => openStudentDialog(s) }, "Edit"),
-  detailsButton(s, { say: toast, canEdit: true }),
+  el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => editStudent(s) }, "Edit"),
   el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: !s.user_id, title: s.user_id ? null : "This student has no log in",
     "aria-label": `Reset password for ${s.name}`, onclick: () => resetPassword({ id: s.user_id, name: s.name, email: s.login }) }, "Reset password"),
   el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `${s.status === "Inactive" ? "Reactivate" : "Suspend"} ${s.name}`, onclick: () => toggleStudent(s) }, s.status === "Inactive" ? "Reactivate" : "Suspend"),
@@ -250,7 +249,7 @@ function renderStaff() {
   }));
   const filtered = !!(q || role || status);
   $("empty").hidden = rows.length > 0;
-  $("empty-text").textContent = filtered ? "No users match these filters." : "No teachers or staff yet. Use the Add buttons above to add the first one.";
+  $("empty-text").textContent = filtered ? "No users match these filters." : "No teachers or staff yet. Use Add employee above to add the first one.";
   $("clear-filters").hidden = !filtered;
 }
 
@@ -309,7 +308,7 @@ const registration = registrationLink({
 });
 $("reg-panel").replaceWith(registration.root);
 function renderProfile() {
-  $("profile-card").replaceChildren(...[["Name", me.name], ["Log in name", me.email], ["Role", roleName(me.role)], ["School", state.school?.name ?? ""]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
+  $("profile-card").replaceChildren(...[["Name", me.name], ["Log in username", me.email], ["Role", roleName(me.role)], ["School", state.school?.name ?? ""]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
 }
 function renderSoon() {
   const v = VIEWS[current];
@@ -325,7 +324,7 @@ const RENDERS = {
 };
 
 /* ---------- dialogs ---------- */
-["user-dialog", "student-dialog", "confirm-dialog", "ac-dialog", "ac-sub-dialog"].forEach((id) => lockDialog($(id)));
+["user-dialog", "confirm-dialog", "ac-dialog", "ac-sub-dialog"].forEach((id) => lockDialog($(id)));
 
 function ask(title, text, ok) {
   return new Promise((resolve) => {
@@ -355,15 +354,34 @@ async function commit(action, fail) {
 }
 
 let editingId = null;
-let newRole = null; // Teacher, Parent, or null when the role is picked in the dialog
+let newRole = null; // Parent when adding a parent, or null when the role is picked in the dialog
+const empInputs = [...$("u-employee").querySelectorAll("[data-emp]")];
+const isEmployee = (role) => role !== "Parent" && role !== "Student";
+function showEmployeeFields() {
+  const role = newRole ?? $("u-role").value;
+  $("u-employee").hidden = !isEmployee(role);
+  $("u-prc").hidden = role !== "Teacher";
+  $("user-dialog").classList.toggle("wide", isEmployee(role));
+}
+$("u-role").addEventListener("change", showEmployeeFields);
 async function openUserDialog(user, role = null) {
   editingId = user ? user.id : null;
   newRole = user ? null : role;
-  const label = user ? "Edit user" : role === "Teacher" ? "Add teacher" : role === "Parent" ? "Add parent" : role === "Cashier" ? "Add school cashier" : role === "Registrar" ? "Add registrar" : "Add staff";
+  // The list leaves out employee details, so fetch them first. Without them, saving could blank what is on file.
+  let employee = {};
+  if (user && isEmployee(user.role)) {
+    try {
+      employee = (await api("GET", `/school/users/${user.id}/`)).employee;
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : "Could not reach the server. Check your connection and try again.");
+      return;
+    }
+  }
+  const label = user ? (isEmployee(user.role) ? "Edit employee" : "Edit user") : role === "Parent" ? "Add parent" : "Add employee";
   $("user-title").textContent = label;
   $("user-submit").textContent = user ? "Save changes" : label;
-  // Roles you can pick: any role when editing (School admin only for the school admins themselves), a fixed role for each Add button.
-  const choices = ROLES.filter((r) => r !== "School admin" || user?.role === "School admin");
+  // Roles you can pick: any role when editing (School admin only for the school admins themselves), a staff role when adding an employee.
+  const choices = user ? ROLES.filter((r) => r !== "School admin" || user.role === "School admin") : STAFF_ROLES;
   $("u-role").replaceChildren(...choices.map((r) => el("option", { value: r }, roleName(r))));
   $("u-role-label").hidden = !!newRole && !user;
   [$("u-last").value, $("u-first").value, $("u-middle").value] = nameParts(user);
@@ -371,6 +389,8 @@ async function openUserDialog(user, role = null) {
   $("u-email").value = user ? user.email : "";
   $("u-role").value = user ? user.role : choices[0];
   $("u-role").disabled = !!user && user.id === me.id; // you cannot change your own role
+  empInputs.forEach((i) => { i.value = employee[i.dataset.emp] ?? ""; });
+  showEmployeeFields();
   $("user-error").textContent = "";
   const kids = $("u-kids");
   kids.hidden = role !== "Parent" || !!user;
@@ -392,10 +412,18 @@ $("user-form").addEventListener("submit", async (e) => {
   if (!last) { err.textContent = "Enter the user’s last name."; $("u-last").focus(); return; }
   if (!first) { err.textContent = "Enter the user’s first name."; $("u-first").focus(); return; }
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(email)) { err.textContent = "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."; $("u-email").focus(); return; }
+  if (!$("u-employee").hidden) {
+    const missing = empInputs.find((i) => i.required && !i.value.trim());
+    if (missing) {
+      err.textContent = missing.dataset.emp.startsWith("emergency_") ? "Enter the emergency contact: person, relationship and phone." : "Fill in the personal details: birth date, sex, civil status and home address.";
+      missing.focus(); return;
+    }
+  }
   const body = { last_name: last, first_name: first, middle_name: $("u-middle").value.trim(), contact_number: $("u-contact").value.trim(), email };
   if (newRole) body.role = newRole;
   else if (!$("u-role").disabled) body.role = $("u-role").value;
   if (newRole === "Parent") body.students = kidPicker.ids();
+  if (!$("u-employee").hidden) body.employee = Object.fromEntries(empInputs.map((i) => [i.dataset.emp, i.value.trim() || (i.type === "date" ? null : "")]));
   let created;
   const ok = await commit(async () => {
     if (editingId) await api("PATCH", `/school/users/${editingId}/`, body);
@@ -406,9 +434,7 @@ $("user-form").addEventListener("submit", async (e) => {
   toast(editingId ? `Saved changes to ${name}` : `Added ${name}`);
   if (created) showCredentials({ title: `Log in details for ${name}`, user: created, password: created.temporary_password });
 });
-$("add-teacher").addEventListener("click", () => openUserDialog(null, "Teacher"));
-$("add-registrar").addEventListener("click", () => openUserDialog(null, "Registrar"));
-$("add-cashier").addEventListener("click", () => openUserDialog(null, "Cashier"));
+$("add-employee").addEventListener("click", () => openUserDialog(null));
 
 const academics = makeAcademics({ $, el, commit, ask, toast, teachers: () => state.users.filter((u) => u.role === "Teacher" && u.status !== "Suspended") });
 $("add-section").addEventListener("click", () => academics.addSection());
@@ -416,30 +442,42 @@ $("add-subject").addEventListener("click", () => academics.addSubject());
 $("add-year").addEventListener("click", () => academics.addYear());
 $("add-parent").addEventListener("click", () => openUserDialog(null, "Parent"));
 let editingStudent = null;
-function openStudentDialog(s) {
+// The student record part of the Edit dialog. The rest of the dialog is the registration details.
+const studentRecord = {
+  node: $("st-record"),
+  grade: $("st-grade"),
+  fill() {
+    const s = editingStudent;
+    [$("st-last").value, $("st-first").value, $("st-middle").value] = nameParts(s); $("st-contact").value = s.contact_number ?? ""; $("st-no").value = s.student_no ?? "";
+    $("st-guardian").value = s.guardian_name ?? ""; $("st-phone").value = s.guardian_phone ?? "";
+    setGrade($("st-grade"), s.grade ?? "");
+    const yr = new Map((state.academics?.years ?? []).map((y) => [y.id, y.name]));
+    setSection($("st-grade"), $("st-section"), state.academics?.sections ?? [], s.section, (x) => yr.get(x.school_year));
+  },
+  check() {
+    for (const [id, message] of [["st-no", "Enter the LRN."], ["st-last", "Enter the student’s last name."], ["st-first", "Enter the student’s first name."]]) {
+      if (!$(id).value.trim()) { $(id).focus(); return message; }
+    }
+    return null;
+  },
+  async save(details, fail) {
+    const v = (id) => $(id).value.trim();
+    const no = v("st-no"), name = `${v("st-first")} ${v("st-last")}`;
+    const body = { student_no: no, last_name: v("st-last"), first_name: v("st-first"), middle_name: v("st-middle"), contact_number: v("st-contact"), grade: v("st-grade"), guardian_name: v("st-guardian"), guardian_phone: v("st-phone"), section: v("st-section") ? Number(v("st-section")) : null };
+    // The details keep the same LRN as the record. A number that is not an LRN leaves them as they were.
+    if (/^\d{12}$/.test(no)) details.lrn = no; else delete details.lrn;
+    const saved = await commit(async () => {
+      await api("PATCH", `/school/students/${editingStudent.id}/`, body);
+      await api("PATCH", `/students/${editingStudent.id}/details/`, details);
+    }, fail);
+    if (saved) toast(`Saved changes to ${name}`);
+    return saved;
+  },
+};
+function editStudent(s) {
   editingStudent = s;
-  [$("st-last").value, $("st-first").value, $("st-middle").value] = nameParts(s); $("st-contact").value = s?.contact_number ?? ""; $("st-no").value = s?.student_no ?? "";
-  $("st-guardian").value = s?.guardian_name ?? ""; $("st-phone").value = s?.guardian_phone ?? "";
-  setGrade($("st-grade"), s?.grade ?? "");
-  const yr = new Map((state.academics?.years ?? []).map((y) => [y.id, y.name]));
-  setSection($("st-grade"), $("st-section"), state.academics?.sections ?? [], s?.section, (x) => yr.get(x.school_year));
-  $("student-error").textContent = "";
-  $("student-dialog").showModal();
-  $("st-no").focus();
+  openDetails(s, { say: toast, canEdit: true, record: studentRecord });
 }
-$("student-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const err = $("student-error");
-  const no = $("st-no").value.trim();
-  const last = $("st-last").value.trim(), first = $("st-first").value.trim(), name = `${first} ${last}`;
-  if (!no) { err.textContent = "Enter the student ID number."; $("st-no").focus(); return; }
-  if (!last) { err.textContent = "Enter the student’s last name."; $("st-last").focus(); return; }
-  if (!first) { err.textContent = "Enter the student’s first name."; $("st-first").focus(); return; }
-  const body = { student_no: no, last_name: last, first_name: first, middle_name: $("st-middle").value.trim(), contact_number: $("st-contact").value.trim(), grade: $("st-grade").value.trim(), guardian_name: $("st-guardian").value.trim(), guardian_phone: $("st-phone").value.trim(), section: $("st-section").value ? Number($("st-section").value) : null };
-  if (!(await commit(() => api("PATCH", `/school/students/${editingStudent.id}/`, body), (m) => { err.textContent = m; }))) return;
-  $("student-dialog").close();
-  toast(`Saved changes to ${name}`);
-});
 
 /* ---------- actions ---------- */
 const actionFailed = (m) => toast(m);

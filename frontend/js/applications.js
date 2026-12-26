@@ -34,7 +34,7 @@ export function makeApplications({ say, sections = null, onApproved = () => {} }
   const dialog = el("dialog", { class: "enroll", "aria-labelledby": "ap-title" },
     el("form", { novalidate: true, onsubmit: (e) => { e.preventDefault(); approve(); } }, title, notes, ...fields.groups, docs.node,
       el("fieldset", { class: "ef-group" }, el("legend", {}, "Approval"), el("div", { class: "ef-grid" },
-        el("label", {}, "Enrollment Transaction No.", number, el("small", { class: "hint" }, "Given to the family when they sent the form. When you approve, the student gets a log in. The LRN becomes the student number and log in name. Without an LRN, this number is used.")),
+        el("label", {}, "Enrollment Transaction No.", number, el("small", { class: "hint" }, "Given to the family when they sent the form. When you approve, the student gets a log in. The LRN becomes the log in username. Without an LRN, this number is used.")),
         sections ? el("label", {}, "Section", section) : "")),
       consent, rejectBox, error,
       el("div", { class: "dlg-actions" }, button("Close", "btn-outline", () => dialog.close()), rejectBtn, saveBtn, approveBtn)));
@@ -66,7 +66,7 @@ export function makeApplications({ say, sections = null, onApproved = () => {} }
       made = await api("POST", `/applications/${open.id}/approve/`, sections ? { section: section.value ? Number(section.value) : null } : {});
       // The student exists now, so a failed refresh must not hide the password, which is shown only once.
       await Promise.all([reload(), onApproved()]).catch(() => {});
-      return `Approved ${made.name}. Student number: ${made.student_no}`;
+      return `Approved ${made.name}. LRN: ${made.student_no}`;
     });
     if (made) showCredentials({ title: `Log in details for ${made.name}`, user: { email: made.login }, password: made.temporary_password,
       note: "Write these down for the student. The password is shown only now. At their first log in they choose their own. If it is lost, the school admin can reset it." });

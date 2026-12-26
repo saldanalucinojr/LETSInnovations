@@ -43,7 +43,7 @@ const kv = (pairs) => el("dl", { class: "kv" }, ...pairs.flatMap(([k, v]) => [el
 function dashboard() {
   const stats = el("dl", { class: "stats" });
   statCards(stats, [
-    { icon: "cap", tone: 1, label: "Grade", value: rec.grade || "None", caption: `Student no. ${rec.student_no}` },
+    { icon: "cap", tone: 1, label: "Grade", value: rec.grade || "None", caption: `LRN ${rec.student_no}` },
     { icon: "wallet", tone: 3, label: "Total paid", value: money(rec.total_paid), caption: plural(posted().length, "receipt") },
     { icon: "check", tone: 2, label: "Status", value: rec.status, caption: me.school_name },
   ]);
@@ -59,7 +59,7 @@ function dashboard() {
 }
 
 const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Student details")),
-  kv([["Name", rec.name], ["Student number", rec.student_no], ["Grade", rec.grade], ["Status", rec.status], ["School", me.school_name], ["Guardian", rec.guardian_name], ["Guardian phone", rec.guardian_phone], ["Log in name", me.email]])), detailsPanel(rec)];
+  kv([["Name", rec.name], ["LRN", rec.student_no], ["Grade", rec.grade], ["Status", rec.status], ["School", me.school_name], ["Guardian", rec.guardian_name], ["Guardian phone", rec.guardian_phone], ["Log in username", me.email]])), detailsPanel(rec)];
 
 function payments() {
   const stats = el("dl", { class: "stats" });

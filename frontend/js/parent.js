@@ -51,7 +51,7 @@ function childrenView() {
   const tabs = el("div", { class: "child-tabs", role: "group", "aria-label": "Choose a child" }, ...kids.map((k) =>
     el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-pressed": String(k.id === c.id), onclick: () => { childId = k.id; show(); } }, k.name)));
   return [kids.length > 1 ? tabs : "", el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, c.name)),
-    kv([["Student number", c.student_no], ["Grade", c.grade], ["Status", c.status], ["School", me.school_name], ["Guardian on file", c.guardian_name], ["Guardian phone", c.guardian_phone], ["Total paid", money(c.total_paid)]]),
+    kv([["LRN", c.student_no], ["Grade", c.grade], ["Status", c.status], ["School", me.school_name], ["Guardian on file", c.guardian_name], ["Guardian phone", c.guardian_phone], ["Total paid", money(c.total_paid)]]),
     el("p", { class: "read-note" }, "Wrong details? Tell the school office.")), detailsPanel(c)];
 }
 
@@ -88,7 +88,7 @@ function paymentsView() {
     el("p", { class: "read-note" }, "Balances and amounts due are not tracked yet. This shows what the school has received.")];
 }
 
-const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")), kv([["Name", me.name], ["Log in name", me.email], ["Role", "Parent"], ["School", me.school_name]]))];
+const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")), kv([["Name", me.name], ["Log in username", me.email], ["Role", "Parent"], ["School", me.school_name]]))];
 
 async function show() {
   const name = location.hash.slice(1);

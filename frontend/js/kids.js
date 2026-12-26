@@ -1,4 +1,4 @@
-// Picking a parent's children by ID number or name, used by the school admin and the registrar.
+// Picking a parent's children by LRN or name, used by the school admin and the registrar.
 import { el } from "./portal-kit.js";
 
 // Picked children stay listed; others show only while they match what is typed (every word, any order).
@@ -17,7 +17,7 @@ export function childPicker(list, q, note) {
       row.hidden = !(checked || (hit && matches <= 8));
     }
     note.textContent = !rows.length ? "No students yet. Approve a registration first, or link the parent later."
-      : words.length && !matches && !ticked ? "No student matches. Check the ID number or spelling."
+      : words.length && !matches && !ticked ? "No student matches. Check the LRN or spelling."
       : matches > 8 ? `${matches} students match. Type more to narrow them down.`
       : picked ? `${picked} ${picked === 1 ? "child" : "children"} selected.` : "Tick each child. You can also add the parent without any.";
   }
@@ -35,7 +35,7 @@ export function childPicker(list, q, note) {
     fill(students) {
       list.replaceChildren(...students.map((s) => {
         const row = el("label", {}, el("input", { type: "checkbox", value: s.id, onchange: find }),
-          el("span", {}, s.name, el("small", {}, `ID ${s.student_no}${s.grade ? `, ${s.grade}` : ""}${s.parent ? ". Already has a parent; linking moves them to this one" : ""}`)));
+          el("span", {}, s.name, el("small", {}, `LRN ${s.student_no}${s.grade ? `, ${s.grade}` : ""}${s.parent ? ". Already has a parent; linking moves them to this one" : ""}`)));
         row.dataset.find = `${s.student_no} ${s.name}`.toLowerCase();
         return row;
       }));

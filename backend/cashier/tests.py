@@ -359,7 +359,7 @@ class RolesAndPortalTests(CashierTestCase):
         self.assertEqual(me.get("/api/v1/school/students/").status_code, 403)
 
     def test_admin_adds_teacher_and_a_parent_who_sees_only_their_children(self):
-        t = self.admin.post("/api/v1/school/users/", {"name": "Mr T", "email": "mr.t", "role": "Teacher"}, format="json", **self.h)
+        t = self.admin.post("/api/v1/school/users/", {"name": "Mr T", "email": "mr.t", "role": "Teacher", "employee": {"emergency_name": "Rosa Cruz", "emergency_relationship": "Mother", "emergency_phone": "0917 123 4567", "birth_date": "1990-05-01", "sex": "Female", "civil_status": "Single", "address": "9 Pine St"}}, format="json", **self.h)
         self.assertEqual(t.status_code, 201)
         extra = Student.objects.create(school=self.school_a, student_no="A-9", name="Other Kid")
         p = self.admin.post("/api/v1/school/users/", {"name": "Mom", "email": "mom", "role": "Parent", "students": [self.stu_a.pk, self.stu_b.pk]}, format="json", **self.h)

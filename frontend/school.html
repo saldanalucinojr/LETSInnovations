@@ -68,9 +68,7 @@
       <div class="head-actions">
         <a class="btn" id="walk-in" href="enroll.html?walkin=school" hidden>Register a walk-in</a>
         <button class="btn btn-outline" type="button" id="add-parent" hidden>Add parent</button>
-        <button class="btn" type="button" id="add-teacher" hidden>Add teacher</button>
-        <button class="btn btn-outline" type="button" id="add-registrar" hidden>Add registrar</button>
-        <button class="btn btn-outline" type="button" id="add-cashier" hidden>Add school cashier</button>
+        <button class="btn" type="button" id="add-employee" hidden>Add employee</button>
         <button class="btn" type="button" id="add-section" hidden>Add section</button>
         <button class="btn btn-outline" type="button" id="add-subject" hidden>Add subject</button>
         <button class="btn btn-outline" type="button" id="add-year" hidden>Add school year</button>
@@ -92,7 +90,7 @@
     <section class="view" id="view-students" hidden aria-label="Students">
       <form class="toolbar three" role="search" aria-label="Filter students" onsubmit="return false">
         <label class="search">Search students
-          <input id="stu-q" type="search" placeholder="Name, student number or guardian" autocomplete="off">
+          <input id="stu-q" type="search" placeholder="Name, LRN or guardian" autocomplete="off">
         </label>
         <label>Grade level
           <select id="stu-grade-filter"></select>
@@ -280,14 +278,56 @@
     <div class="st-names">
       <label>Last name <input id="u-last" required autocomplete="off" maxlength="70"></label>
       <label>First name <input id="u-first" required autocomplete="off" maxlength="70"></label>
-      <label>Middle name <input id="u-middle" autocomplete="off" maxlength="70"></label>
+      <label><span>Middle name <small class="opt">(optional)</small></span> <input id="u-middle" autocomplete="off" maxlength="70"></label>
     </div>
-    <label>Contact number <input id="u-contact" type="tel" autocomplete="off" maxlength="40"></label>
-    <label>Email or username <input id="u-email" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-    <label id="u-role-label">Role <select id="u-role" required></select></label>
+    <div class="emp-grid">
+      <label><span>Contact number <small class="opt">(optional)</small></span> <input id="u-contact" type="tel" autocomplete="off" maxlength="40"></label>
+      <label>Email or username <input id="u-email" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+      <label id="u-role-label">Role <select id="u-role" required></select></label>
+    </div>
+    <div id="u-employee" hidden>
+      <p class="hint">You can fill in the optional details later with Edit. Only school admins can see them.</p>
+      <fieldset><legend>Personal</legend>
+        <div class="emp-grid">
+          <label>Birth date <input required data-emp="birth_date" autocomplete="off" type="date"></label>
+          <label>Sex <select required data-emp="sex"><option value="">Choose</option><option>Male</option><option>Female</option></select></label>
+          <label>Civil status <select required data-emp="civil_status"><option value="">Choose</option><option>Single</option><option>Married</option><option>Widowed</option><option>Separated</option></select></label>
+          <label class="full">Home address <input required data-emp="address" autocomplete="off" maxlength="300"></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>Employment</legend>
+        <div class="emp-grid">
+          <label><span>Position <small class="opt">(optional)</small></span> <input data-emp="position" autocomplete="off" maxlength="80" placeholder="For example: Teacher I"></label>
+          <label><span>Employment status <small class="opt">(optional)</small></span> <select data-emp="employment_status"><option value="">Choose</option><option>Probationary</option><option>Regular</option><option>Contractual</option><option>Part-time</option></select></label>
+          <label><span>Date hired <small class="opt">(optional)</small></span> <input data-emp="date_hired" autocomplete="off" type="date"></label>
+          <label><span>Highest education <small class="opt">(optional)</small></span> <input data-emp="education" autocomplete="off" maxlength="150"></label>
+        </div>
+      </fieldset>
+      <fieldset id="u-prc"><legend>Teaching license <small class="opt">(optional)</small></legend>
+        <div class="emp-grid">
+          <label>PRC license number <input data-emp="prc_license_no" autocomplete="off" inputmode="numeric" maxlength="20"></label>
+          <label>License valid until <input data-emp="prc_expiry" autocomplete="off" type="date"></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>Government numbers</legend>
+        <div class="emp-grid">
+          <label><span>SSS number <small class="opt">(optional)</small></span> <input data-emp="sss_no" autocomplete="off" inputmode="numeric" maxlength="20"></label>
+          <label><span>PhilHealth number <small class="opt">(optional)</small></span> <input data-emp="philhealth_no" autocomplete="off" inputmode="numeric" maxlength="20"></label>
+          <label><span>Pag-IBIG number <small class="opt">(optional)</small></span> <input data-emp="pagibig_no" autocomplete="off" inputmode="numeric" maxlength="20"></label>
+          <label><span>TIN <small class="opt">(optional)</small></span> <input data-emp="tin" autocomplete="off" inputmode="numeric" maxlength="20"></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>Emergency contact</legend>
+        <div class="emp-grid">
+          <label>Contact person <input required data-emp="emergency_name" autocomplete="off" maxlength="150"></label>
+          <label>Relationship <input required data-emp="emergency_relationship" autocomplete="off" maxlength="40"></label>
+          <label>Phone <input required data-emp="emergency_phone" autocomplete="off" type="tel" maxlength="40"></label>
+        </div>
+      </fieldset>
+    </div>
     <fieldset class="kids" id="u-kids" hidden><legend>Children</legend>
-      <label for="u-kids-q">Find a student by ID number or name</label>
-      <input id="u-kids-q" type="search" autocomplete="off" placeholder="For example: 2026-001 or Santos">
+      <label for="u-kids-q">Find a student by LRN or name</label>
+      <input id="u-kids-q" type="search" autocomplete="off" placeholder="For example: Santos or 123456789012">
       <div id="u-kids-list"></div>
       <small class="hint" id="u-kids-note" role="status"></small></fieldset>
     <p class="form-error" id="user-error" role="alert"></p>
@@ -298,35 +338,26 @@
   </form>
 </dialog>
 
-<dialog id="student-dialog" class="student" aria-labelledby="student-title">
-  <form id="student-form" novalidate>
-    <h2 id="student-title">Edit student</h2>
-    <div class="st-cols">
-      <fieldset>
-        <legend>Student</legend>
-        <label>Student ID number <input id="st-no" required autocomplete="off" maxlength="32"></label>
-        <div class="st-names">
-          <label>Last name <input id="st-last" required autocomplete="off" maxlength="70"></label>
-          <label>First name <input id="st-first" required autocomplete="off" maxlength="70"></label>
-          <label>Middle name <input id="st-middle" autocomplete="off" maxlength="70"></label>
-        </div>
-        <label>Contact number <input id="st-contact" type="tel" autocomplete="off" maxlength="40"></label>
-      </fieldset>
-      <fieldset>
-        <legend>Class and guardian</legend>
-        <label>Grade <select id="st-grade"></select></label>
-        <label>Section <select id="st-section"></select></label>
-        <label>Guardian name <input id="st-guardian" autocomplete="off" maxlength="150"></label>
-        <label>Guardian phone <input id="st-phone" type="tel" autocomplete="off" maxlength="40"></label>
-      </fieldset>
+<!-- The student record fields. school.js moves them to the top of the Edit dialog. -->
+<div class="st-cols" id="st-record" hidden>
+  <fieldset>
+    <legend>Student record</legend>
+    <label>LRN <input id="st-no" required autocomplete="off" maxlength="32"></label>
+    <div class="st-names">
+      <label>Last name <input id="st-last" required autocomplete="off" maxlength="70"></label>
+      <label>First name <input id="st-first" required autocomplete="off" maxlength="70"></label>
+      <label>Middle name <input id="st-middle" autocomplete="off" maxlength="70"></label>
     </div>
-    <p class="form-error" id="student-error" role="alert"></p>
-    <div class="dlg-actions">
-      <button class="btn btn-outline" type="button" data-close>Cancel</button>
-      <button class="btn" type="submit" id="student-submit">Save changes</button>
-    </div>
-  </form>
-</dialog>
+    <label>Contact number <input id="st-contact" type="tel" autocomplete="off" maxlength="40"></label>
+  </fieldset>
+  <fieldset>
+    <legend>Class and guardian</legend>
+    <label>Grade <select id="st-grade"></select></label>
+    <label>Section <select id="st-section"></select></label>
+    <label>Guardian name <input id="st-guardian" autocomplete="off" maxlength="150"></label>
+    <label>Guardian phone <input id="st-phone" type="tel" autocomplete="off" maxlength="40"></label>
+  </fieldset>
+</div>
 
 <dialog id="ac-dialog" aria-labelledby="ac-title">
   <form id="ac-form" novalidate>

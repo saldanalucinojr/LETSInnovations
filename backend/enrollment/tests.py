@@ -220,6 +220,12 @@ class DecisionTests(EnrollmentTestCase):
         self.stu_a.refresh_from_db()
         self.assertEqual(self.stu_a.student_no, "A-001")  # added by hand: keeps the school's number
 
+    def test_editing_the_number_keeps_the_lrn_in_details_the_same(self):
+        a = self.apply()
+        sid = self.reg_a.post(f"{APPS}{a.pk}/approve/", {}, format="json").json()["id"]
+        self.assertEqual(self.adm_a.patch(f"/api/v1/school/students/{sid}/", {"student_no": "9" * 12}, format="json").status_code, 200)
+        self.assertEqual(StudentDetails.objects.get(student_id=sid).lrn, "9" * 12)
+
     def test_staff_register_a_walk_in_for_their_own_school_even_when_closed(self):
         self.school_a.registration_open = False
         self.school_a.save()

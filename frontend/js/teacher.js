@@ -108,7 +108,7 @@ function classesView() {
 }
 
 function studentsView() {
-  const q = el("input", { id: "t-q", type: "search", placeholder: "Name, student number or guardian", autocomplete: "off" });
+  const q = el("input", { id: "t-q", type: "search", placeholder: "Name, LRN or guardian", autocomplete: "off" });
   const grade = el("select", { id: "t-grade" }, el("option", { value: "" }, "All grades"), ...[...new Set(students.map((s) => s.grade).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((g) => el("option", {}, g)));
   const status = el("select", { id: "t-status" }, el("option", { value: "" }, "All statuses"), el("option", {}, "Active"), el("option", {}, "Inactive"));
   const section = el("select", { id: "t-section" }, el("option", { value: "" }, "All sections"), ...[...new Set(students.map((s) => s.section_name).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((g) => el("option", { value: g }, g)));
@@ -210,7 +210,7 @@ function gradesView() {
 }
 
 const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")),
-  el("dl", { class: "kv" }, ...[["Name", me.name], ["Log in name", me.email], ["Role", "Teacher"], ["School", me.school_name]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])))];
+  el("dl", { class: "kv" }, ...[["Name", me.name], ["Log in username", me.email], ["Role", "Teacher"], ["School", me.school_name]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])))];
 
 const schedule = () => [slots.length
   ? el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your week"), el("span", { class: "panel-note" }, plural(slots.length, "class period") + " a week")),

@@ -61,7 +61,7 @@ class EnrollView(APIView):
         return sent(application.transaction_no)
 
 
-LRN_TAKEN = {"lrn": ["Another student in this school already has this number as their student number."]}
+LRN_TAKEN = {"lrn": ["Another student in this school already has this LRN."]}
 
 
 class ApplicationListView(APIView):
@@ -127,7 +127,7 @@ class ApplicationApproveView(APIView):
         except services.AlreadyRejected:
             return _refuse(ALREADY_REJECTED)
         except services.LrnMissing:
-            return Response({"lrn": ["Enter the LRN first. It becomes the student number."]}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"lrn": ["Enter the LRN first."]}, status=status.HTTP_400_BAD_REQUEST)
         except services.LrnTaken:
             return Response(LRN_TAKEN, status=status.HTTP_400_BAD_REQUEST)
         except services.SectionGradeMismatch:

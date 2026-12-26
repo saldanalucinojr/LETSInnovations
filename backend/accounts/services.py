@@ -14,7 +14,7 @@ from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, Ou
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from . import roles
-from .models import AuditEvent, SignupRequest, User
+from .models import AuditEvent, EmployeeDetails, SignupRequest, User
 
 
 class InvalidCredentials(Exception):
@@ -251,14 +251,27 @@ def _guard_self(actor, user, data=None):
         raise SelfChange
 
 
-def create_user_in_own_school(*, actor, name, email, role, **details):
-    return create_school_user(actor=actor, name=name, email=email, school=actor.school, role=role, **details)  # (user, temporary_password)
+def _save_employee(user, role, employee):
+    if employee and role in roles.STAFF_ROLES:  # parents and students have no employee record
+        EmployeeDetails.objects.update_or_create(user=user, defaults=employee)
 
 
+@transaction.atomic
+def create_user_in_own_school(*, actor, name, email, role, employee=None, **details):
+    user, temporary = create_school_user(actor=actor, name=name, email=email, school=actor.school, role=role, **details)
+    _save_employee(user, role, employee)
+    return user, temporary
+
+
+@transaction.atomic
 def update_user_in_own_school(*, actor, user, data):
     _guard_self(actor, user, data)
+    employee = data.get("employee")
+    role = data.get("role") or user.role
     data = {k: v for k, v in data.items() if k in ("name", "first_name", "middle_name", "last_name", "contact_number", "email", "role", "status")}
-    return update_school_user(actor=actor, user=user, data=data)
+    update_school_user(actor=actor, user=user, data=data)
+    _save_employee(user, role, employee)
+    return user
 
 
 def delete_user_in_own_school(*, actor, user):

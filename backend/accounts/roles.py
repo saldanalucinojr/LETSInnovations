@@ -6,5 +6,6 @@ TEACHER = "Teacher"
 STUDENT = "Student"
 PARENT = "Parent"
 ROLE_NAMES = [SCHOOL_ADMIN, REGISTRAR, CASHIER, TEACHER, STUDENT, PARENT]
+STAFF_ROLES = [SCHOOL_ADMIN, REGISTRAR, CASHIER, TEACHER]  # employees of the school
 # Every role opens its own dashboard (the super admin has no group).
 DASHBOARD_ROLES = ROLE_NAMES

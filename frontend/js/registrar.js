@@ -52,13 +52,13 @@ function dashboard() {
 }
 
 function enrollmentView() {
-  const q = el("input", { type: "search", placeholder: "Name or student number", autocomplete: "off", "aria-label": "Find a returning student" });
+  const q = el("input", { type: "search", placeholder: "Name or LRN", autocomplete: "off", "aria-label": "Find a returning student" });
   const list = el("ul", { class: "enroll-list" });
   const note = el("p", { class: "read-note" });
   const draw = () => {
     const needle = q.value.trim().toLowerCase();
     const found = needle ? students.filter((s) => `${s.name} ${s.student_no}`.toLowerCase().includes(needle)).slice(0, 8) : [];
-    note.textContent = needle ? (found.length ? "" : "No student matches. If they are new to the school, select Register a walk-in.") : "Type a name or student number to find a returning student.";
+    note.textContent = needle ? (found.length ? "" : "No student matches. If they are new to the school, select Register a walk-in.") : "Type a name or LRN to find a returning student.";
     list.replaceChildren(...found.map((s) => {
       const next = GRADES[GRADES.indexOf(s.grade) + 1] ?? "";
       const pick = el("select", { "aria-label": `New grade level for ${s.name}` }, el("option", { value: "" }, "Choose grade level"), ...GRADES.map((g) => el("option", { value: g }, g)));
@@ -74,7 +74,7 @@ function enrollmentView() {
           draw();
         } catch (e) { go.disabled = false; announce(e instanceof ApiError ? e.message : "Could not reach the server. Check your connection and try again."); }
       } }, "Change grade level");
-      return el("li", {}, el("span", { class: "who" }, el("strong", {}, s.name), el("small", {}, `No. ${s.student_no}, now ${s.grade || "no grade"}`, ...(s.grade ? [", ", s.section_name ? s.section_name : el("span", { class: "no-section" }, "no section yet")] : []), s.status === "Inactive" ? ", inactive" : "")), pick, go);
+      return el("li", {}, el("span", { class: "who" }, el("strong", {}, s.name), el("small", {}, `LRN ${s.student_no}, now ${s.grade || "no grade"}`, ...(s.grade ? [", ", s.section_name ? s.section_name : el("span", { class: "no-section" }, "no section yet")] : []), s.status === "Inactive" ? ", inactive" : "")), pick, go);
     }));
   };
   q.addEventListener("input", draw);
@@ -87,7 +87,7 @@ function enrollmentView() {
 }
 
 function studentsView() {
-  const q = el("input", { type: "search", placeholder: "Name, student number or guardian", autocomplete: "off" });
+  const q = el("input", { type: "search", placeholder: "Name, LRN or guardian", autocomplete: "off" });
   const grade = el("select", {}, el("option", { value: "" }, "All grades"), ...[...new Set(students.map(gradeOf))].sort(byNumber).map((g) => el("option", {}, g)));
   const status = el("select", {}, el("option", { value: "" }, "All statuses"), el("option", {}, "Active"), el("option", {}, "Inactive"));
   const body = el("tbody");
@@ -114,7 +114,7 @@ function studentsView() {
     el("p", { class: "read-note" }, "Payments are handled by the cashier and are not shown to registrars. Each student gets a log in when you approve their registration. The school admin can reset a lost password.")];
 }
 
-const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")), kv([["Name", me.name], ["Log in name", me.email], ["Role", "Registrar"], ["School", me.school_name]]))];
+const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")), kv([["Name", me.name], ["Log in username", me.email], ["Role", "Registrar"], ["School", me.school_name]]))];
 
 /* ---------- edit dialog ---------- */
 const field = (id, label, extra = {}) => el("label", {}, label, el("input", { id, autocomplete: "off", ...extra }));
@@ -123,7 +123,7 @@ const dialog = el("dialog", { class: "student", "aria-labelledby": "rg-title" },
     el("h2", { id: "rg-title" }, "Edit student"),
     el("div", { class: "st-cols" },
       el("fieldset", {}, el("legend", {}, "Student"),
-        field("rg-no", "Student ID number", { required: true, maxlength: 32 }),
+        field("rg-no", "LRN", { required: true, maxlength: 32 }),
         el("div", { class: "st-names" }, field("rg-last", "Last name", { required: true, maxlength: 70 }), field("rg-first", "First name", { required: true, maxlength: 70 }), field("rg-middle", "Middle name", { maxlength: 70 })),
         field("rg-contact", "Contact number", { type: "tel", maxlength: 40 })),
       el("fieldset", {}, el("legend", {}, "Class and guardian"),
@@ -148,7 +148,7 @@ $("rg-form").addEventListener("submit", async (e) => {
   const err = $("rg-error");
   const body = { last_name: $("rg-last").value.trim(), first_name: $("rg-first").value.trim(), middle_name: $("rg-middle").value.trim(), contact_number: $("rg-contact").value.trim(), student_no: $("rg-no").value.trim(), grade: $("rg-grade").value.trim(), guardian_name: $("rg-guardian").value.trim(), guardian_phone: $("rg-phone").value.trim() };
   body.status = $("rg-status").value;
-  if (!body.student_no) { err.textContent = "Enter the student ID number."; $("rg-no").focus(); return; }
+  if (!body.student_no) { err.textContent = "Enter the LRN."; $("rg-no").focus(); return; }
   if (!body.last_name) { err.textContent = "Enter the student’s last name."; $("rg-last").focus(); return; }
   if (!body.first_name) { err.textContent = "Enter the student’s first name."; $("rg-first").focus(); return; }
   try {
@@ -165,7 +165,7 @@ function announce(msg) {
 }
 
 /* ---------- add parent: the same form as the school admin's ---------- */
-const kidsSearch = el("input", { id: "u-kids-q", type: "search", autocomplete: "off", placeholder: "For example: 2026-001 or Santos" });
+const kidsSearch = el("input", { id: "u-kids-q", type: "search", autocomplete: "off", placeholder: "For example: Santos or 123456789012" });
 const kidsList = el("div", { id: "u-kids-list" });
 const kidsNote = el("small", { class: "hint", role: "status" });
 const parentDialog = el("dialog", { class: "staff", "aria-labelledby": "rp-title" },
@@ -174,7 +174,7 @@ const parentDialog = el("dialog", { class: "staff", "aria-labelledby": "rp-title
     el("div", { class: "st-names" }, field("rp-last", "Last name", { required: true, maxlength: 70 }), field("rp-first", "First name", { required: true, maxlength: 70 }), field("rp-middle", "Middle name", { maxlength: 70 })),
     field("rp-contact", "Contact number", { type: "tel", maxlength: 40 }),
     field("rp-email", "Email or username", { required: true, autocapitalize: "none", spellcheck: "false" }),
-    el("fieldset", { class: "kids" }, el("legend", {}, "Children"), el("label", { for: "u-kids-q" }, "Find a student by ID number or name"), kidsSearch, kidsList, kidsNote),
+    el("fieldset", { class: "kids" }, el("legend", {}, "Children"), el("label", { for: "u-kids-q" }, "Find a student by LRN or name"), kidsSearch, kidsList, kidsNote),
     el("p", { class: "form-error", id: "rp-error", role: "alert" }),
     el("div", { class: "dlg-actions" }, el("button", { class: "btn btn-outline", type: "button", "data-close": true }, "Cancel"), el("button", { class: "btn", type: "submit" }, "Add parent"))));
 document.body.append(parentDialog);

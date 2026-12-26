@@ -5,7 +5,7 @@ from django.shortcuts import get_object_or_404
 
 from schools.models import School
 
-from .models import AuditEvent, SignupRequest, User
+from .models import AuditEvent, EmployeeDetails, SignupRequest, User
 
 
 def school_users():
@@ -68,6 +68,11 @@ def users_of_school(school_id):
 def get_user_of_school_or_404(school_id, user_id):
     """A user from another school is a 404, the same as a user that does not exist."""
     return get_object_or_404(users_of_school(school_id), pk=user_id)
+
+
+def employee_of(user):
+    """The user's employee details, blank when none were saved. Pass a user already scoped to the caller's school."""
+    return EmployeeDetails.objects.filter(user=user).first() or EmployeeDetails(user=user)
 
 
 def recent_events_of_school(school_id, limit=20):

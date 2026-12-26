@@ -13,7 +13,7 @@ function messageFrom(body) {
   if (!body || typeof body !== "object") return "";
   if (typeof body.detail === "string") return body.detail;
   const first = Object.values(body).flat()[0];
-  return typeof first === "string" ? first : "";
+  return typeof first === "string" ? first : messageFrom(first); // a nested group of fields
 }
 
 const cookie = (name) => document.cookie.split("; ").find((c) => c.startsWith(name + "="))?.split("=")[1] ?? "";

@@ -179,6 +179,19 @@ dialog.student { width: min(860px, calc(100vw - 1.5rem)); }
 /* add / edit staff */
 dialog.staff { width: min(600px, calc(100vw - 1.5rem)); }
 dialog.staff .st-names input { width: 100%; min-width: 0; }
+dialog.staff.wide { width: min(760px, calc(100vw - 1.5rem)); }
+#u-employee { display: grid; gap: 1.25rem; }
+#u-employee[hidden], #u-employee [hidden] { display: none; }
+#u-employee > p { margin: 0; }
+#u-employee fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+#u-employee legend { width: 100%; margin-bottom: .75rem; padding: 0 0 .4rem; border-bottom: 2px solid var(--line); font-weight: 600; }
+.emp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .75rem; align-items: start; }
+.emp-grid label { min-width: 0; }
+.emp-grid label { align-content: start; }
+.emp-grid label.full { grid-column: 1 / -1; }
+.emp-grid label[hidden] { display: none; }
+dialog.staff small.opt { font-weight: 400; opacity: .7; }
+.emp-grid input, .emp-grid select { width: 100%; min-width: 0; }
 
 /* parent's children: search, then tick */
 .kids label[hidden] { display: none; }

@@ -29,6 +29,19 @@ function drawConsent() {
     : `I agree that ${school} may collect and use the information in this form to process my registration.`;
 }
 
+// A walk-in can be given up: back to the page the staff came from, or to Enrollment if the form was opened directly.
+function addCancel() {
+  let typed = false;
+  $("en-form").addEventListener("input", () => { typed = true; });
+  const cancel = el("button", { class: "btn btn-outline", type: "button", onclick: () => {
+    if (typed && !confirm("Leave this form? What you typed will be lost.")) return;
+    if (history.length > 1) history.back(); else location.assign(home);
+  } }, "Cancel");
+  const submit = $("en-submit"), actions = el("div", { class: "en-actions" });
+  submit.replaceWith(actions);
+  actions.append(submit, cancel);
+}
+
 function start() {
   document.title = `Student registration, ${school}`;
   $("en-school").textContent = school;
@@ -38,7 +51,7 @@ function start() {
   fields.inputs.birth_date.max = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   fields.inputs.birth_date.addEventListener("input", drawConsent);
   drawConsent();
-  if (walkIn) $("en-form").prepend(el("a", { class: "en-back", href: home }, "Back to Enrollment"));
+  if (walkIn) addCancel();
   $("en-form").hidden = false;
 }
 

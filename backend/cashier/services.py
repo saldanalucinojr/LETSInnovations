@@ -89,6 +89,11 @@ def link_parent(*, school_id, parent, student_ids):
 def update_student(*, student, data):
     if "first_name" not in data and data.get("name", student.name) != student.name:
         data = {**data, "first_name": "", "middle_name": "", "last_name": ""}  # a typed full name makes the parts stale
+    # The number is shown as the LRN, so the LRN in the registration details must not keep the old one.
+    number, details = data.get("student_no", ""), getattr(student, "details", None)
+    if details and number.isdigit() and len(number) == 12 and details.lrn in ("", student.student_no):
+        details.lrn = number
+        details.save(update_fields=["lrn"])
     for key, value in data.items():
         setattr(student, key, value)
     student.save()

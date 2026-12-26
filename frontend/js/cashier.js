@@ -133,7 +133,7 @@ function renderDash() {
   const rows = data.payments.slice(0, 8);
   $("dash-rows").replaceChildren(...rows.map((p) => el("tr", {},
     el("td", { "data-label": "Receipt" }, p.receipt),
-    el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `No. ${p.student_no}`)),
+    el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `LRN ${p.student_no}`)),
     el("td", { "data-label": "For" }, summary(p)),
     el("td", { class: `num ${p.status === "Voided" ? "void-amt" : ""}`, "data-label": "Amount" }, fmt(p.amount)),
     el("td", { "data-label": "Status" }, el("span", { class: `status status-${p.status}` }, p.status)),
@@ -219,7 +219,7 @@ function renderPicked() {
   $("stu-search").hidden = !!picked;
   if (picked) {
     $("stu-picked-name").textContent = picked.name;
-    $("stu-picked-meta").textContent = `No. ${picked.student_no}${picked.grade ? `, ${picked.grade}` : ""}. Paid so far: ${fmt(picked.total_paid)}`;
+    $("stu-picked-meta").textContent = `LRN ${picked.student_no}${picked.grade ? `, ${picked.grade}` : ""}. Paid so far: ${fmt(picked.total_paid)}`;
   }
 }
 function pick(s) { picked = s; $("stu-q").value = ""; closeResults(); renderPicked(); $("pay-error").textContent = ""; if (!category) $("cat-q").focus(); }
@@ -231,7 +231,7 @@ function renderResults() {
   const list = data.students.filter((s) => s.status === "Active" && (!q || `${s.name} ${s.student_no}`.toLowerCase().includes(q))).slice(0, 8);
   $("stu-results").replaceChildren(...(list.length
     ? list.map((s, i) => el("li", { role: "option", id: `stu-opt-${i}`, "aria-selected": i === active ? "true" : "false" },
-        el("button", { type: "button", tabindex: "-1", onclick: () => pick(s) }, el("span", {}, s.name), el("small", {}, `No. ${s.student_no}${s.grade ? `, ${s.grade}` : ""}`))))
+        el("button", { type: "button", tabindex: "-1", onclick: () => pick(s) }, el("span", {}, s.name), el("small", {}, `LRN ${s.student_no}${s.grade ? `, ${s.grade}` : ""}`))))
     : [el("li", { class: "none" }, q ? "No active student matches. Ask the registrar or school admin to add the student." : "No students yet. The registrar or school admin adds them.")]));
   $("stu-results")._list = list;
   $("stu-results").hidden = false;
@@ -284,10 +284,10 @@ function buildSlip(p) {
     el("p", { class: "receipt-school" }, data.summary.school),
     el("p", { class: "receipt-sub" }, "Payment acknowledgment"),
     el("p", { class: "receipt-sub" }, "Not a BIR invoice. Not valid for claim of input tax."),
-    el("h2", {}, `No. ${p.receipt}`),
+    el("h2", {}, `LRN ${p.receipt}`),
     ...(p.status === "Voided" ? [el("p", { class: "receipt-status" }, `Voided: ${p.void_reason}`)] : []),
     rule(),
-    el("dl", {}, ...[["Date", when(p.created_at)], ["Student", p.student_name], ["Student no.", p.student_no]].map((r) => row(r))),
+    el("dl", {}, ...[["Date", when(p.created_at)], ["Student", p.student_name], ["LRN", p.student_no]].map((r) => row(r))),
     rule(),
     el("dl", {}, ...p.items.map((i) => el("div", { class: "item" }, el("dt", {}, i.category, i.description ? el("small", {}, i.description) : ""), el("dd", {}, fmt(i.amount))))),
     rule(),
@@ -328,7 +328,7 @@ function renderPayments() {
   const rows = data.payments.filter((p) => (!q || `${p.receipt} ${p.student_name} ${p.student_no} ${summary(p)}`.toLowerCase().includes(q)) && (!cat || p.items.some((i) => i.category === cat)) && (!st || p.status === st));
   $("pay-rows").replaceChildren(...rows.map((p) => el("tr", {},
     el("td", { "data-label": "Receipt" }, p.receipt),
-    el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `No. ${p.student_no}`)),
+    el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `LRN ${p.student_no}`)),
     el("td", { "data-label": "For" }, summary(p)),
     el("td", { class: `num ${p.status === "Voided" ? "void-amt" : ""}`, "data-label": "Amount" }, fmt(p.amount)),
     el("td", { "data-label": "Mode of payment" }, p.method),
@@ -377,7 +377,7 @@ function renderStudents() {
   const idle = !q && !st && !gsel.value; // nothing is listed until someone searches or picks a filter
   const rows = idle ? [] : data.students.filter((s) => (!q || `${s.name} ${s.student_no} ${s.guardian_name}`.toLowerCase().includes(q)) && (!st || s.status === st) && (!gsel.value || s.grade === gsel.value));
   $("stu-rows").replaceChildren(...rows.map((s) => el("tr", {},
-    el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, `No. ${s.student_no}`)),
+    el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, `LRN ${s.student_no}`)),
     el("td", { "data-label": "Grade" }, s.grade || "-"),
     el("td", { "data-label": "Guardian" }, [s.guardian_name, s.guardian_phone].filter(Boolean).join(", ") || "-"),
     el("td", { class: "num", "data-label": "Total paid" }, fmt(s.total_paid)),
@@ -409,7 +409,7 @@ $("student-form").addEventListener("submit", async (e) => {
   const err = $("student-error");
   const body = { student_no: $("st-no").value.trim(), name: $("st-name").value.trim(), grade: $("st-grade").value.trim(), guardian_name: $("st-guardian").value.trim(), guardian_phone: $("st-phone").value.trim() };
   if (editing) body.status = $("st-status").value;
-  if (!body.student_no) { err.textContent = "Enter the student number."; $("st-no").focus(); return; }
+  if (!body.student_no) { err.textContent = "Enter the LRN."; $("st-no").focus(); return; }
   if (!body.name) { err.textContent = "Enter the student’s full name."; $("st-name").focus(); return; }
   let saved;
   try {
@@ -430,7 +430,7 @@ function renderReceipts() {
   const rows = data.payments.filter((p) => (!q || `${p.receipt} ${p.student_name} ${p.student_no}`.toLowerCase().includes(q)) && (!st || p.status === st));
   $("rc-rows").replaceChildren(...rows.map((p) => el("tr", {},
     el("td", { "data-label": "Receipt" }, p.receipt),
-    el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `No. ${p.student_no}`)),
+    el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `LRN ${p.student_no}`)),
     el("td", { "data-label": "Date" }, when(p.created_at)),
     el("td", { "data-label": "Status" }, el("span", { class: `status status-${p.status}` }, p.status)),
     el("td", { class: `num ${p.status === "Voided" ? "void-amt" : ""}`, "data-label": "Amount" }, fmt(p.amount)),
@@ -478,7 +478,7 @@ function renderReport() {
   bars($("rp-methods"), r.by_method.map((m) => ({ label: m.method, value: Number(m.total) })), fmt);
   $("rp-rows").replaceChildren(...r.payments.map((p) => el("tr", {},
     el("td", { "data-label": "Receipt" }, p.receipt),
-    el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `No. ${p.student_no}`)),
+    el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `LRN ${p.student_no}`)),
     el("td", { "data-label": "Date and time" }, when(p.created_at)),
     el("td", { "data-label": "Mode of payment" }, p.method),
     el("td", { "data-label": "Status" }, el("span", { class: `status status-${p.status}` }, p.status)),
@@ -525,7 +525,7 @@ document.querySelectorAll("[data-export]").forEach((b) => b.addEventListener("cl
 }));
 
 function renderProfile() {
-  $("profile-card").replaceChildren(...[["Name", me.name], ["Log in name", me.email], ["Role", "School Cashier"], ["School", data.summary.school]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
+  $("profile-card").replaceChildren(...[["Name", me.name], ["Log in username", me.email], ["Role", "School Cashier"], ["School", data.summary.school]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
 }
 function renderSoon() {
   const v = VIEWS[view];

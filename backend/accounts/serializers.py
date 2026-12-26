@@ -1,5 +1,6 @@
 import re
 
+from django.utils import timezone
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
@@ -7,9 +8,10 @@ from rest_framework import serializers
 from schools import selectors as school_selectors
 
 from . import selectors
-from .models import AuditEvent, SignupRequest, User
-from .roles import SCHOOL_ADMIN
+from .models import AuditEvent, EmployeeDetails, SignupRequest, User
+from .roles import CASHIER, REGISTRAR, SCHOOL_ADMIN, TEACHER
 
+EMPLOYEE_ROLES = [TEACHER, REGISTRAR, CASHIER]  # the staff a school admin adds
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _USERNAME = re.compile(r"^[a-z0-9][a-z0-9._-]{2,39}$")
 
@@ -177,6 +179,41 @@ class AuditEventSerializer(serializers.ModelSerializer):
         fields = ["id", "text", "created_at"]
 
 
+def government_number(label, *lengths):
+    """Digits, with dashes or spaces as printed on the card."""
+    def check(value):
+        if value and not (re.fullmatch(r"[0-9 -]+", value) and len(re.sub(r"[ -]", "", value)) in lengths):
+            size = " or ".join(filter(None, [", ".join(map(str, lengths[:-1])), str(lengths[-1])]))
+            raise serializers.ValidationError(f"A {label} has {size} digits.")
+    return serializers.CharField(max_length=20, required=False, allow_blank=True, validators=[check])
+
+
+class EmployeeSerializer(serializers.ModelSerializer):
+    sss_no = government_number("SSS number", 10)
+    philhealth_no = government_number("PhilHealth number", 12)
+    pagibig_no = government_number("Pag-IBIG number", 12)
+    tin = government_number("TIN", 9, 12, 14)
+    prc_license_no = government_number("PRC license number", 5, 6, 7)
+    # The personal details and the emergency contact cannot be blanked: a new employee must have them.
+    birth_date = serializers.DateField(required=False)
+    sex = serializers.ChoiceField(choices=EmployeeDetails.Sex.choices, required=False)
+    civil_status = serializers.ChoiceField(choices=EmployeeDetails.CivilStatus.choices, required=False)
+    address = serializers.CharField(max_length=300, required=False)
+    emergency_name = serializers.CharField(max_length=150, required=False)
+    emergency_relationship = serializers.CharField(max_length=40, required=False)
+    emergency_phone = serializers.RegexField(r"^\+?[0-9][0-9 ()-]{5,22}[0-9]$", max_length=40, required=False,
+                                             error_messages={"invalid": "Enter a phone number, like +63 912 345 6789."})
+
+    class Meta:
+        model = EmployeeDetails
+        exclude = ["id", "user"]
+
+    def validate_birth_date(self, value):
+        if value and value >= timezone.localdate():
+            raise serializers.ValidationError("The birth date must be in the past.")
+        return value
+
+
 class OwnSchoolUserWriteSerializer(NamePartsFields):
     """No school field on purpose: a school admin can only ever act inside their own school."""
 
@@ -184,9 +221,16 @@ class OwnSchoolUserWriteSerializer(NamePartsFields):
     role = serializers.CharField()
     status = serializers.ChoiceField(choices=[User.Status.ACTIVE, User.Status.SUSPENDED], required=False)
     students = serializers.ListField(child=serializers.IntegerField(), required=False, allow_empty=True, max_length=20)  # a Parent's children
+    employee = EmployeeSerializer(required=False)  # kept for staff only
 
     def validate(self, attrs):
         compose_name(attrs, creating=self.context.get("creating"))
+        if self.context.get("creating") and attrs.get("role") in EMPLOYEE_ROLES:
+            given = attrs.get("employee") or {}
+            if not all(given.get(f) for f in ("birth_date", "sex", "civil_status", "address")):
+                raise serializers.ValidationError({"employee": "Fill in the personal details: birth date, sex, civil status and home address."})
+            if not all(given.get(f) for f in ("emergency_name", "emergency_relationship", "emergency_phone")):
+                raise serializers.ValidationError({"employee": "Enter the emergency contact: person, relationship and phone."})
         return attrs
 
     def validate_email(self, value):

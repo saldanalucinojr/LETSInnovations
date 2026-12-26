@@ -222,7 +222,7 @@ function renderMonitoring() {
   $("activity-all").replaceChildren(...(state.log.length ? state.log.map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, e.t ? new Date(e.t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""))) : [el("li", {}, "Nothing has happened yet.")]));
 }
 function renderProfile() {
-  $("profile-card").replaceChildren(...[["Name", me.name], ["Log in name", me.email], ["Role", "Super admin"]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
+  $("profile-card").replaceChildren(...[["Name", me.name], ["Log in username", me.email], ["Role", "Super admin"]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
 }
 function renderSoon() {
   const v = VIEWS[current];
