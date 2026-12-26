@@ -1,0 +1,17 @@
+/* Loading screen (js/loader.js). Colors and lettering are the cube's (cube.css). */
+.loader { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 1rem; border: 0; box-sizing: border-box; background: #050608; color: #d9fffa; font-family: "Outfit", system-ui, sans-serif; text-align: center; }
+.loader[open] { display: grid; place-content: center; justify-items: center; }
+.loader p { margin: 1.25rem 0 0; font-size: 1.1rem; outline: none; }
+.loader .loader-slow { max-width: 34ch; margin-top: .4rem; min-height: 3em; font-size: .92rem; opacity: .7; }
+.loader-face { display: grid; grid-template-columns: repeat(2, 56px); gap: 6px; padding: 6px; border: 1px solid #2ee6d0; border-radius: 14px; background: #071219; box-shadow: 0 0 22px rgba(46, 230, 208, .35); }
+.loader-face b { --led: #2ee6d0; display: grid; place-items: center; height: 56px; font: 800 1.6rem/1 "Orbitron", "Outfit", sans-serif; color: #d9fffa; text-shadow: 0 0 10px var(--led);
+  clip-path: polygon(14% 0, 100% 0, 100% 86%, 86% 100%, 0 100%, 0 14%); background: linear-gradient(150deg, #24414d, #0d1e27 55%, #081218); box-shadow: inset 0 0 0 2px var(--led); }
+.loader-face b:nth-child(4) { --led: #ffb020; color: #fff3d6; }
+html[data-theme="light"] .loader { background: #eef5f3; color: #073b39; }
+@media (prefers-reduced-motion: no-preference) {
+  .loader-face b { animation: loader-on 1.4s ease-in-out infinite; }
+  .loader-face b:nth-child(2) { animation-delay: .2s; }
+  .loader-face b:nth-child(3) { animation-delay: .4s; }
+  .loader-face b:nth-child(4) { animation-delay: .6s; }
+}
+@keyframes loader-on { 0%, 60%, 100% { opacity: .35; } 25% { opacity: 1; box-shadow: inset 0 0 0 3px var(--led), inset 0 0 22px var(--led); } }
