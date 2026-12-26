@@ -86,27 +86,29 @@ export function downloadDocx(report, name) {
 
 /* ---------- PDF: Courier text, so table columns line up ---------- */
 export function downloadPdf(report, name) {
-  const COLS = 96;
   const text = (v) => (typeof v === "number" ? v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : String(v));
   const out = [[report.title.toUpperCase(), 13], ...report.lines.map((l) => [l, 9]), [""], ...report.summary.map(([k, v]) => [`${k}: ${v}`, 9])];
+  const widths = (t) => t.head.map((_, i) => Math.min(Math.max(...[t.head, ...t.rows].map((r) => text(r[i]).length)), 28));
+  const wide = report.tables.some((t) => widths(t).reduce((n, w) => n + w + 2, -2) > 96); // 96 characters fill an upright page
+  const [COLS, W, H] = wide ? [158, 842, 595] : [96, 595, 842];
   for (const t of report.tables) {
     const rows = [t.head, ...t.rows].map((r) => r.map(text));
     const right = new Set(t.right || []);
-    const w = t.head.map((_, i) => Math.min(Math.max(...rows.map((r) => r[i].length)), 28));
+    const w = widths(t);
     const line = (r) => r.map((c, i) => { const s = c.slice(0, w[i]); return right.has(i) ? s.padStart(w[i]) : s.padEnd(w[i]); }).join("  ").slice(0, COLS);
     out.push([""], [t.heading, 11], [line(rows[0]), 8.5], ["-".repeat(Math.min(line(rows[0]).length, COLS)), 8.5], ...rows.slice(1).map((r) => [line(r), 8.5]));
   }
   const latin = (s) => [...s].map((ch) => (ch.charCodeAt(0) < 256 ? ch : "?")).join("").replace(/[\\()]/g, "\\$&");
-  const pages = []; let y = 800, cur = [];
+  const pages = []; const top = H - 42; let y = top, cur = [];
   for (const [s, size = 9] of out) {
-    if (y < 50) { pages.push(cur); cur = []; y = 800; }
+    if (y < 50) { pages.push(cur); cur = []; y = top; }
     cur.push(`BT /F1 ${size} Tf 40 ${y} Td (${latin(s)}) Tj ET`); y -= size + 4;
   }
   pages.push(cur);
   const objs = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Kids [${pages.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}] /Count ${pages.length} >>`, "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>"];
   pages.forEach((c, i) => {
     const stream = c.join("\n");
-    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`, `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
   });
   let pdf = "%PDF-1.4\n"; const at = [];
   objs.forEach((o, i) => { at.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });

@@ -4,7 +4,8 @@ from unittest import mock
 from rest_framework.test import APIClient
 
 from accounts import tests as base
-from academics.models import Section, SectionSubject, SchoolYear, Subject
+from academics.models import Grade, Section, SectionSubject, SchoolYear, Subject
+from cashier.models import Student
 
 BASE = "/api/v1/school/academics/"
 
@@ -344,3 +345,33 @@ class TeacherScopeTests(AcademicsTestCase):
     def test_section_grade_level_must_be_a_real_grade_level(self):
         y = self.year("2033-2034")
         self.assertEqual(self.client.post("/api/v1/school/academics/sections/", {"school_year": y, "grade_level": "Grade 77", "name": "Q"}, format="json").status_code, 400)
+
+
+class GradeReportTests(AcademicsTestCase):
+    def setUp(self):
+        super().setUp()
+        self.year = SchoolYear.objects.create(school=self.school_a, name="2030-2031")
+        section = Section.objects.create(school=self.school_a, school_year=self.year, grade_level="Grade 7", name="Ruby")
+        links = [SectionSubject.objects.create(school=self.school_a, section=section, subject=Subject.objects.create(school=self.school_a, name=n))
+                 for n in ("Math", "Science")]
+        def student(no, math, science):
+            s = Student.objects.create(school=self.school_a, student_no=no, name=no, grade="Grade 7", section=section)
+            for link, marks in zip(links, (math, science)):
+                for quarter, score in enumerate(marks, 1):
+                    Grade.objects.create(school=self.school_a, student=s, section_subject=link, quarter=quarter, score=score)
+        student("pass", [74, 75, 75, 74], [90, 90, 90, 90])  # 74.5 rounds up to 75
+        student("fail", [74, 74, 74, 75], [90, 90, 90, 90])
+        student("late", [60, 60, 60, 60], [90, 90, 90])
+        Student.objects.create(school=self.school_a, student_no="none", name="none", grade="Grade 7")
+        self.url = f"/api/v1/school/reports/grades/?year={self.year.pk}"
+
+    def test_counts_and_failed_subjects(self):
+        r = self.client.get(self.url).json()
+        self.assertEqual(r["totals"], {"passed": 1, "failed": 1, "incomplete": 1})
+        self.assertEqual([(f["name"], f["subjects"]) for f in r["failed"]], [("fail", [{"name": "Math", "grade": 74}])])
+        self.assertEqual(r["sections"][0]["section"], "Ruby")
+
+    def test_only_the_admin_of_that_school(self):
+        self.assertEqual(self.client_b.get(self.url).status_code, 404)
+        base.sign_in_as(self.client, self.teacher_a)
+        self.assertEqual(self.client.get(self.url).status_code, 403)

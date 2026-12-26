@@ -523,3 +523,20 @@ class ReportTests(CashierTestCase):
         self.make_payment(self.school_b, self.stu_b, self.cashier_b, 1, amount=77)
         r = self.client.get(f"{self.URL}?start={self.day(-1)}&end={self.day(1)}").json()
         self.assertEqual((r["count"], r["payments"]), (0, []))
+
+
+class SchoolReportDownloadTests(CashierTestCase):
+    report = "/api/v1/school/reports/collections/?start=2000-01-01&end=2000-01-31"
+    students = "/api/v1/school/reports/students/"
+
+    def test_admin_reads_own_school_only_and_personal_details_only_when_asked(self):
+        admin = self.admin_client(self.admin_a)
+        self.assertEqual(admin.get(self.report).json()["count"], 0)
+        rows = admin.get(self.students).json()["students"]
+        self.assertEqual([r["student_no"] for r in rows], ["A-001"])
+        self.assertNotIn("address", rows[0])
+        self.assertIn("address", admin.get(self.students + "?details=1").json()["students"][0])
+
+    def test_others_cannot(self):
+        for url in (self.report, self.students):
+            self.assertEqual(self.client.get(url).status_code, 403, url)  # the cashier

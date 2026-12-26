@@ -121,3 +121,24 @@ def report_of(school_id, start, end):
 
 
 REPORT_MAX_RECEIPTS = 5000
+
+
+def student_export(school_id, *, details):
+    """Every student of the school as plain rows for a download. details adds what is personal: only when asked for."""
+    students = Student.objects.filter(school_id=school_id).select_related("section", "details").order_by("name", "id")
+    rows = []
+    for s in students:
+        row = {"student_no": s.student_no, "name": s.name, "grade": s.grade, "section": s.section.name if s.section else "",
+               "status": s.status, "guardian_name": s.guardian_name, "guardian_phone": s.guardian_phone}
+        if details:
+            d = getattr(s, "details", None)
+            row["contact_number"] = s.contact_number
+            row.update({f: getattr(d, f, "") or "" for f in DETAIL_FIELDS})
+            row["birth_date"] = d.birth_date.isoformat() if d and d.birth_date else ""
+            row["documents"] = ", ".join(d.documents) if d else ""
+        rows.append(row)
+    return rows
+
+
+DETAIL_FIELDS = ["kind", "name_extension", "birth_date", "sex", "birth_place", "mother_tongue", "strand", "previous_school", "address", "email",
+                 "father_name", "father_phone", "mother_name", "mother_phone", "guardian_relationship", "documents"]

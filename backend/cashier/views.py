@@ -227,6 +227,21 @@ class ReportView(APIView):
         return Response({"school": request.user.school.name, **report})
 
 
+class SchoolReportView(ReportView):
+    """The same collections report, read by the school admin."""
+    permission_classes = [IsSchoolAdmin]
+
+
+class StudentExportView(APIView):
+    """Rows for the student data download. ?details=1 adds birth date, address, parents and the rest."""
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(parameters=[OpenApiParameter("details", str, description="1 to include personal details")], responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        rows = selectors.student_export(request.user.school_id, details=request.query_params.get("details") == "1")
+        return Response({"school": request.user.school.name, "students": rows})
+
+
 class PaymentVoidView(APIView):
     permission_classes = [IsCashier]
 

@@ -1,4 +1,5 @@
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -283,3 +284,17 @@ class TeacherGradesView(APIView):
         s.is_valid(raise_exception=True)
         grade = services.set_grade(actor=request.user, **{k: s.validated_data[k] for k in ("student", "quarter", "score")}, link=s.validated_data["section_subject"])
         return Response({"quarter": s.validated_data["quarter"], "score": str(grade.score) if grade else None})
+
+
+class GradeReportView(APIView):
+    """Passed, failed and incomplete students of one school year. ?year=<id>"""
+
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(parameters=[OpenApiParameter("year", int, description="School year id")], responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        pk = request.query_params.get("year", "")
+        if not pk.isdigit():
+            return Response({"detail": "Choose a school year."}, status=status.HTTP_400_BAD_REQUEST)
+        year = selectors.get_year_or_404(request.user.school_id, int(pk))
+        return Response({"school": request.user.school.name, **selectors.grade_report(request.user.school_id, year)})

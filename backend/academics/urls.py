@@ -11,6 +11,7 @@ urlpatterns = [
     path("portal/teacher/grades/", views.TeacherGradesView.as_view(), name="portal-teacher-grades"),
     path("portal/student/timetable/", views.StudentTimetableView.as_view(), name="portal-student-timetable"),
     path("portal/children/timetable/", views.ChildrenTimetableView.as_view(), name="portal-children-timetable"),
+    path("school/reports/grades/", views.GradeReportView.as_view(), name="school-grade-report"),
     path("school/academics/", views.AcademicsView.as_view(), name="academics"),
     path("school/academics/years/", views.YearsView.as_view(), name="academics-years"),
     path("school/academics/years/<int:pk>/", views.YearDetailView.as_view(), name="academics-year"),

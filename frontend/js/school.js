@@ -13,6 +13,7 @@ import { childPicker } from "./kids.js";
 import { staffChat } from "./chat.js";
 import { makeApplications } from "./applications.js";
 import { openDetails } from "./student-details.js";
+import { loadReports } from "./reports.js";
 import { registrationLink } from "./registration-link.js";
 
 const ROLES = ["School admin", "Teacher", "Registrar", "Cashier", "Student", "Parent"];
@@ -41,7 +42,7 @@ const VIEWS = {
   finance: { title: "Accounting & Finance", sub: "Tuition, payments and receipts", icon: "wallet" },
   enrollment: { title: "Enrollment", sub: "Applications and admissions", icon: "clipboard" },
   attendance: { title: "Attendance", sub: "Student and teacher attendance", icon: "calendar", soon: "Attendance is not built yet. It will record who was present each day, for students and for teachers.", go: ["students", "See students"] },
-  reports: { title: "Reports", sub: "Student, academic and financial reports", icon: "chart", soon: "Reports are not built yet. Until then, Accounting & Finance shows what you collected, by month and by category.", go: ["finance", "Open Accounting & Finance"] },
+  reports: { title: "Reports", sub: "Student, academic and financial reports", icon: "chart" },
   settings: { title: "Settings", sub: "School profile, accounts and permissions", icon: "gear" },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
@@ -65,6 +66,7 @@ const LOADERS = {
   academics: async () => { await Promise.all([academics.load(), loadCore()]); },
   finance: async () => { [state.summary, state.payments] = await Promise.all([api("GET", "/school/summary/"), api("GET", "/school/payments/?limit=100")]); },
   enrollment: () => applications.reload(),
+  reports: async () => { const [academic] = await Promise.all([api("GET", "/school/academics/"), loadCore()]); await loadReports(academic.years); },
   settings: loadCore,
 };
 
@@ -320,11 +322,11 @@ function renderSoon() {
 
 const RENDERS = {
   dashboard: renderDashboard, students: renderStudents, staff: renderStaff, finance: renderFinance, settings: renderSettings, profile: renderProfile,
-  enrollment: () => { if (!applications.root.isConnected) $("view-enrollment").append(applications.root); }, attendance: renderSoon, academics: () => academics.render(), reports: renderSoon,
+  enrollment: () => { if (!applications.root.isConnected) $("view-enrollment").append(applications.root); }, attendance: renderSoon, academics: () => academics.render(), reports: () => {},
 };
 
 /* ---------- dialogs ---------- */
-["user-dialog", "confirm-dialog", "ac-dialog", "ac-sub-dialog"].forEach((id) => lockDialog($(id)));
+["user-dialog", "download-dialog", "confirm-dialog", "ac-dialog", "ac-sub-dialog"].forEach((id) => lockDialog($(id)));
 
 function ask(title, text, ok) {
   return new Promise((resolve) => {
