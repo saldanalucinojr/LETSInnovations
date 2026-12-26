@@ -11,7 +11,7 @@ const date = (iso) => new Date(iso).toLocaleDateString("en-US", { dateStyle: "me
 const failed = (e) => (e instanceof ApiError ? e.message : "Could not reach the server. Check your connection and try again.");
 
 /** say: shows a short message. sections: async () => this school's sections, only for the school admin, who alone may choose one. */
-export function makeApplications({ say, sections = null, onApproved = () => {} }) {
+export function makeApplications({ say, sections = null, onApproved = () => {}, onChange = () => {} }) {
   let list = [], open = null;
   // The search box stays outside the lists that get redrawn, so typing never loses the cursor.
   const query = el("input", { type: "search", placeholder: "Transaction no., name, guardian, phone or LRN", autocomplete: "off", oninput: () => draw() });
@@ -118,6 +118,6 @@ export function makeApplications({ say, sections = null, onApproved = () => {} }
           el("td", {}, el("span", { class: "u-name" }, a.name), el("span", { class: "u-email" }, a.guardian_phone)), el("td", { "data-label": "Transaction no." }, a.transaction_no), el("td", { "data-label": "Grade" }, a.grade), el("td", { "data-label": "Reason" }, a.reason),
           el("td", { "data-label": "Rejected" }, date(a.decided_at), el("span", { class: "u-email" }, a.decided_by)))))) : "");
   }
-  async function reload() { list = await api("GET", "/applications/"); draw(); }
-  return { root, reload };
+  async function reload() { list = await api("GET", "/applications/"); draw(); onChange(); }
+  return { root, reload, review };
 }

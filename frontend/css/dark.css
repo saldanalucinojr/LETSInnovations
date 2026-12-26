@@ -1,7 +1,7 @@
 /* Dark mode: set on <html data-theme="dark"> by js/rail.js. Loaded last. */
 .theme-toggle { display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
 .theme-toggle:hover { background: var(--card); }
-.theme-toggle + .bell { margin-left: 0; }
+.theme-toggle + .bell, .theme-toggle + .bell-wrap { margin-left: 0; }
 .theme-toggle .sun { display: none; }
 html[data-theme="dark"] .theme-toggle .sun { display: block; }
 html[data-theme="dark"] .theme-toggle .moon { display: none; }

@@ -333,3 +333,22 @@ class SchoolLinkTests(EnrollmentTestCase):
         self.school_a.name = "New Name"
         self.school_a.save()
         self.assertEqual(self.school_a.slug, "school-a")
+
+
+class BellTests(EnrollmentTestCase):
+    url = APPS + "pending/"
+
+    def test_counts_only_this_schools_pending_applications(self):
+        first = self.apply(lrn="111111111111")
+        self.apply(lrn="222222222222", first_name="Mia")
+        self.apply(school=self.school_b, lrn="333333333333")
+        first.status = "Rejected"
+        first.save()
+        for client in (self.adm_a, self.reg_a):
+            r = client.get(self.url).json()
+            self.assertEqual((r["count"], len(r["latest"])), (1, 1))
+        self.assertEqual(set(r["latest"][0]), {"id", "name", "grade", "transaction_no", "created_at"})
+
+    def test_cashier_and_anonymous_are_refused(self):
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(APIClient().get(self.url).status_code, 401)

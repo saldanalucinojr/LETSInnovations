@@ -64,6 +64,16 @@ class EnrollView(APIView):
 LRN_TAKEN = {"lrn": ["Another student in this school already has this LRN."]}
 
 
+class ApplicationPendingView(APIView):
+    """Polled by the notification bell, so it is kept small."""
+
+    permission_classes = [IsEnrollmentStaff]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        return Response(selectors.pending_summary(request.user.school_id))
+
+
 class ApplicationListView(APIView):
     permission_classes = [IsEnrollmentStaff]
 

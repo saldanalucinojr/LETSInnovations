@@ -15,6 +15,8 @@ import { makeApplications } from "./applications.js";
 import { openDetails } from "./student-details.js";
 import { loadReports } from "./reports.js";
 import { registrationLink } from "./registration-link.js";
+import { startBell } from "./notifications.js";
+import { ago } from "./portal-kit.js";
 
 const ROLES = ["School admin", "Teacher", "Registrar", "Cashier", "Student", "Parent"];
 const STAFF_ROLES = ["Teacher", "Registrar", "Cashier"]; // the employees the school admin adds on Teachers & Staff
@@ -72,15 +74,6 @@ const LOADERS = {
 
 const money = (v) => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-function ago(ts) {
-  if (ts == null) return "Never";
-  const m = Math.floor((Date.now() - ts) / 60000);
-  if (m < 1) return "Just now";
-  if (m < 60) return `${m} min ago`;
-  if (m < 1440) return `${Math.floor(m / 60)} h ago`;
-  if (m < 43200) return `${Math.floor(m / 1440)} days ago`;
-  return `${Math.floor(m / 43200)} months ago`;
-}
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 let toastTimer;
@@ -143,8 +136,10 @@ function loadFailed(e) {
 
 /* ---------- sections ---------- */
 const chat = staffChat();
+let refreshBell = () => {}; // set once the signed-in role is known to have the bell
 const applications = makeApplications({
   say: (m) => toast(m),
+  onChange: () => refreshBell(),
   sections: async () => {
     const { years, sections } = await api("GET", "/school/academics/");
     const names = new Map(years.map((y) => [y.id, y.name]));
@@ -519,7 +514,6 @@ $("stu-grade-filter").addEventListener("input", renderStudents);
 $("stu-status").addEventListener("input", renderStudents);
 $("pay-q").addEventListener("input", renderPayments);
 $("pay-status").addEventListener("input", renderPayments);
-document.addEventListener("bell", () => { if (current !== "dashboard") location.hash = "dashboard"; });
 
 $("signout").addEventListener("click", async (e) => {
   e.preventDefault();
@@ -544,5 +538,10 @@ addEventListener("hashchange", () => show(location.hash.slice(1)));
     return;
   }
   document.body.hidden = false;
+  refreshBell = startBell({ open: (id) => {
+    if (location.hash === "#enrollment") applications.reload().catch(() => {}); // no hashchange to do it
+    else location.hash = "enrollment";
+    if (id) applications.review(id);
+  } });
   show(location.hash.slice(1));
 })();

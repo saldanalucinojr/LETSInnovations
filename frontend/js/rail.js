@@ -56,7 +56,9 @@ top.addEventListener("input", () => {
   if (target) { target.value = top.value; target.dispatchEvent(new Event("input", { bubbles: true })); }
   else document.dispatchEvent(new CustomEvent("topsearch", { detail: top.value }));
 });
-document.getElementById("bell").addEventListener("click", () => document.dispatchEvent(new CustomEvent("bell")));
+const bell = document.getElementById("bell");
+// The school admin's and registrar's bell opens a list of its own (notifications.js).
+bell.addEventListener("click", () => { if (!bell.hasAttribute("aria-expanded")) document.dispatchEvent(new CustomEvent("bell")); });
 document.addEventListener("bell", () => document.getElementById("c1-h")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
 
 // ---- Dark mode: dark, like the landing page, until the user picks light; the choice is kept on this device ----

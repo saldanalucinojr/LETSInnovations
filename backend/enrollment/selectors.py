@@ -22,6 +22,12 @@ def applications_of(school_id):
     return Application.objects.filter(school_id=school_id).select_related("decided_by")
 
 
+def pending_summary(school_id, limit=5):
+    """What the notification bell shows: how many applications wait, and the newest few, with only what it prints."""
+    pending = Application.objects.filter(school_id=school_id, status=Application.Status.PENDING)
+    return {"count": pending.count(), "latest": list(pending.order_by("-created_at", "-id").values("id", "name", "grade", "transaction_no", "created_at")[:limit])}
+
+
 def get_application_or_404(school_id, pk):
     """Another school's application is a 404, the same as one that does not exist."""
     return get_object_or_404(applications_of(school_id), pk=pk)

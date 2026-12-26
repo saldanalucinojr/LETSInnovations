@@ -4,6 +4,7 @@ import { lockDialog } from "./dialogs.js";
 import { GRADES, setGrade, nameParts } from "./grades.js";
 import { bars, icon, statCards } from "./charts.js";
 import { $, el, plural, drawNav, soonCard, setHead, kv } from "./portal-kit.js";
+import { startBell } from "./notifications.js";
 import { inOrder } from "./names.js";
 import { childPicker } from "./kids.js";
 import { staffChat } from "./chat.js";
@@ -27,7 +28,8 @@ const gradeOf = (s) => s.grade || "No grade";
 const byNumber = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 
 const chat = staffChat();
-const applications = makeApplications({ say: (m) => announce(m), onApproved: async () => { students = await api("GET", "/portal/registrar/students/"); } });
+let refreshBell = () => {}; // set once the registrar is signed in
+const applications = makeApplications({ say: (m) => announce(m), onChange: () => refreshBell(), onApproved: async () => { students = await api("GET", "/portal/registrar/students/"); } });
 const registration = registrationLink({ say: (m) => announce(m) });
 
 function dashboard() {
@@ -226,5 +228,10 @@ export async function startRegistrar(user) {
   $("signout").prepend(icon("logout", 22));
   $("add-parent").addEventListener("click", openParentDialog);
   addEventListener("hashchange", show);
+  refreshBell = startBell({ open: (id) => {
+    if (location.hash === "#enrollment") applications.reload().catch(() => {}); // no hashchange to do it
+    else location.hash = "enrollment";
+    if (id) applications.review(id);
+  } });
   await show();
 }
