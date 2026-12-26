@@ -71,6 +71,17 @@ class ApplicationListView(APIView):
         return Response(ApplicationSerializer(selectors.applications_of(request.user.school_id), many=True).data)
 
 
+class RegistrationLinkView(APIView):
+    """What the registrar needs to share the form of their own school. Opening and closing it stays with the school admin."""
+
+    permission_classes = [IsEnrollmentStaff]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        school = request.user.school
+        return Response({"school": school.name, "slug": school.slug, "open": selectors.is_open(school)})
+
+
 class ApplicationDetailView(APIView):
     permission_classes = [IsEnrollmentStaff]
 

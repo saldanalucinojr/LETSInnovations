@@ -51,3 +51,8 @@ dialog.enroll [hidden] { display: none; }
 @media (max-width: 520px) { .kv { grid-template-columns: fit-content(50%) minmax(0, 1fr); } }
 .toolbar.one { grid-template-columns: minmax(0, 30rem); }
 .toolbar.one[hidden] { display: none; }
+.reg-share { display: flex; gap: 1.5rem; align-items: center; }
+.reg-share > div:last-child { flex: 1; min-width: 0; }
+.reg-qr { flex: none; }
+.reg-qr canvas { display: block; width: 200px; height: 200px; border-radius: 10px; }
+@media (max-width: 620px) { .reg-share { flex-direction: column; align-items: stretch; } .reg-qr canvas { width: min(100%, 260px); height: auto; margin-inline: auto; } }

@@ -141,6 +141,14 @@ class TenantIsolationTests(EnrollmentTestCase):
         self.assertEqual(self.reg_a.get(f"{APPS}{a.pk}/").json()["duplicates"], [])
 
 
+    def test_staff_get_the_link_of_their_own_school_only(self):
+        url = f"{APPS}link/"
+        self.assertEqual(self.reg_a.get(url).json(), {"school": "School A", "slug": self.school_a.slug, "open": True})
+        self.assertEqual(self.reg_b.get(url).json()["slug"], self.school_b.slug)
+        self.assertEqual(self.admin_client(base.make_user("teach@a.example", self.school_a, "Teacher")).get(url).status_code, 403)
+        self.assertEqual(APIClient().get(url).status_code, 401)
+
+
 class DecisionTests(EnrollmentTestCase):
     def test_approval_makes_a_student_with_details_and_removes_the_application(self):
         a = self.apply()

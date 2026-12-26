@@ -13,6 +13,7 @@ import { childPicker } from "./kids.js";
 import { staffChat } from "./chat.js";
 import { makeApplications } from "./applications.js";
 import { detailsButton } from "./student-details.js";
+import { registrationLink } from "./registration-link.js";
 
 const ROLES = ["School admin", "Teacher", "Registrar", "Cashier", "Student", "Parent"];
 const STAFF_ROLES = ["Teacher", "Registrar", "Cashier"]; // the employees the school admin adds on Teachers & Staff, one button each
@@ -296,26 +297,16 @@ function renderSettings() {
     ["Plan", s.plan], ["Status", s.status], ["Registered", new Date(s.created_at).toLocaleDateString("en-US", { dateStyle: "medium" })],
   ].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
   $("accounts-note").textContent = `${plural(state.users.length, "staff account")}. Add people, suspend them or reset what they can do on the Teachers & Staff screen.`;
-  renderRegistration();
+  registration.set({ school: state.school.name, slug: state.school.slug, open: state.school.registration_open });
   $("role-rows").replaceChildren(...ROLE_INFO.map(([r, what, dash]) => el("tr", {}, el("td", {}, el("span", { class: "u-name" }, r)), el("td", { "data-label": "What they can do" }, what), el("td", { "data-label": "Dashboard" }, dash))));
 }
-function renderRegistration() {
-  const s = state.school, on = s.registration_open;
-  $("reg-state").textContent = on ? "Open" : "Closed";
-  $("reg-text").textContent = on
-    ? "Anyone with this link can send a registration to your school. Review each one under Enrollment."
-    : "The form is closed. People who open the link are told to contact your school.";
-  $("reg-url").value = new URL(`enroll.html?school=${s.slug}`, location.href).href;
-  $("reg-toggle").textContent = on ? "Close registration" : "Open registration";
-}
-$("reg-toggle").addEventListener("click", async () => {
-  const open = !state.school.registration_open;
-  if (await commit(() => api("PATCH", "/school/", { registration_open: open }), actionFailed)) toast(`Online registration ${open ? "opened" : "closed"}`);
+const registration = registrationLink({
+  say: (m) => toast(m),
+  onToggle: async (open) => {
+    if (await commit(() => api("PATCH", "/school/", { registration_open: open }), actionFailed)) toast(`Online registration ${open ? "opened" : "closed"}`);
+  },
 });
-$("reg-copy").addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText($("reg-url").value); toast("Link copied"); }
-  catch { $("reg-url").select(); toast("Press Ctrl+C to copy the link"); }
-});
+$("reg-panel").replaceWith(registration.root);
 function renderProfile() {
   $("profile-card").replaceChildren(...[["Name", me.name], ["Log in name", me.email], ["Role", roleName(me.role)], ["School", state.school?.name ?? ""]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
 }
