@@ -15,3 +15,11 @@ html[data-theme="light"] .loader { background: #eef5f3; color: #073b39; }
   .loader-face b:nth-child(4) { animation-delay: .6s; }
 }
 @keyframes loader-on { 0%, 60%, 100% { opacity: .35; } 25% { opacity: 1; box-shadow: inset 0 0 0 3px var(--led), inset 0 0 22px var(--led); } }
+
+/* a button waiting for the server (js/busy.js) */
+button[aria-busy="true"] { cursor: progress; }
+button.is-spinning::before { content: ""; display: inline-block; flex: none; width: 1em; height: 1em; box-sizing: border-box; margin-right: .5em; vertical-align: -.15em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: btn-spin .8s linear infinite; }
+button.ico.is-spinning::before { margin: 0; } /* icon-only: the ring takes the icon's place */
+button.ico.is-spinning svg { display: none; }
+@keyframes btn-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { button.is-spinning::before { animation-duration: 2s; } }

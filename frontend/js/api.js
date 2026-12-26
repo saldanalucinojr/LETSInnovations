@@ -1,4 +1,8 @@
+import { hold } from "./busy.js";
 import { API_BASE } from "./config.js";
+
+// Checked on a timer by the bell and the chat, so no button waits for them.
+const BACKGROUND = ["/applications/pending/", "/chat/messages/"];
 
 export class ApiError extends Error {
   constructor(status, body) {
@@ -35,6 +39,12 @@ const refresh = () => (refreshing ??= send("POST", "/auth/refresh/").finally(() 
 
 // Tokens live in HttpOnly cookies the browser attaches itself. On 401 the access token has expired: refresh once, retry once.
 export async function api(method, path, body) {
+  const done = method === "GET" && BACKGROUND.includes(path) ? () => {} : hold();
+  try { return await request(method, path, body); }
+  finally { done(); }
+}
+
+async function request(method, path, body) {
   let res = await send(method, path, body);
   if (res.status === 401 && !path.startsWith("/auth/")) {
     if ((await refresh()).ok) res = await send(method, path, body);
