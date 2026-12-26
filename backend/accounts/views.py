@@ -12,8 +12,8 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 
 from . import selectors, services
-from schools import selectors as school_selectors
-from schools.serializers import SchoolSerializer
+from schools import selectors as school_selectors, services as school_services
+from schools.serializers import OwnSchoolUpdateSerializer, SchoolSerializer
 
 from . import roles
 from .permissions import IsSchoolAdmin, IsSuperAdmin, IsRegistrar
@@ -191,6 +191,14 @@ class OwnSchoolView(APIView):
     @extend_schema(responses=SchoolSerializer)
     def get(self, request):
         return Response(SchoolSerializer(school_selectors.find_school(request.user.school_id)).data)
+
+    @extend_schema(request=OwnSchoolUpdateSerializer, responses=SchoolSerializer)
+    def patch(self, request):
+        serializer = OwnSchoolUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        school = school_selectors.find_school(request.user.school_id)
+        school_services.set_registration_open(actor=request.user, school=school, is_open=serializer.validated_data["registration_open"])
+        return Response(SchoolSerializer(school).data)
 
 
 def _add_to_own_school(request, incoming):

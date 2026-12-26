@@ -3,6 +3,7 @@ import { api, ApiError } from "./api.js";
 import { icon, statCards } from "./charts.js";
 import { keepFresh, weekGrid } from "./timetable.js";
 import { inOrder } from "./names.js";
+import { detailsPanel } from "./student-details.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -58,7 +59,7 @@ function dashboard() {
 }
 
 const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Student details")),
-  kv([["Name", rec.name], ["Student number", rec.student_no], ["Grade", rec.grade], ["Status", rec.status], ["School", me.school_name], ["Guardian", rec.guardian_name], ["Guardian phone", rec.guardian_phone], ["Log in name", me.email]]))];
+  kv([["Name", rec.name], ["Student number", rec.student_no], ["Grade", rec.grade], ["Status", rec.status], ["School", me.school_name], ["Guardian", rec.guardian_name], ["Guardian phone", rec.guardian_phone], ["Log in name", me.email]])), detailsPanel(rec)];
 
 function payments() {
   const stats = el("dl", { class: "stats" });

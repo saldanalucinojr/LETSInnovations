@@ -33,6 +33,15 @@ def set_school_plan(*, actor, school, plan):
 
 
 @transaction.atomic
+def set_registration_open(*, actor, school, is_open):
+    if school.registration_open != is_open:
+        school.registration_open = is_open
+        school.save(update_fields=["registration_open"])
+        account_services.record_event(actor, f"Online registration was {'opened' if is_open else 'closed'} at {school.name}", school)
+    return school
+
+
+@transaction.atomic
 def set_school_status(*, actor, school, status):
     if school.status != status:
         school.status = status

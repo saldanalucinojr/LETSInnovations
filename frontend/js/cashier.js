@@ -8,6 +8,7 @@ import { lockDialog } from "./dialogs.js";
 import { area, bars, icon, pie, statCards } from "./charts.js";
 import { downloadDocx, downloadPdf, downloadXlsx } from "./export.js";
 import { staffChat } from "./chat.js";
+import { detailsButton } from "./student-details.js";
 
 const CATEGORIES = ["Tuition Fee", "Enrollment Fee", "Registration Fee", "Miscellaneous Fee", "Science Laboratory Fee", "Computer Laboratory Fee", "Library Fee", "Medical Fee", "Student ID Fee", "Student Insurance", "School Development Fee", "Technology Fee", "Guidance Fee", "Sports Fee", "Internet Fee", "School Uniform", "PE Uniform", "Textbooks", "Learning Modules", "School Supplies", "School Activities", "Graduation Fee", "Recognition Fee", "Educational Field Trip", "School Transportation", "School Publication Fee", "Competition Fee", "Other"];
 const METHODS = ["Cash", "GCash", "Maya", "Bank transfer", "E-Wallet"];
@@ -384,7 +385,7 @@ function renderStudents() {
     el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
       el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: s.status !== "Active", title: s.status !== "Active" ? "Make the student Active first" : null,
         "aria-label": `Take a payment from ${s.name}`, onclick: () => { picked = s; setView("pay"); } }, "Take payment"),
-      el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => openStudentDialog(s) }, "Edit"))))));
+      el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => openStudentDialog(s) }, "Edit"), detailsButton(s, { say: toast }))))));
   $("stu-empty").hidden = rows.length > 0;
   $("stu-empty-text").textContent = idle ? (data.students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. The registrar or school admin adds them.") : "No students match these filters.";
 }

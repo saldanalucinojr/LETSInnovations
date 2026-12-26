@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="css/school.css">
 <link rel="stylesheet" href="css/dark.css">
 <link rel="stylesheet" href="css/look.css">
+<link rel="stylesheet" href="css/enroll.css">
 </head>
 <body hidden>
 <a class="skip" href="#main">Skip to content</a>
@@ -240,6 +241,11 @@
           <a class="btn btn-outline" href="#staff">Manage staff accounts</a>
         </section>
       </div>
+      <section class="panel" aria-labelledby="or-h">
+        <div class="panel-head"><h2 id="or-h">Online registration</h2><span class="panel-note" id="reg-state"></span></div>
+        <p id="reg-text"></p>
+        <div class="reg-link"><input id="reg-url" readonly aria-label="Your school's registration link"><button class="btn btn-outline" type="button" id="reg-copy">Copy link</button><button class="btn" type="button" id="reg-toggle"></button></div>
+      </section>
       <section class="panel" aria-labelledby="sr-h">
         <div class="panel-head"><h2 id="sr-h">Roles and permissions</h2></div>
         <div class="table-wrap">
@@ -259,6 +265,8 @@
         <p class="read-note">Forgot your password? Ask the super admin to reset it. You then choose a new one when you log in.</p>
       </section>
     </section>
+
+    <section class="view" id="view-enrollment" hidden aria-label="Enrollment"></section>
 
     <section class="view" id="view-soon" hidden aria-label="Not built yet">
       <section class="panel soon-card" aria-labelledby="soon-h">

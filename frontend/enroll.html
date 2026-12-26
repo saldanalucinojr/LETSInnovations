@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Student registration</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script>document.documentElement.dataset.theme = localStorage.getItem("lets-theme") || "dark";</script>
+<link rel="stylesheet" href="css/admin.css">
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/dark.css">
+<link rel="stylesheet" href="css/look.css">
+<link rel="stylesheet" href="css/enroll.css">
+</head>
+<body>
+<main id="enroll" class="en-page">
+  <noscript><p>Turn on JavaScript to fill in this form.</p></noscript>
+  <form id="en-form" novalidate hidden>
+    <header>
+      <p class="en-school" id="en-school"></p>
+      <h1>Student registration</h1>
+      <p>Fill in the student's details. The school checks them and contacts you. The student is not enrolled until the school approves.</p>
+    </header>
+    <div id="en-fields"></div>
+    <section class="ef-group" aria-labelledby="en-bring-h">
+      <h2 id="en-bring-h">Documents to bring</h2>
+      <p>Do not send these online. Bring them when the school asks.</p>
+      <ul id="en-bring"></ul>
+    </section>
+    <fieldset class="ef-group">
+      <legend>Privacy</legend>
+      <p>Read the <a href="terms.html#privacy" target="_blank" rel="noopener">privacy notice</a> (opens in a new tab) before you agree.</p>
+      <label for="en-consent-name"><span id="en-consent-label"></span><input id="en-consent-name" required maxlength="150" autocomplete="off"></label>
+      <label class="en-agree"><input type="checkbox" id="en-agree" required><span id="en-consent-text"></span></label>
+      <div class="en-trap" aria-hidden="true"><label>Website <input id="en-website" tabindex="-1" autocomplete="off"></label></div>
+    </fieldset>
+    <p class="form-error" id="en-error" role="alert"></p>
+    <button class="btn" type="submit" id="en-submit">Send registration</button>
+  </form>
+</main>
+<script type="module" src="js/enroll.js"></script>
+</body>
+</html>

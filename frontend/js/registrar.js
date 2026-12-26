@@ -8,10 +8,12 @@ import { inOrder } from "./names.js";
 import { childPicker } from "./kids.js";
 import { staffChat } from "./chat.js";
 import { showCredentials } from "./credentials.js";
+import { makeApplications } from "./applications.js";
+import { detailsButton } from "./student-details.js";
 
 const VIEWS = {
   dashboard: { title: "Dashboard", sub: "Enrollment overview and pending tasks", icon: "grid" },
-  enrollment: { title: "Enrollment", sub: "Enroll new students and move returning students up", icon: "clipboard" },
+  enrollment: { title: "Enrollment", sub: "Review online applications, enroll new students and move returning students up", icon: "clipboard" },
   students: { title: "Student Records", sub: "Add, update and manage student profiles", icon: "users" },
   documents: { title: "Student Documents", sub: "Manage submitted requirements and files", icon: "folder", soon: "Student Documents is not built yet. It will keep each student's submitted requirements and files." },
   transfer: { title: "Student Transfer", sub: "Process incoming and outgoing transfers", icon: "swap", soon: "Student Transfer is not built yet. Until then, set a leaving student to Inactive on Student Records." },
@@ -24,6 +26,7 @@ const gradeOf = (s) => s.grade || "No grade";
 const byNumber = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 
 const chat = staffChat();
+const applications = makeApplications({ say: (m) => announce(m), onApproved: async () => { students = await api("GET", "/portal/registrar/students/"); } });
 
 function dashboard() {
   queueMicrotask(chat.start); // after the box is on the page
@@ -74,7 +77,7 @@ function enrollmentView() {
   };
   q.addEventListener("input", draw);
   draw();
-  return [el("div", { class: "panels even" },
+  return [applications.root, el("div", { class: "panels even" },
     el("section", { class: "panel", "aria-labelledby": "en-new" }, el("div", { class: "panel-head" }, el("h2", { id: "en-new" }, "New student")),
       el("p", {}, "For a student who has never been enrolled in this school. You enter their details. The school admin sets their section."),
       el("button", { class: "btn", type: "button", onclick: () => openDialog(null) }, "Add new student")),
@@ -99,7 +102,7 @@ function studentsView() {
       el("td", { "data-label": "Grade" }, s.grade || "None", s.grade ? el("span", { class: s.section_name ? "u-email" : "u-email no-section" }, s.section_name || "No section yet") : ""),
       el("td", { "data-label": "Guardian" }, s.guardian_name ? `${s.guardian_name}${s.guardian_phone ? `, ${s.guardian_phone}` : ""}` : "None"),
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
-      el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => openDialog(s) }, "Edit"))))));
+      el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => openDialog(s) }, "Edit"), detailsButton(s, { say: announce, canEdit: true }))))));
     empty.hidden = rows.length > 0;
     empty.firstChild.textContent = idle ? (students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. Select Add student to add the first one.") : "No students match these filters.";
   };
@@ -218,6 +221,7 @@ async function show() {
   setHead(current === "dashboard" ? `Welcome, ${inOrder(me.name).split(/\s+/)[0]}` : v.title, current === "dashboard" ? `${me.school_name}. ${v.sub}.` : v.sub);
   $("add-student").hidden = $("add-parent").hidden = current !== "students";
   if (["dashboard", "students", "enrollment"].includes(current)) students = await api("GET", "/portal/registrar/students/");
+  if (current === "enrollment") await applications.reload();
   $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, students: studentsView, enrollment: enrollmentView, profile }[current]()));
 }
 

@@ -11,6 +11,8 @@ import { makeAcademics } from "./academics.js";
 import { setSection } from "./sections.js";
 import { childPicker } from "./kids.js";
 import { staffChat } from "./chat.js";
+import { makeApplications } from "./applications.js";
+import { detailsButton } from "./student-details.js";
 
 const ROLES = ["School admin", "Teacher", "Registrar", "Cashier", "Student", "Parent"];
 const STAFF_ROLES = ["Teacher", "Registrar", "Cashier"]; // the employees the school admin adds on Teachers & Staff, one button each
@@ -36,7 +38,7 @@ const VIEWS = {
   staff: { title: "Teachers & Staff", sub: "Teachers, registrars, school cashiers and other employees", icon: "cap" },
   academics: { title: "Academics", sub: "School year, sections, subjects and grades", icon: "book" },
   finance: { title: "Accounting & Finance", sub: "Tuition, payments and receipts", icon: "wallet" },
-  enrollment: { title: "Enrollment", sub: "Applications and admissions", icon: "clipboard", soon: "Enrollment is not built yet. It will hold applications and admissions. Until then, add students on the Students screen, or ask your registrar to.", go: ["students", "See students"] },
+  enrollment: { title: "Enrollment", sub: "Applications and admissions", icon: "clipboard" },
   attendance: { title: "Attendance", sub: "Student and teacher attendance", icon: "calendar", soon: "Attendance is not built yet. It will record who was present each day, for students and for teachers.", go: ["students", "See students"] },
   reports: { title: "Reports", sub: "Student, academic and financial reports", icon: "chart", soon: "Reports are not built yet. Until then, Accounting & Finance shows what you collected, by month and by category.", go: ["finance", "Open Accounting & Finance"] },
   settings: { title: "Settings", sub: "School profile, accounts and permissions", icon: "gear" },
@@ -61,6 +63,7 @@ const LOADERS = {
   staff: loadCore,
   academics: async () => { await Promise.all([academics.load(), loadCore()]); },
   finance: async () => { [state.summary, state.payments] = await Promise.all([api("GET", "/school/summary/"), api("GET", "/school/payments/?limit=100")]); },
+  enrollment: () => applications.reload(),
   settings: loadCore,
 };
 
@@ -136,6 +139,14 @@ function loadFailed(e) {
 
 /* ---------- sections ---------- */
 const chat = staffChat();
+const applications = makeApplications({
+  say: (m) => toast(m),
+  sections: async () => {
+    const { years, sections } = await api("GET", "/school/academics/");
+    const names = new Map(years.map((y) => [y.id, y.name]));
+    return sections.map((s) => ({ ...s, school_year_name: names.get(s.school_year) }));
+  },
+});
 
 function renderDashboard() {
   if (!chat.isConnected) $("view-dashboard").append(chat);
@@ -162,6 +173,7 @@ const paymentRow = (p) => el("li", {},
 
 const studentActions = (s) => el("div", { class: "row-actions" },
   el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => openStudentDialog(s) }, "Edit"),
+  detailsButton(s, { say: toast, canEdit: true }),
   el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: !s.user_id, title: s.user_id ? null : "This student has no log in",
     "aria-label": `Reset password for ${s.name}`, onclick: () => resetPassword({ id: s.user_id, name: s.name, email: s.login }) }, "Reset password"),
   el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `${s.status === "Inactive" ? "Reactivate" : "Suspend"} ${s.name}`, onclick: () => toggleStudent(s) }, s.status === "Inactive" ? "Reactivate" : "Suspend"),
@@ -272,7 +284,7 @@ function renderPayments() {
 const ROLE_INFO = [
   ["School admin", "Adds and manages staff accounts. Sees students, payments and activity.", "Yes"],
   ["School Cashier", "Takes payments, prints and voids receipts. Does not add students.", "Yes"],
-  ["Registrar", "Adds and edits student profiles, but cannot set sections. Never sees payments.", "Yes"],
+  ["Registrar", "Approves online registrations, and adds and edits student profiles, but cannot set sections. Never sees payments.", "Yes"],
   ["Teacher", "Sees the school's students. Classes and grades are not built yet.", "Yes"],
   ["Student", "Sees their own profile and payments.", "Yes"],
   ["Parent", "Sees their children's profiles and payments.", "Yes"],
@@ -284,8 +296,26 @@ function renderSettings() {
     ["Plan", s.plan], ["Status", s.status], ["Registered", new Date(s.created_at).toLocaleDateString("en-US", { dateStyle: "medium" })],
   ].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
   $("accounts-note").textContent = `${plural(state.users.length, "staff account")}. Add people, suspend them or reset what they can do on the Teachers & Staff screen.`;
+  renderRegistration();
   $("role-rows").replaceChildren(...ROLE_INFO.map(([r, what, dash]) => el("tr", {}, el("td", {}, el("span", { class: "u-name" }, r)), el("td", { "data-label": "What they can do" }, what), el("td", { "data-label": "Dashboard" }, dash))));
 }
+function renderRegistration() {
+  const s = state.school, on = s.registration_open;
+  $("reg-state").textContent = on ? "Open" : "Closed";
+  $("reg-text").textContent = on
+    ? "Anyone with this link can send a registration to your school. Review each one under Enrollment."
+    : "The form is closed. People who open the link are told to contact your school.";
+  $("reg-url").value = new URL(`enroll.html?school=${s.slug}`, location.href).href;
+  $("reg-toggle").textContent = on ? "Close registration" : "Open registration";
+}
+$("reg-toggle").addEventListener("click", async () => {
+  const open = !state.school.registration_open;
+  if (await commit(() => api("PATCH", "/school/", { registration_open: open }), actionFailed)) toast(`Online registration ${open ? "opened" : "closed"}`);
+});
+$("reg-copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("reg-url").value); toast("Link copied"); }
+  catch { $("reg-url").select(); toast("Press Ctrl+C to copy the link"); }
+});
 function renderProfile() {
   $("profile-card").replaceChildren(...[["Name", me.name], ["Log in name", me.email], ["Role", roleName(me.role)], ["School", state.school?.name ?? ""]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
 }
@@ -299,7 +329,7 @@ function renderSoon() {
 
 const RENDERS = {
   dashboard: renderDashboard, students: renderStudents, staff: renderStaff, finance: renderFinance, settings: renderSettings, profile: renderProfile,
-  enrollment: renderSoon, attendance: renderSoon, academics: () => academics.render(), reports: renderSoon,
+  enrollment: () => { if (!applications.root.isConnected) $("view-enrollment").append(applications.root); }, attendance: renderSoon, academics: () => academics.render(), reports: renderSoon,
 };
 
 /* ---------- dialogs ---------- */

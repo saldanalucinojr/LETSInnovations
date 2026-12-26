@@ -4,6 +4,7 @@ import { bars, icon, statCards } from "./charts.js";
 import { DAYS, keepFresh, span, weekGrid } from "./timetable.js";
 import { inOrder } from "./names.js";
 import { staffChat } from "./chat.js";
+import { detailsButton } from "./student-details.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -114,6 +115,7 @@ function studentsView() {
   if (presetSection) { section.value = presetSection; presetSection = ""; }
   const body = el("tbody");
   const empty = el("div", { class: "empty" }, el("p"));
+  const note = el("p", { class: "form-error", role: "alert" });
   const draw = () => {
     const needle = q.value.trim().toLowerCase();
     const idle = !needle && !grade.value && !status.value && !section.value;
@@ -124,7 +126,8 @@ function studentsView() {
       el("td", { "data-label": "Section" }, s.section_name, el("span", { class: "u-email" }, [s.adviser && "Adviser", s.subjects.length && `Teaches ${s.subjects.join(", ")}`].filter(Boolean).join(", "))),
       el("td", { "data-label": "Guardian" }, s.guardian_name || "None"),
       el("td", { "data-label": "Phone" }, s.guardian_phone || "None"),
-      el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)))));
+      el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
+      el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, detailsButton(s, { say: (m) => { note.textContent = m; } }))))));
     empty.hidden = rows.length > 0;
     empty.firstChild.textContent = idle ? (students.length ? "Search for a student, or choose a grade level, section or status, to see students." : "No students yet. You see the students of the sections you advise or teach in, once your school assigns you.") : "No students match these filters.";
   };
@@ -135,7 +138,7 @@ function studentsView() {
       el("label", { class: "search" }, "Search students", q), el("label", {}, "Grade", grade), el("label", {}, "Section", section), el("label", {}, "Status", status)),
     el("div", { class: "table-wrap" }, el("table", { class: "single" },
       el("caption", { class: "sr" }, "Students"),
-      el("thead", {}, el("tr", {}, ...["Student", "Grade", "Section", "Guardian", "Phone", "Status"].map((h) => el("th", { scope: "col" }, h)))), body), empty),
+      el("thead", {}, el("tr", {}, ...["Student", "Grade", "Section", "Guardian", "Phone", "Status"].map((h) => el("th", { scope: "col" }, h)), el("th", { scope: "col" }, el("span", { class: "sr" }, "Actions")))), body), empty), note,
     el("p", { class: "read-note" }, "You see the students of the sections you advise, and of the sections where you teach a subject. Payments are not shown to teachers.")];
 }
 

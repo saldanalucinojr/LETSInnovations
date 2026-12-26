@@ -43,8 +43,8 @@ def full_name(first, middle, last):
     return name
 
 
-def phone_field():
-    return serializers.RegexField(r"^\+?[0-9][0-9 ()-]{5,22}[0-9]$", max_length=40, required=False, allow_blank=True,
+def phone_field(required=False):
+    return serializers.RegexField(r"^\+?[0-9][0-9 ()-]{5,22}[0-9]$", max_length=40, required=required, allow_blank=not required,
                                   error_messages={"invalid": "Enter a phone number, like +63 912 345 6789."})
 
 

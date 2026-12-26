@@ -1,0 +1,117 @@
+// Student applications: the list and the review dialog, shared by the school admin and the registrar.
+// The API only returns this school's applications.
+import { api, ApiError } from "./api.js";
+import { lockDialog } from "./dialogs.js";
+import { buildFields, documentBoxes } from "./enroll-fields.js";
+import { el, plural } from "./portal-kit.js";
+import { setSection } from "./sections.js";
+
+const date = (iso) => new Date(iso).toLocaleDateString("en-US", { dateStyle: "medium" });
+const failed = (e) => (e instanceof ApiError ? e.message : "Could not reach the server. Check your connection and try again.");
+
+/** say: shows a short message. sections: async () => this school's sections, only for the school admin, who alone may choose one. */
+export function makeApplications({ say, sections = null, onApproved = () => {} }) {
+  let list = [], open = null;
+  // The search box stays outside the lists that get redrawn, so typing never loses the cursor.
+  const query = el("input", { type: "search", placeholder: "Name, guardian, phone or LRN", autocomplete: "off", oninput: () => draw() });
+  const search = el("div", { class: "toolbar one", hidden: true }, el("label", {}, "Search applications", query));
+  const lists = el("div"), found = el("p", { class: "sr", role: "status" });
+  const root = el("div", {}, search, found, lists);
+  const fields = buildFields("ap"), docs = documentBoxes("ap");
+  const title = el("h2", { id: "ap-title" }), notes = el("div"), consent = el("p", { class: "read-note" }), error = el("p", { class: "form-error", role: "alert" });
+  const number = el("input", { id: "ap-no", maxlength: 32, autocomplete: "off" }), section = el("select", { id: "ap-section" });
+  const reason = el("textarea", { id: "ap-reason", rows: 2, maxlength: 300 });
+  const button = (label, cls, run) => el("button", { class: `btn ${cls}`, type: "button", onclick: run }, label);
+  const approveBtn = el("button", { class: "btn", type: "submit" }, "Approve");
+  const saveBtn = button("Save changes", "btn-outline", () => run(async () => { await save(); await reload(); return `Saved changes to ${open.name}`; }));
+  const rejectBtn = button("Reject", "btn-danger", () => {
+    if (rejectBox.hidden) { rejectBox.hidden = false; reason.focus(); return; }
+    if (!reason.value.trim()) { error.textContent = "Enter the reason for rejecting."; reason.focus(); return; }
+    run(async () => { await api("POST", `/applications/${open.id}/reject/`, { reason: reason.value.trim() }); await reload(); return `Rejected ${open.name}`; });
+  });
+  const rejectBox = el("label", { hidden: true }, "Reason for rejecting", reason, el("small", { class: "hint" }, "Only staff see this. The application is deleted after 7 days. Select Reject again to confirm."));
+  const dialog = el("dialog", { class: "enroll", "aria-labelledby": "ap-title" },
+    el("form", { novalidate: true, onsubmit: (e) => { e.preventDefault(); approve(); } }, title, notes, ...fields.groups, docs.node,
+      el("fieldset", { class: "ef-group" }, el("legend", {}, "Approval"), el("div", { class: "ef-grid" },
+        el("label", {}, "Student number", number, el("small", { class: "hint" }, "Suggested. Change it to match your own numbering.")),
+        sections ? el("label", {}, "Section", section) : "")),
+      consent, rejectBox, error,
+      el("div", { class: "dlg-actions" }, button("Close", "btn-outline", () => dialog.close()), rejectBtn, saveBtn, approveBtn)));
+  document.body.append(dialog);
+  lockDialog(dialog);
+
+  // One request at a time, so a double click cannot approve twice. On success the dialog closes.
+  async function run(action) {
+    error.textContent = "";
+    const buttons = [approveBtn, saveBtn, rejectBtn];
+    buttons.forEach((b) => { b.disabled = true; });
+    try {
+      const message = await action();
+      if (message) { dialog.close(); say(message); }
+    } catch (e) {
+      error.textContent = failed(e);
+      if (e instanceof ApiError) { const name = Object.keys(e.body ?? {})[0]; if (name === "student_no") number.focus(); else fields.point(name); }
+    } finally { buttons.forEach((b) => { b.disabled = false; }); }
+  }
+  async function save() {
+    const problem = fields.check();
+    if (problem) throw new ApiError(400, { detail: problem });
+    await api("PATCH", `/applications/${open.id}/`, { ...fields.get(), documents: docs.get() });
+  }
+  function approve() {
+    if (!number.value.trim()) { error.textContent = "Enter the student number."; number.focus(); return; }
+    run(async () => {
+      await save();
+      const s = await api("POST", `/applications/${open.id}/approve/`, { student_no: number.value.trim(), ...(sections ? { section: section.value ? Number(section.value) : null } : {}) });
+      await reload();
+      await onApproved();
+      return `Approved ${s.name}, no. ${s.student_no}`;
+    });
+  }
+
+  async function review(id) {
+    let all;
+    try { [open, all] = await Promise.all([api("GET", `/applications/${id}/`), sections?.()]); }
+    catch (e) { say(failed(e)); return reload().catch(() => {}); }
+    title.textContent = open.name;
+    notes.replaceChildren(...open.duplicates.map((d) => el("p", { class: "notice" }, `Possible duplicate: ${d}`)));
+    fields.set(open);
+    docs.set(open.documents);
+    number.value = open.suggested_no;
+    if (sections) setSection(fields.inputs.grade, section, all);
+    consent.textContent = `Sent ${date(open.created_at)}. ${open.consent_name} (${open.consent_role.toLowerCase()}) agreed to the privacy notice.`;
+    rejectBox.hidden = true; reason.value = ""; error.textContent = "";
+    dialog.showModal();
+    dialog.scrollTop = 0;
+    title.tabIndex = -1; title.focus();
+  }
+
+  const table = (caption, heads, rows) => el("div", { class: "table-wrap" }, el("table", { class: "single" }, el("caption", { class: "sr" }, caption),
+    el("thead", {}, el("tr", {}, ...heads.map((h) => el("th", { scope: "col" }, h || el("span", { class: "sr" }, "Actions"))))), el("tbody", {}, ...rows)));
+  // Every word typed must match, in any order: "lia reyes" finds "Reyes, Lia". Phones also match when typed without spaces.
+  const matches = (a, words) => {
+    const text = [a.name, a.guardian_name, a.guardian_phone, a.contact_number, a.lrn, ...[a.guardian_phone, a.contact_number].map((p) => p.replace(/\D/g, ""))].join(" ").toLowerCase();
+    return words.every((w) => text.includes(w));
+  };
+  function draw() {
+    const words = query.value.toLowerCase().split(/[\s,]+/).filter(Boolean), shown = list.filter((a) => matches(a, words));
+    const of = (status) => [shown, list].map((l) => l.filter((a) => a.status === status));
+    const [pending, allPending] = of("Pending"), [rejected, allRejected] = of("Rejected");
+    const count = (some, all) => (words.length ? `${some.length} of ${all.length}` : `${all.length}`);
+    search.hidden = !list.length;
+    found.textContent = words.length ? `${plural(shown.length, "application")} found` : "";
+    lists.replaceChildren(
+      el("section", { class: "panel", "aria-labelledby": "ap-pending" }, el("div", { class: "panel-head" }, el("h2", { id: "ap-pending" }, "Online applications"), el("span", { class: "panel-note" }, `${count(pending, allPending)} pending`)),
+        pending.length ? table("Pending applications", ["Student", "Grade", "Guardian", "Sent", ""], pending.map((a) => el("tr", {},
+          el("td", {}, el("span", { class: "u-name" }, a.name), el("span", { class: "u-email" }, a.kind)),
+          el("td", { "data-label": "Grade" }, a.grade), el("td", { "data-label": "Guardian" }, `${a.guardian_name}, ${a.guardian_phone}`), el("td", { "data-label": "Sent" }, date(a.created_at)),
+          el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Review ${a.name}`, onclick: () => review(a.id) }, "Review"))))))
+          : el("p", {}, allPending.length ? "No pending application matches. Check the spelling, or clear the search." : "No applications are waiting. They appear here when someone sends your school's registration form.")),
+      rejected.length ? el("section", { class: "panel", "aria-labelledby": "ap-rejected" }, el("div", { class: "panel-head" }, el("h2", { id: "ap-rejected" }, "Rejected"), el("span", { class: "panel-note" }, `${words.length ? count(rejected, allRejected) : plural(allRejected.length, "application")}, deleted after 7 days`)),
+        table("Rejected applications", ["Student", "Grade", "Reason", "Rejected"], rejected.map((a) => el("tr", {},
+          el("td", {}, el("span", { class: "u-name" }, a.name), el("span", { class: "u-email" }, a.guardian_phone)), el("td", { "data-label": "Grade" }, a.grade), el("td", { "data-label": "Reason" }, a.reason),
+          el("td", { "data-label": "Rejected" }, date(a.decided_at), el("span", { class: "u-email" }, a.decided_by)))))) : "");
+  }
+  async function reload() { list = await api("GET", "/applications/"); draw(); }
+  return { root, reload };
+}

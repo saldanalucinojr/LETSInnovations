@@ -13,7 +13,13 @@ from .models import School
 class SchoolSerializer(serializers.ModelSerializer):
     class Meta:
         model = School
-        fields = ["id", "name", "email", "phone", "plan", "status", "created_at"]
+        fields = ["id", "name", "email", "phone", "plan", "status", "slug", "registration_open", "created_at"]
+
+
+class OwnSchoolUpdateSerializer(serializers.Serializer):
+    """The only thing a school admin may change about the school."""
+
+    registration_open = serializers.BooleanField()
 
 
 class SchoolCreateSerializer(serializers.Serializer):

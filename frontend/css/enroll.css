@@ -1,0 +1,53 @@
+/* Registration fields (public form, staff review, student details) and the public page around them. */
+.ef-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ef-group > legend, .ef-group > h2 { width: 100%; margin: 0 0 1rem; padding: 0 0 .4rem; border-bottom: 2px solid var(--line); font-size: 1.15rem; font-weight: 600; }
+.ef-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.ef-grid label { display: grid; gap: .3rem; align-content: start; min-width: 0; font-weight: 500; }
+.ef-grid label[hidden] { display: none; }
+.ef-grid .wide { grid-column: span 2; }
+.ef-grid small { color: var(--ink-soft); font-weight: 400; }
+.ef-group :is(input, select)[aria-invalid="true"] { border-color: var(--bad); }
+html[data-theme="dark"] :is(.en-page, dialog.enroll) :is(input, select) { color-scheme: dark; }
+.ef-docs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem 1rem; }
+.ef-docs label { display: flex; align-items: center; gap: .6rem; min-height: 32px; font-weight: 400; }
+@media (max-width: 760px) { .ef-grid { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) { .ef-grid, .ef-docs { grid-template-columns: 1fr; } .ef-grid .wide { grid-column: auto; } }
+
+/* staff dialogs */
+dialog.enroll { width: min(900px, calc(100vw - 1.5rem)); }
+dialog.enroll form { gap: 1.5rem; }
+dialog.enroll .notice { margin: 0; padding: .7rem .9rem; border: 1px solid var(--gold); border-radius: 10px; }
+dialog.enroll textarea { width: 100%; padding: .5rem .75rem; border: 1.5px solid #b9c1de; border-radius: 8px; background: var(--white); color: inherit; font: inherit; }
+html[data-theme="dark"] dialog.enroll textarea { border-color: #3a4a45; }
+dialog.enroll .dlg-actions { flex-wrap: wrap; }
+.status-Pending { color: var(--warn); }
+.status-Pending::before { border: 2px solid var(--warn); border-radius: 50%; }
+.status-Rejected { color: var(--bad); }
+.status-Rejected::before { background: var(--bad); border-radius: 2px; }
+.reg-link { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: .75rem 0; }
+.reg-link input { flex: 1 1 16rem; min-width: 0; }
+
+/* public page */
+.en-page { max-width: 860px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+.en-page form { display: grid; gap: 2.25rem; }
+.en-page form[hidden] { display: none; }
+#en-fields { display: grid; gap: 2.25rem; }
+.en-page h1 { margin: 0 0 .5rem; font-size: clamp(1.9rem, 5vw, 2.7rem); line-height: 1.15; font-weight: 500; text-wrap: balance; }
+.en-page p { max-width: 62ch; margin: 0 0 .75rem; }
+.en-page a { color: var(--navy-2); }
+.en-school { font-size: 1.25rem; font-weight: 600; }
+.en-page ul { margin: 0; padding-left: 1.2rem; }
+.en-page fieldset > label:not(.en-agree) { display: grid; gap: .3rem; max-width: 26rem; margin-bottom: 1rem; font-weight: 500; }
+.en-agree { display: flex; gap: .75rem; align-items: flex-start; max-width: 62ch; }
+.en-agree input { margin-top: .2rem; }
+.en-page .btn { justify-self: start; min-height: 50px; padding-inline: 2rem; }
+.en-page .form-error { margin: 0; }
+.en-trap { position: absolute; left: -9999px; }
+.en-message { min-height: 60svh; display: grid; align-content: center; outline: none; }
+@media (max-width: 520px) { .en-page .btn { justify-self: stretch; } }
+
+dialog.enroll [hidden] { display: none; }
+.sd-edit { display: grid; gap: 1.5rem; }
+@media (max-width: 520px) { .kv { grid-template-columns: fit-content(50%) minmax(0, 1fr); } }
+.toolbar.one { grid-template-columns: minmax(0, 30rem); }
+.toolbar.one[hidden] { display: none; }

@@ -1,0 +1,267 @@
+from datetime import timedelta
+from unittest import mock
+
+from django.core.cache import cache
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from academics.models import SchoolYear, Section
+from accounts.models import AuditEvent
+from cashier.models import Student
+from cashier.tests import CashierTestCase, base
+
+from . import services
+from .models import Application, StudentDetails
+
+APPS = "/api/v1/applications/"
+
+
+def form(**kw):
+    return {"kind": "New student", "last_name": "Reyes", "first_name": "Lia", "middle_name": "Cruz", "birth_date": "2018-03-04", "sex": "Female",
+            "birth_place": "Cebu City", "mother_tongue": "Cebuano", "lrn": "123456789012", "grade": "Grade 3", "address": "1 Mango St, Cebu City",
+            "contact_number": "0912 345 6789", "guardian_name": "Rosa Reyes", "guardian_relationship": "Mother", "guardian_phone": "0912 345 6780",
+            "consent": True, "consent_name": "Rosa Reyes", **kw}
+
+
+class EnrollmentTestCase(CashierTestCase):
+    def setUp(self):
+        super().setUp()
+        for school in (self.school_a, self.school_b):
+            school.registration_open = True
+            school.save()
+        self.reg_a = self.admin_client(base.make_user("reg@a.example", self.school_a, "Registrar"))
+        self.reg_b = self.admin_client(base.make_user("reg@b.example", self.school_b, "Registrar"))
+        self.adm_a = self.admin_client(self.admin_a)
+        self.adm_b = self.admin_client(base.make_user("admin@b.example", self.school_b, "School admin"))
+
+    def send(self, school=None, **kw):
+        return APIClient().post(f"/api/v1/enroll/{(school or self.school_a).slug}/", form(**kw), format="json")
+
+    def apply(self, school=None, **kw):
+        r = self.send(school, **kw)
+        self.assertEqual(r.status_code, 201, r.content)
+        return Application.objects.latest("id")
+
+
+class PublicFormTests(EnrollmentTestCase):
+    def test_link_decides_the_school_and_staff_fields_are_ignored(self):
+        a = self.apply(school=self.school_a, school_id=self.school_b.pk, status="Rejected", documents=["ID photo"], consent_role="Student")
+        self.assertEqual((a.school_id, a.status, a.documents, a.name), (self.school_a.pk, "Pending", [], "Reyes, Lia Cruz"))
+        self.assertEqual((a.consent_role, a.consent_name), ("Parent or guardian", "Rosa Reyes"))
+        self.assertIsNotNone(a.consent_at)
+
+    def test_get_shows_only_the_name_and_whether_it_is_open(self):
+        url = f"/api/v1/enroll/{self.school_a.slug}/"
+        self.assertEqual(APIClient().get(url).json(), {"school": "School A", "open": True})
+        self.assertEqual(APIClient().get("/api/v1/enroll/no-such-school/").status_code, 404)
+
+    def test_closed_or_suspended_schools_take_nothing(self):
+        self.school_a.registration_open = False
+        self.school_a.save()
+        self.school_b.status = "Suspended"
+        self.school_b.save()
+        for school in (self.school_a, self.school_b):
+            self.assertFalse(APIClient().get(f"/api/v1/enroll/{school.slug}/").json()["open"])
+            self.assertEqual(self.send(school).status_code, 403)
+        self.assertEqual(Application.objects.count(), 0)
+
+    def test_bad_input_is_refused(self):
+        for bad in ({"consent": False}, {"consent_name": ""}, {"lrn": "123"}, {"birth_date": "2999-01-01"}, {"birth_date": "1800-01-01"}, {"grade": "Grade 99"},
+                    {"last_name": ""}, {"guardian_phone": ""}, {"contact_number": "abc"}, {"kind": "Transferee"}):
+            r = self.send(**bad)
+            self.assertEqual(r.status_code, 400, bad)
+            self.assertIn(next(iter(bad)) if "kind" not in bad else "previous_school", r.json())
+        self.assertEqual(self.send(kind="Transferee", previous_school="Old School", lrn="").status_code, 201)
+
+    def test_an_adult_student_consents_for_themselves(self):
+        self.assertEqual(self.apply(birth_date="1990-01-01", consent_name="Lia Reyes").consent_role, "Student")
+
+    def test_strand_is_kept_for_senior_high_only(self):
+        self.assertEqual(self.apply(grade="Grade 11", strand="STEM").strand, "STEM")
+        self.assertEqual(self.apply(grade="Grade 3", strand="STEM").strand, "")
+
+    def test_the_trap_box_saves_nothing(self):
+        self.assertEqual(self.send(website="http://spam.example").status_code, 201)
+        self.assertEqual(Application.objects.count(), 0)
+
+    def test_limits(self):
+        with mock.patch.object(services, "MAX_PENDING", 1):
+            self.apply()
+            self.assertEqual(self.send().status_code, 400)
+            self.assertEqual(self.send(self.school_b).status_code, 201)  # one full school does not block another
+        cache.clear()
+        codes = [self.send(consent=False).status_code for _ in range(121)]
+        self.assertEqual((codes[0], codes[-1]), (400, 429))
+
+
+class TenantIsolationTests(EnrollmentTestCase):
+    def test_no_school_can_reach_another_schools_applications(self):
+        a, b = self.apply(self.school_a), self.apply(self.school_b)
+        for own, other, clients in ((a, b, (self.adm_a, self.reg_a)), (b, a, (self.adm_b, self.reg_b))):
+            for c in clients:
+                self.assertEqual([x["id"] for x in c.get(APPS).json()], [own.pk])
+                url = f"{APPS}{other.pk}/"
+                self.assertEqual(c.get(url).status_code, 404)
+                self.assertEqual(c.patch(url, {"first_name": "Hacked"}, format="json").status_code, 404)
+                self.assertEqual(c.post(url + "approve/", {"student_no": "X-1"}, format="json").status_code, 404)
+                self.assertEqual(c.post(url + "reject/", {"reason": "x"}, format="json").status_code, 404)
+        for x in (a, b):
+            x.refresh_from_db()
+            self.assertEqual((x.status, x.first_name), ("Pending", "Lia"))
+        self.assertEqual(Student.objects.count(), 2)
+
+    def test_the_service_itself_refuses_another_school(self):
+        from django.http import Http404
+
+        b = self.apply(self.school_b)
+        for call in (lambda: services.approve_application(actor=self.admin_a, pk=b.pk, student_no="X"), lambda: services.reject_application(actor=self.admin_a, pk=b.pk, reason="x"),
+                     lambda: services.update_application(actor=self.admin_a, pk=b.pk, data={"first_name": "x"})):
+            self.assertRaises(Http404, call)
+
+    def test_only_the_admin_and_registrar_may_open_applications(self):
+        a = self.apply()
+        clients = [APIClient(), self.client, self.admin_client(self.super_admin)] + [
+            self.admin_client(base.make_user(f"{r.lower()}@a.example", self.school_a, r)) for r in ("Teacher", "Student", "Parent")]
+        for c in clients:
+            for call in (c.get(APPS), c.get(f"{APPS}{a.pk}/"), c.patch(f"{APPS}{a.pk}/", {}, format="json"),
+                         c.post(f"{APPS}{a.pk}/approve/", {"student_no": "X"}, format="json"), c.post(f"{APPS}{a.pk}/reject/", {"reason": "x"}, format="json")):
+                self.assertIn(call.status_code, (401, 403))
+        self.assertTrue(Application.objects.filter(pk=a.pk, status="Pending").exists())
+
+    def test_another_schools_section_is_refused_on_approval(self):
+        a = self.apply()
+        year = SchoolYear.objects.create(school=self.school_b, name="2026-2027")
+        section = Section.objects.create(school=self.school_b, school_year=year, name="Ruby", grade_level="Grade 3")
+        r = self.adm_a.post(f"{APPS}{a.pk}/approve/", {"student_no": "N-1", "section": section.pk}, format="json")
+        self.assertEqual((r.status_code, list(r.json())), (400, ["section"]))
+
+    def test_duplicate_warnings_never_mention_another_school(self):
+        self.apply(self.school_b)
+        a = self.apply(self.school_a)
+        self.assertEqual(self.reg_a.get(f"{APPS}{a.pk}/").json()["duplicates"], [])
+
+
+class DecisionTests(EnrollmentTestCase):
+    def test_approval_makes_a_student_with_details_and_removes_the_application(self):
+        a = self.apply()
+        self.assertEqual(self.reg_a.patch(f"{APPS}{a.pk}/", {"first_name": "Leah", "documents": ["ID photo"]}, format="json").status_code, 200)
+        r = self.reg_a.post(f"{APPS}{a.pk}/approve/", {"student_no": "2026-0001"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        s = Student.objects.get(pk=r.json()["id"])
+        self.assertEqual((s.school_id, s.name, s.grade, s.guardian_name, s.user_id), (self.school_a.pk, "Reyes, Leah Cruz", "Grade 3", "Rosa Reyes", None))
+        self.assertEqual((s.details.lrn, s.details.documents, s.details.consent_name), ("123456789012", ["ID photo"], "Rosa Reyes"))
+        self.assertFalse(Application.objects.exists())
+        self.assertTrue(AuditEvent.objects.filter(school=self.school_a, text__contains="approved").exists())
+        self.assertEqual(self.reg_a.post(f"{APPS}{a.pk}/approve/", {"student_no": "2026-0002"}, format="json").status_code, 404)
+
+    def test_only_the_admin_sets_a_section_and_it_must_fit_the_grade(self):
+        year = SchoolYear.objects.create(school=self.school_a, name="2026-2027")
+        ruby = Section.objects.create(school=self.school_a, school_year=year, name="Ruby", grade_level="Grade 3")
+        jade = Section.objects.create(school=self.school_a, school_year=year, name="Jade", grade_level="Grade 4")
+        a, b = self.apply(), self.apply()
+        self.reg_a.post(f"{APPS}{a.pk}/approve/", {"student_no": "N-1", "section": ruby.pk}, format="json")
+        self.assertIsNone(Student.objects.get(student_no="N-1").section_id)
+        self.assertEqual(self.adm_a.post(f"{APPS}{b.pk}/approve/", {"student_no": "N-2", "section": jade.pk}, format="json").status_code, 400)
+        self.assertEqual(self.adm_a.post(f"{APPS}{b.pk}/approve/", {"student_no": "N-2", "section": ruby.pk}, format="json").status_code, 201)
+        self.assertEqual(Student.objects.get(student_no="N-2").section_id, ruby.pk)
+
+    def test_a_number_in_use_is_refused_and_the_application_stays(self):
+        a = self.apply()
+        self.assertEqual(self.reg_a.post(f"{APPS}{a.pk}/approve/", {"student_no": "a-001"}, format="json").status_code, 400)
+        with self.assertRaises(services.StudentNoTaken):  # taken between the check and the save
+            services.approve_application(actor=self.admin_a, pk=a.pk, student_no="A-001")
+        self.assertTrue(Application.objects.filter(pk=a.pk).exists())
+        self.assertFalse(StudentDetails.objects.exists())
+
+    def test_suggested_number_follows_the_schools_own_highest(self):
+        a, year = self.apply(), timezone.localdate().year
+        number = lambda: self.reg_a.get(f"{APPS}{a.pk}/").json()["suggested_no"]
+        self.assertEqual(number(), f"{year}-0001")
+        Student.objects.create(school=self.school_b, student_no=f"{year}-0900", name="B")
+        for no in (f"{year}-0009", f"{year}-0010", f"{year}-X1", "77"):
+            Student.objects.create(school=self.school_a, student_no=no, name="A")
+        self.assertEqual(number(), f"{year}-0011")
+
+    def test_duplicates_are_shown_to_staff(self):
+        a = self.apply()
+        self.reg_a.post(f"{APPS}{a.pk}/approve/", {"student_no": "N-1"}, format="json")
+        b, c = self.apply(lrn=""), self.apply(first_name="Other")
+        self.assertEqual(self.reg_a.get(f"{APPS}{b.pk}/").json()["duplicates"], ["Reyes, Lia Cruz is already a student, no. N-1."])
+        self.assertEqual(len(self.reg_a.get(f"{APPS}{c.pk}/").json()["duplicates"]), 1)  # the same LRN
+
+    def test_students_added_by_hand_are_found_by_name_unless_the_birth_date_differs(self):
+        a = self.apply()
+        found = lambda: self.reg_a.get(f"{APPS}{a.pk}/").json()["duplicates"]
+        Student.objects.create(school=self.school_b, student_no="B-1", name="Reyes, Lia")
+        self.assertEqual(found(), [])
+        Student.objects.create(school=self.school_a, student_no="H-1", name="Reyes, Lia M")  # only a full name
+        s = Student.objects.create(school=self.school_a, student_no="H-2", name="Reyes, Lia", first_name="Lia", last_name="Reyes")
+        self.assertEqual(len(found()), 2)
+        StudentDetails.objects.create(student=s, birth_date="2001-01-01")
+        self.assertEqual(found(), ["Reyes, Lia M is already a student, no. H-1."])
+
+    def test_rejection_needs_a_reason_and_is_deleted_after_seven_days(self):
+        a, url = self.apply(), None
+        url = f"{APPS}{a.pk}/"
+        self.assertEqual(self.reg_a.post(url + "reject/", {"reason": " "}, format="json").status_code, 400)
+        self.assertEqual(self.reg_a.post(url + "reject/", {"reason": "No slots"}, format="json").json()["reason"], "No slots")
+        for r in (self.reg_a.post(url + "reject/", {"reason": "x"}, format="json"), self.reg_a.post(url + "approve/", {"student_no": "N"}, format="json"),
+                  self.reg_a.patch(url, {"first_name": "x"}, format="json")):
+            self.assertEqual(r.status_code, 400)
+        self.assertFalse(AuditEvent.objects.filter(text__contains="Reyes").exists())
+        Application.objects.update(decided_at=timezone.now() - timedelta(days=6, hours=23))
+        self.assertEqual(len(self.reg_a.get(APPS).json()), 1)
+        Application.objects.update(decided_at=timezone.now() - timedelta(days=7, hours=1))
+        self.assertEqual(self.reg_a.get(APPS).json(), [])
+        self.assertFalse(Application.objects.exists())
+
+    def test_consent_cannot_be_rewritten_by_staff(self):
+        a = self.apply()
+        self.reg_a.patch(f"{APPS}{a.pk}/", {"consent_name": "Someone else"}, format="json")
+        a.refresh_from_db()
+        self.assertEqual(a.consent_name, "Rosa Reyes")
+
+
+class StudentDetailsTests(EnrollmentTestCase):
+    def url(self, s):
+        return f"/api/v1/students/{s.pk}/details/"
+
+    def test_each_role_sees_details_only_of_students_it_already_sees(self):
+        year = SchoolYear.objects.create(school=self.school_a, name="2026-2027")
+        teacher = base.make_user("t@a.example", self.school_a, "Teacher")
+        mine = Section.objects.create(school=self.school_a, school_year=year, name="Ruby", grade_level="Grade 3", adviser=teacher)
+        pupil, parent = base.make_user("s@a.example", self.school_a, "Student"), base.make_user("p@a.example", self.school_a, "Parent")
+        kid = Student.objects.create(school=self.school_a, student_no="K-1", name="Kid", section=mine, user=pupil, parent=parent)
+        for user in (teacher, pupil, parent):
+            c = self.admin_client(user)
+            self.assertEqual(c.get(self.url(kid)).status_code, 200, user)
+            self.assertEqual(c.get(self.url(self.stu_a)).status_code, 404, user)
+            self.assertEqual(c.patch(self.url(kid), {"lrn": "1" * 12}, format="json").status_code, 403, user)
+        self.assertEqual(self.client.get(self.url(kid)).status_code, 200)  # a cashier
+        self.assertEqual(self.client.patch(self.url(kid), {"lrn": "1" * 12}, format="json").status_code, 403)
+        self.assertEqual(APIClient().get(self.url(kid)).status_code, 401)
+        self.assertEqual(self.admin_client(self.super_admin).get(self.url(kid)).status_code, 403)
+
+    def test_admin_and_registrar_edit_their_own_schools_students_only(self):
+        for c in (self.adm_a, self.reg_a):
+            r = c.patch(self.url(self.stu_a), {"address": "2 Pine St", "birth_date": None}, format="json")
+            self.assertEqual((r.status_code, r.json()["address"]), (200, "2 Pine St"))
+            self.assertEqual(c.get(self.url(self.stu_b)).status_code, 404)
+            self.assertEqual(c.patch(self.url(self.stu_b), {"address": "x"}, format="json").status_code, 404)
+        self.assertEqual(StudentDetails.objects.count(), 1)
+
+
+class SchoolLinkTests(EnrollmentTestCase):
+    def test_admin_opens_and_closes_only_their_own_school(self):
+        self.assertEqual(self.adm_a.patch("/api/v1/school/", {"registration_open": False, "name": "Hacked", "slug": "x"}, format="json").json()["registration_open"], False)
+        self.school_a.refresh_from_db(), self.school_b.refresh_from_db()
+        self.assertEqual((self.school_a.registration_open, self.school_a.name, self.school_a.slug, self.school_b.registration_open), (False, "School A", "school-a", True))
+        self.assertEqual(self.reg_a.patch("/api/v1/school/", {"registration_open": True}, format="json").status_code, 403)
+
+    def test_links_are_unique_and_survive_a_rename(self):
+        self.assertFalse(base.make_school("Niño School").registration_open)
+        self.assertEqual(base.make_school("School-A").slug, "school-a-2")
+        self.assertEqual(base.make_school("学校").slug, "school")
+        self.school_a.name = "New Name"
+        self.school_a.save()
+        self.assertEqual(self.school_a.slug, "school-a")

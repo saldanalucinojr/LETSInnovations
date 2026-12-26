@@ -4,6 +4,7 @@ import { icon, statCards } from "./charts.js";
 import { keepFresh, weekGrid } from "./timetable.js";
 import { $, el, money, when, plural, kv, drawNav, soonCard, setHead } from "./portal-kit.js";
 import { inOrder } from "./names.js";
+import { detailsPanel } from "./student-details.js";
 
 const VIEWS = {
   dashboard: { title: "Dashboard", sub: "Overview of children's school activities", icon: "grid" },
@@ -51,7 +52,7 @@ function childrenView() {
     el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-pressed": String(k.id === c.id), onclick: () => { childId = k.id; show(); } }, k.name)));
   return [kids.length > 1 ? tabs : "", el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, c.name)),
     kv([["Student number", c.student_no], ["Grade", c.grade], ["Status", c.status], ["School", me.school_name], ["Guardian on file", c.guardian_name], ["Guardian phone", c.guardian_phone], ["Total paid", money(c.total_paid)]]),
-    el("p", { class: "read-note" }, "Wrong details? Tell the school office."))];
+    el("p", { class: "read-note" }, "Wrong details? Tell the school office.")), detailsPanel(c)];
 }
 
 function scheduleView() {

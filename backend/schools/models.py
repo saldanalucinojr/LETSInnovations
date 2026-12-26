@@ -1,5 +1,6 @@
 from django.db import models
 from django.db.models.functions import Lower
+from django.utils.text import slugify
 
 
 class School(models.Model):
@@ -19,11 +20,21 @@ class School(models.Model):
     plan = models.CharField(max_length=20, choices=Plan.choices, default=Plan.TRIAL)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     last_receipt_no = models.PositiveIntegerField(default=0)  # per-school receipt counter, bumped under a row lock
+    slug = models.SlugField(max_length=80, unique=True, editable=False)  # names the school in its registration link; never changes, so printed links keep working
+    registration_open = models.BooleanField(default=False)  # the public student registration form
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["id"]
         constraints = [models.UniqueConstraint(Lower("name"), name="unique_school_name_ci")]
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            base = slugify(self.name)[:70] or "school"
+            self.slug, n = base, 2
+            while School.objects.filter(slug=self.slug).exists():
+                self.slug, n = f"{base}-{n}", n + 1
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name
