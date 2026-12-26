@@ -15,7 +15,7 @@ export const GROUPS = [
     { name: "sex", label: "Sex", options: ["Female", "Male"], required: true },
     { name: "birth_place", label: "Place of birth", max: 150, required: true },
     { name: "mother_tongue", label: "Mother tongue", max: 50, required: true, hint: "The language spoken at home" },
-    { name: "lrn", label: "Learner Reference Number (LRN)", max: 12, wide: true, inputmode: "numeric", hint: "12 digits, shown on the report card. Leave blank if the student has none yet." },
+    { name: "lrn", label: "Learner Reference Number (LRN)", max: 12, wide: true, inputmode: "numeric", required: true, hint: "12 digits. It is on the report card (Form 138), or ask the previous school." },
   ]],
   ["Enrollment", [
     { name: "grade", label: "Grade level to enter", options: GRADES, required: true, core: true },
@@ -83,7 +83,7 @@ export function buildFields(prefix, { details = false } = {}) {
       if (!bad) return null;
       const [name, input] = bad, label = labels[name].querySelector("span").firstChild.textContent;
       this.point(name);
-      if (name === "lrn") return "The LRN has 12 digits. Leave it blank if the student has none yet.";
+      if (name === "lrn") return "Enter the LRN. It has 12 digits and is on the report card.";
       return input.value.trim() ? `Check this field: ${label}.` : `Fill in this field: ${label}.`;
     },
     /** Show which field the server refused. */

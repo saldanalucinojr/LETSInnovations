@@ -55,6 +55,7 @@ class Application(EnrollmentInfo):
         REJECTED = "Rejected"
 
     school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="applications")
+    transaction_no = models.CharField(max_length=6, editable=False)  # six random digits the family quotes to the school
     name = models.CharField(max_length=150)
     first_name = models.CharField(max_length=70)
     middle_name = models.CharField(max_length=70, blank=True, default="")
@@ -72,6 +73,7 @@ class Application(EnrollmentInfo):
     class Meta:
         ordering = ["created_at", "id"]
         indexes = [models.Index(fields=["school", "status"])]
+        constraints = [models.UniqueConstraint(fields=["school", "transaction_no"], name="unique_transaction_no_per_school")]
 
     def __str__(self):
         return f"{self.name} ({self.status})"

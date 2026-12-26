@@ -48,8 +48,9 @@ $("en-form").addEventListener("submit", async (e) => {
   if (!agree.checked) { err.textContent = "Tick the box to agree to the privacy notice."; agree.focus(); return; }
   button.disabled = true;
   button.textContent = "Sending";
+  let sent;
   try {
-    await api("POST", path, { ...fields.get(), consent: true, consent_name: name.value.trim(), website: $("en-website").value });
+    sent = await api("POST", path, { ...fields.get(), consent: true, consent_name: name.value.trim(), website: $("en-website").value });
   } catch (x) {
     button.disabled = false;
     button.textContent = "Send registration";
@@ -58,7 +59,17 @@ $("en-form").addEventListener("submit", async (e) => {
     if (x instanceof ApiError) fields.point(Object.keys(x.body ?? {})[0]);
     return;
   }
-  message("Registration sent", `${school} will check the details and contact you at the numbers you gave.`, "Bring these documents when the school asks for them:", el("ul", {}, ...DOCUMENTS.map((d) => el("li", {}, d))));
+  const number = sent.transaction_no, copied = el("span", { role: "status" });
+  const copy = el("button", { class: "btn btn-outline", type: "button", onclick: async () => {
+    try { await navigator.clipboard.writeText(number); copied.textContent = "Number copied"; }
+    catch { copied.textContent = "Could not copy. Write the number down."; }
+  } }, "Copy number");
+  message("Registration sent",
+    el("dl", { class: "en-slip" }, el("dt", {}, "Enrollment Transaction No."), el("dd", { class: "en-number" }, number),
+      el("dt", {}, "Student"), el("dd", {}, [fields.inputs.first_name.value, fields.inputs.last_name.value].join(" ")), el("dt", {}, "School"), el("dd", {}, school)),
+    el("p", { class: "en-copy" }, copy, copied),
+    "Take a screenshot or write the number down. Give it to the school admin or registrar so they can find your registration.",
+    `${school} will check the details and contact you at the numbers you gave.`, "Bring these documents when the school asks for them:", el("ul", {}, ...DOCUMENTS.map((d) => el("li", {}, d))));
 });
 
 (async () => {

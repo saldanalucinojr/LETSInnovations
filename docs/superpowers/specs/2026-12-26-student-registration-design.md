@@ -35,7 +35,7 @@ Registrars and school admins type every new student's details by hand. The stude
 | Fields | Full DepEd-style (below) |
 | Documents | No uploads. Staff tick what they received. |
 | Consent | Under 18: a parent or guardian gives their name and agrees. 18 and over: the student agrees. |
-| Student number | Suggested as `<year>-<next number>`; staff can change it |
+| Student number | The LRN (changed after the first build: it is the student's permanent number). Families get a random 6-digit Enrollment Transaction No. when they send the form, and staff search by it |
 | Section | Only the school admin may choose one on approval |
 | Rejection | Needs a reason. Deleted after 7 days. |
 | Telling the applicant | The school contacts them |
@@ -46,7 +46,7 @@ Registrars and school admins type every new student's details by hand. The stude
 
 ## Form fields
 
-- **Student:** new or transferee, last, first and middle name, name extension, birth date, sex, place of birth, mother tongue, LRN (12 digits, optional because new K-1 pupils may not have one)
+- **Student:** new or transferee, last, first and middle name, name extension, birth date, sex, place of birth, mother tongue, LRN (12 digits, required)
 - **Enrollment:** grade level, strand (Grades 11 and 12 only), previous school
 - **Contact:** home address, contact number, email (optional)
 - **Family:** father's name and phone, mother's name and phone, guardian's name, relationship and phone. Parents are optional; the guardian is required.

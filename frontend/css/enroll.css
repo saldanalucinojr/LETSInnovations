@@ -56,3 +56,9 @@ dialog.enroll [hidden] { display: none; }
 .reg-qr { flex: none; }
 .reg-qr canvas { display: block; width: 200px; height: 200px; border-radius: 10px; }
 @media (max-width: 620px) { .reg-share { flex-direction: column; align-items: stretch; } .reg-qr canvas { width: min(100%, 260px); height: auto; margin-inline: auto; } }
+.en-slip { justify-self: start; min-width: min(100%, 24rem); margin: .75rem 0 1rem; padding: 1.25rem 1.5rem; border: 2px solid var(--navy-2); border-radius: 14px; }
+.en-slip dt { color: var(--ink-soft); }
+.en-slip dd { margin: 0 0 .75rem; font-weight: 500; overflow-wrap: anywhere; }
+.en-slip dd:last-child { margin-bottom: 0; }
+.en-slip .en-number { font-size: clamp(3rem, 14vw, 4.5rem); line-height: 1.1; font-weight: 600; font-variant-numeric: tabular-nums; user-select: all; }
+.en-copy { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }

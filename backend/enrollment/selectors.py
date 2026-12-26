@@ -1,11 +1,7 @@
-import re
-
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 
 from accounts import roles
-from cashier.selectors import student_no_taken  # noqa: F401  (used by the serializers)
 from cashier.models import Student
 from schools.models import School
 
@@ -29,15 +25,6 @@ def applications_of(school_id):
 def get_application_or_404(school_id, pk):
     """Another school's application is a 404, the same as one that does not exist."""
     return get_object_or_404(applications_of(school_id), pk=pk)
-
-
-def suggest_student_no(school_id):
-    """The number after the highest "<year>-<digits>" of this school, written with as many digits."""
-    prefix = f"{timezone.localdate().year}-"
-    used = [n[len(prefix):] for n in Student.objects.filter(school_id=school_id, student_no__startswith=prefix).values_list("student_no", flat=True)
-            if re.fullmatch(r"[0-9]+", n[len(prefix):])]
-    top = max(used, key=int, default="0000")
-    return f"{prefix}{int(top) + 1:0{len(top)}d}"
 
 
 def duplicates_of(application):

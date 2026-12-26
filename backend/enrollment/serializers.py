@@ -12,6 +12,10 @@ from . import selectors
 from .models import DOCUMENTS, SHARED_FIELDS, STRAND_GRADES, Application, EnrollmentInfo, StudentDetails
 
 
+LRN = r"^[0-9]{12}$"
+LRN_HELP = "The LRN has 12 digits. It is on the report card."
+
+
 def age_on(born, today):
     return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
 
@@ -25,7 +29,7 @@ class InfoFields(serializers.Serializer):
     sex = serializers.ChoiceField(choices=EnrollmentInfo.Sex.choices, required=False, allow_blank=True)
     birth_place = serializers.CharField(max_length=150, required=False, allow_blank=True)
     mother_tongue = serializers.CharField(max_length=50, required=False, allow_blank=True)
-    lrn = serializers.RegexField(r"^[0-9]{12}$", required=False, allow_blank=True, error_messages={"invalid": "The LRN has 12 digits. Leave it blank if the student has none yet."})
+    lrn = serializers.RegexField(LRN, required=False, allow_blank=True, error_messages={"invalid": LRN_HELP})
     strand = serializers.CharField(max_length=50, required=False, allow_blank=True)
     previous_school = serializers.CharField(max_length=150, required=False, allow_blank=True)
     address = serializers.CharField(max_length=300, required=False, allow_blank=True)
@@ -52,6 +56,7 @@ class ApplicationFields(InfoFields):
     last_name = serializers.CharField(max_length=70)
     first_name = serializers.CharField(max_length=70)
     middle_name = serializers.CharField(max_length=70, required=False, allow_blank=True)
+    lrn = serializers.RegexField(LRN, error_messages={"invalid": LRN_HELP})  # becomes the student number
     birth_date = serializers.DateField()
     sex = serializers.ChoiceField(choices=EnrollmentInfo.Sex.choices)
     birth_place = serializers.CharField(max_length=150)
@@ -104,38 +109,24 @@ class ApplicationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Application
-        fields = ["id", "status", "reason", "decided_by", "decided_at", "created_at", "name", "first_name", "middle_name", "last_name", "grade",
+        fields = ["id", "transaction_no", "status", "reason", "decided_by", "decided_at", "created_at", "name", "first_name", "middle_name", "last_name", "grade",
                   "contact_number", "guardian_name", "guardian_phone", *SHARED_FIELDS]
 
 
 class ApplicationReviewSerializer(ApplicationSerializer):
     """One application, with what staff need to decide on it."""
 
-    suggested_no = serializers.SerializerMethodField()
     duplicates = serializers.SerializerMethodField()
 
     class Meta(ApplicationSerializer.Meta):
-        fields = [*ApplicationSerializer.Meta.fields, "suggested_no", "duplicates"]
-
-    @extend_schema_field(serializers.CharField())
-    def get_suggested_no(self, obj):
-        return selectors.suggest_student_no(obj.school_id)
+        fields = [*ApplicationSerializer.Meta.fields, "duplicates"]
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_duplicates(self, obj):
         return selectors.duplicates_of(obj)
 
 
-class ApproveSerializer(serializers.Serializer):
-    student_no = serializers.CharField(max_length=32)
-
-    def validate_student_no(self, value):
-        if selectors.student_no_taken(self.context["school_id"], value):
-            raise serializers.ValidationError("Another student in this school already has this number.")
-        return value
-
-
-class AdminApproveSerializer(ApproveSerializer):
+class AdminApproveSerializer(serializers.Serializer):
     """Only the school admin may choose the section."""
 
     section = serializers.IntegerField(required=False, allow_null=True)
