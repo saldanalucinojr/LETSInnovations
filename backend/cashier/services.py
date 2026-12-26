@@ -23,20 +23,18 @@ def create_student(*, actor, **data):
 
 
 @transaction.atomic
-def create_student_with_login(*, actor, login=None, **data):
-    """School admin adds a student. With a log in name the student also gets a Student account (random password, shown once)."""
-    from accounts import roles, services as account_services
+def give_login(*, actor, student):
+    """The student number becomes the log in name. Returns the temporary password, which is visible only now."""
+    from accounts import roles, selectors as account_selectors, services as account_services
 
-    student = create_student(actor=actor, **data)
-    temporary = None
-    if login:
-        user, temporary = account_services.create_school_user(actor=actor, name=student.name, email=login, school=actor.school, role=roles.STUDENT)
-        for part in ("first_name", "middle_name", "last_name"):
-            setattr(user, part, getattr(student, part))
-        user.save(update_fields=["first_name", "middle_name", "last_name"])
-        student.user = user
-        student.save(update_fields=["user"])
-    return student, temporary
+    login, n = student.student_no, 2
+    while account_selectors.email_taken(login):  # log in names are shared by all schools, so a transferee's LRN may be in use
+        login, n = f"{student.student_no}-{n}", n + 1
+    student.user, temporary = account_services.create_school_user(
+        actor=actor, name=student.name, email=login, school=actor.school, role=roles.STUDENT,
+        first_name=student.first_name, middle_name=student.middle_name, last_name=student.last_name)
+    student.save(update_fields=["user"])
+    return temporary
 
 
 @transaction.atomic

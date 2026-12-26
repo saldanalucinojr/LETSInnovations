@@ -217,9 +217,9 @@ class TimetableTests(AcademicsTestCase):
         self.assertEqual(c.post(BASE + "slots/", {}, format="json").status_code, 403)
 
     def test_student_section_is_set_by_the_school_admin_only(self):
-        r = self.client.post("/api/v1/school/students/", {"student_no": "9", "name": "New", "grade": "Grade 1", "section": self.s1}, format="json")
-        self.assertEqual((r.status_code, r.json()["section_name"]), (201, "Grade 1 Rose"))
-        sid = r.json()["id"]
+        sid = self.Student.objects.create(school=self.school_a, student_no="9", name="New", grade="Grade 1").pk
+        r = self.client.patch(f"/api/v1/school/students/{sid}/", {"section": self.s1}, format="json")
+        self.assertEqual((r.status_code, r.json()["section_name"]), (200, "Grade 1 Rose"))
         other = self.post("years/", {"name": "2030-2031"}, self.client_b).json()["id"]
         sec_b = self.post("sections/", {"school_year": other, "grade_level": "Grade 1", "name": "B"}, self.client_b).json()["id"]
         self.assertEqual(self.client.patch(f"/api/v1/school/students/{sid}/", {"section": sec_b}, format="json").status_code, 400)
@@ -320,11 +320,14 @@ class TeacherScopeTests(AcademicsTestCase):
         self.assertEqual(other.get("/api/v1/portal/teacher/my-classes/").json(), {"advisory": [], "classes": []})
 
     def test_section_must_match_the_students_grade_level(self):
-        post = lambda body: self.client.post("/api/v1/school/students/", {"student_no": "8", "name": "Mix", **body}, format="json")
-        self.assertEqual(post({"grade": "Grade 1", "section": self.tulip}).status_code, 400)  # Tulip is Grade 2
-        self.assertIn("section", post({"grade": "Grade 1", "section": self.tulip}).json())
-        self.assertEqual(post({"section": self.rose}).status_code, 400)  # no grade chosen
-        sid = post({"grade": "Grade 1", "section": self.rose}).json()["id"]
+        from cashier.models import Student
+
+        sid = Student.objects.create(school=self.school_a, student_no="8", name="Mix").pk
+        save = lambda body: self.client.patch(f"/api/v1/school/students/{sid}/", body, format="json")
+        self.assertEqual(save({"grade": "Grade 1", "section": self.tulip}).status_code, 400)  # Tulip is Grade 2
+        self.assertIn("section", save({"grade": "Grade 1", "section": self.tulip}).json())
+        self.assertEqual(save({"section": self.rose}).status_code, 400)  # no grade chosen
+        self.assertEqual(save({"grade": "Grade 1", "section": self.rose}).status_code, 200)
         self.assertEqual(self.client.patch(f"/api/v1/school/students/{sid}/", {"section": self.tulip}, format="json").status_code, 400)  # grade stays Grade 1
         self.assertEqual(self.client.patch(f"/api/v1/school/students/{sid}/", {"grade": "Grade 2", "section": self.tulip}, format="json").status_code, 200)
 

@@ -110,7 +110,8 @@ function renderHead() {
   $("subtitle").textContent = current === "dashboard" && s
     ? (s.status === "Suspended" ? "This school is suspended. Contact LETS Innovations to restore access." : `${s.name}. ${s.plan} plan.`)
     : v.sub;
-  $("add-student").hidden = $("add-parent").hidden = current !== "students";
+  $("add-parent").hidden = current !== "students";
+  $("walk-in").hidden = !["students", "enrollment"].includes(current);
   $("add-teacher").hidden = $("add-registrar").hidden = $("add-cashier").hidden = current !== "staff";
   $("add-section").hidden = $("add-subject").hidden = $("add-year").hidden = current !== "academics";
   document.title = `${v.title} — ${s ? s.name : "School admin"}`;
@@ -200,7 +201,7 @@ function renderStudents() {
     el("td", { class: "cell-actions" }, studentActions(s)))));
   $("stu-empty").hidden = rows.length > 0;
   renderParents(rows, !idle, idle);
-  $("stu-empty-text").textContent = idle ? (state.students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. Select Add student, or ask your registrar to add them.") : "No students match these filters.";
+  $("stu-empty-text").textContent = idle ? (state.students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. They appear here when a registration is approved in Enrollment.") : "No students match these filters.";
 }
 
 const userActions = (u) => {
@@ -285,7 +286,7 @@ function renderPayments() {
 const ROLE_INFO = [
   ["School admin", "Adds and manages staff accounts. Sees students, payments and activity.", "Yes"],
   ["School Cashier", "Takes payments, prints and voids receipts. Does not add students.", "Yes"],
-  ["Registrar", "Approves online registrations, and adds and edits student profiles, but cannot set sections. Never sees payments.", "Yes"],
+  ["Registrar", "Registers walk-ins, approves registrations and edits student profiles, but cannot set sections. Never sees payments.", "Yes"],
   ["Teacher", "Sees the school's students. Classes and grades are not built yet.", "Yes"],
   ["Student", "Sees their own profile and payments.", "Yes"],
   ["Parent", "Sees their children's profiles and payments.", "Yes"],
@@ -415,41 +416,29 @@ $("add-subject").addEventListener("click", () => academics.addSubject());
 $("add-year").addEventListener("click", () => academics.addYear());
 $("add-parent").addEventListener("click", () => openUserDialog(null, "Parent"));
 let editingStudent = null;
-function openStudentDialog(s = null) {
+function openStudentDialog(s) {
   editingStudent = s;
-  $("student-title").textContent = $("student-submit").textContent = s ? "Save changes" : "Add student";
-  if (s) $("student-title").textContent = "Edit student";
   [$("st-last").value, $("st-first").value, $("st-middle").value] = nameParts(s); $("st-contact").value = s?.contact_number ?? ""; $("st-no").value = s?.student_no ?? "";
-  $("st-guardian").value = s?.guardian_name ?? ""; $("st-phone").value = s?.guardian_phone ?? ""; $("st-login").value = "";
+  $("st-guardian").value = s?.guardian_name ?? ""; $("st-phone").value = s?.guardian_phone ?? "";
   setGrade($("st-grade"), s?.grade ?? "");
   const yr = new Map((state.academics?.years ?? []).map((y) => [y.id, y.name]));
   setSection($("st-grade"), $("st-section"), state.academics?.sections ?? [], s?.section, (x) => yr.get(x.school_year));
-  $("st-login-label").hidden = !!s; // a log in is set when the student is added; afterwards use Reset password
   $("student-error").textContent = "";
   $("student-dialog").showModal();
   $("st-no").focus();
 }
-$("add-student").addEventListener("click", () => openStudentDialog());
 $("student-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = $("student-error");
-  const no = $("st-no").value.trim(), login = $("st-login").value.trim();
+  const no = $("st-no").value.trim();
   const last = $("st-last").value.trim(), first = $("st-first").value.trim(), name = `${first} ${last}`;
   if (!no) { err.textContent = "Enter the student ID number."; $("st-no").focus(); return; }
   if (!last) { err.textContent = "Enter the student’s last name."; $("st-last").focus(); return; }
   if (!first) { err.textContent = "Enter the student’s first name."; $("st-first").focus(); return; }
-  if (login && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(login) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(login)) { err.textContent = "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."; $("st-login").focus(); return; }
   const body = { student_no: no, last_name: last, first_name: first, middle_name: $("st-middle").value.trim(), contact_number: $("st-contact").value.trim(), grade: $("st-grade").value.trim(), guardian_name: $("st-guardian").value.trim(), guardian_phone: $("st-phone").value.trim(), section: $("st-section").value ? Number($("st-section").value) : null };
-  if (login && !editingStudent) body.login = login;
-  let created;
-  if (!(await commit(async () => {
-    if (editingStudent) await api("PATCH", `/school/students/${editingStudent.id}/`, body);
-    else created = await api("POST", "/school/students/", body);
-  }, (m) => { err.textContent = m; }))) return;
+  if (!(await commit(() => api("PATCH", `/school/students/${editingStudent.id}/`, body), (m) => { err.textContent = m; }))) return;
   $("student-dialog").close();
-  toast(editingStudent ? `Saved changes to ${name}` : `Added ${name}`);
-  if (!created) return;
-  if (created.temporary_password) showCredentials({ title: `Log in details for ${name}`, user: { name, email: created.login }, password: created.temporary_password });
+  toast(`Saved changes to ${name}`);
 });
 
 /* ---------- actions ---------- */

@@ -156,7 +156,7 @@ class DecisionTests(EnrollmentTestCase):
         r = self.reg_a.post(f"{APPS}{a.pk}/approve/", {}, format="json")
         self.assertEqual(r.status_code, 201, r.content)
         s = Student.objects.get(pk=r.json()["id"])
-        self.assertEqual((s.student_no, s.school_id, s.name, s.grade, s.guardian_name, s.user_id), ("123456789012", self.school_a.pk, "Reyes, Leah Cruz", "Grade 3", "Rosa Reyes", None))
+        self.assertEqual((s.student_no, s.school_id, s.name, s.grade, s.guardian_name), ("123456789012", self.school_a.pk, "Reyes, Leah Cruz", "Grade 3", "Rosa Reyes"))
         self.assertEqual((s.details.lrn, s.details.documents, s.details.consent_name), ("123456789012", ["ID photo"], "Rosa Reyes"))
         self.assertFalse(Application.objects.exists())
         self.assertTrue(AuditEvent.objects.filter(school=self.school_a, text__contains="approved").exists())
@@ -185,6 +185,52 @@ class DecisionTests(EnrollmentTestCase):
         self.assertEqual((r.status_code, list(r.json())), (400, ["lrn"]))
         self.assertTrue(Application.objects.filter(pk=a.pk).exists())
         self.assertFalse(StudentDetails.objects.exists())
+
+    def test_approval_gives_a_login_with_the_lrn_and_an_easy_password_to_change(self):
+        first, second = self.apply(self.school_b), self.apply(self.school_a, last_name="Dela Peña")
+        self.adm_b.post(f"{APPS}{first.pk}/approve/", {}, format="json")
+        r = self.reg_a.post(f"{APPS}{second.pk}/approve/", {}, format="json").json()
+        self.assertEqual(r["login"], "123456789012-2")  # the other school's account keeps the plain LRN
+        self.assertRegex(r["temporary_password"], r"^delapena-[0-9]{4}$")
+        me = APIClient()
+        body = me.post("/api/v1/auth/login/", {"email": r["login"], "password": r["temporary_password"]}, format="json").json()
+        self.assertEqual((body["role"], body["school"], body["must_change_password"]), ("Student", self.school_a.pk, True))
+        self.assertEqual(me.get("/api/v1/portal/student/").status_code, 403)  # nothing opens before they choose their own
+        user = Student.objects.get(pk=r["id"]).user
+        self.assertEqual((user.first_name, user.last_name), ("Lia", "Dela Peña"))
+        reset = self.adm_a.post(f"/api/v1/school/users/{user.pk}/password/", {}, format="json").json()["temporary_password"]
+        self.assertRegex(reset, r"^delapena-[0-9]{4}$")
+
+    def test_a_kindergarten_pupil_may_have_no_lrn_until_staff_enter_it(self):
+        self.assertEqual(self.send(lrn="", grade="Grade 1").status_code, 400)
+        a = self.apply(lrn="", grade="K-1")
+        self.assertEqual(self.reg_a.patch(f"{APPS}{a.pk}/", {"grade": "Grade 1"}, format="json").status_code, 400)
+        r = self.reg_a.post(f"{APPS}{a.pk}/approve/", {}, format="json").json()
+        self.assertEqual((r["student_no"], r["login"]), (a.transaction_no, a.transaction_no))
+        with mock.patch.object(services, "new_transaction_no", side_effect=[a.transaction_no, "333333"]):
+            self.assertEqual(self.apply().transaction_no, "333333")  # never a number a pupil already uses
+        url = f"/api/v1/students/{r['id']}/details/"
+        Student.objects.create(school=self.school_a, student_no="4" * 12, name="Has it")
+        bad = self.reg_a.patch(url, {"lrn": "4" * 12}, format="json")
+        self.assertEqual((bad.status_code, list(bad.json())), (400, ["lrn"]))
+        self.assertEqual(self.reg_a.patch(url, {"lrn": "5" * 12}, format="json").json()["student_no"], "5" * 12)
+        s = Student.objects.get(pk=r["id"])
+        self.assertEqual((s.student_no, s.user.email), ("5" * 12, a.transaction_no))
+        self.reg_a.patch(f"/api/v1/students/{self.stu_a.pk}/details/", {"lrn": "6" * 12}, format="json")
+        self.stu_a.refresh_from_db()
+        self.assertEqual(self.stu_a.student_no, "A-001")  # added by hand: keeps the school's number
+
+    def test_staff_register_a_walk_in_for_their_own_school_even_when_closed(self):
+        self.school_a.registration_open = False
+        self.school_a.save()
+        for c in (self.adm_a, self.reg_a):
+            r = c.post(APPS, form(school=self.school_b.pk), format="json")
+            self.assertEqual(r.status_code, 201, r.content)
+            self.assertEqual(Application.objects.get(transaction_no=r.json()["transaction_no"]).school_id, self.school_a.pk)
+        self.assertEqual(self.reg_a.post(APPS, form(consent=False), format="json").status_code, 400)
+        for c in (APIClient(), self.client, self.admin_client(self.super_admin), self.admin_client(base.make_user("t@a.example", self.school_a, "Teacher"))):
+            self.assertIn(c.post(APPS, form(), format="json").status_code, (401, 403))
+        self.assertEqual(Application.objects.count(), 2)
 
     def test_the_family_gets_a_transaction_number_staff_can_find(self):
         numbers = iter(["111111", "111111", "222222", "111111"])

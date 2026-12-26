@@ -15,7 +15,7 @@ export const GROUPS = [
     { name: "sex", label: "Sex", options: ["Female", "Male"], required: true },
     { name: "birth_place", label: "Place of birth", max: 150, required: true },
     { name: "mother_tongue", label: "Mother tongue", max: 50, required: true, hint: "The language spoken at home" },
-    { name: "lrn", label: "Learner Reference Number (LRN)", max: 12, wide: true, inputmode: "numeric", required: true, hint: "12 digits. It is on the report card (Form 138), or ask the previous school." },
+    { name: "lrn", label: "Learner Reference Number (LRN)", max: 12, wide: true, inputmode: "numeric", hint: "12 digits, shown on the report card (Form 138). K-1 and K-2 pupils who have none yet may leave it blank." },
   ]],
   ["Enrollment", [
     { name: "grade", label: "Grade level to enter", options: GRADES, required: true, core: true },
@@ -38,6 +38,7 @@ export const GROUPS = [
   ]],
 ];
 export const DOCUMENTS = ["PSA birth certificate", "Report card (Form 138)", "Certificate of good moral character", "ID photo"];
+const NO_LRN_GRADES = ["K-1", "K-2"]; // new kindergarten pupils may not have one yet
 export const isSenior = (grade) => grade === "Grade 11" || grade === "Grade 12";
 
 /** Build the fields. prefix keeps ids apart when two forms share a page; details: true leaves out what the student record already has. */
@@ -63,6 +64,8 @@ export function buildFields(prefix, { details = false } = {}) {
       const moved = inputs.kind.value === "Transferee";
       inputs.previous_school.required = moved;
       labels.previous_school.querySelector("small").hidden = moved;
+      inputs.lrn.required = !NO_LRN_GRADES.includes(grade);
+      labels.lrn.querySelector("small").hidden = inputs.lrn.required;
     }
   };
   inputs.grade?.addEventListener("change", () => sync());

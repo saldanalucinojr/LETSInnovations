@@ -16,7 +16,7 @@ export function childPicker(list, q, note) {
       if (checked) picked++;
       row.hidden = !(checked || (hit && matches <= 8));
     }
-    note.textContent = !rows.length ? "No students yet. Add students first, or link the parent later."
+    note.textContent = !rows.length ? "No students yet. Approve a registration first, or link the parent later."
       : words.length && !matches && !ticked ? "No student matches. Check the ID number or spelling."
       : matches > 8 ? `${matches} students match. Type more to narrow them down.`
       : picked ? `${picked} ${picked === 1 ? "child" : "children"} selected.` : "Tick each child. You can also add the parent without any.";

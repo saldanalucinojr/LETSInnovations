@@ -83,18 +83,14 @@ class TenantIsolationTests(CashierTestCase):
         self.make_payment(self.school_b, self.stu_b, self.cashier_b, 1)
         self.assertEqual(self.client.get(f"/api/v1/cashier/payments/?student={self.stu_b.pk}").json(), [])
 
-    def test_new_student_always_lands_in_own_school(self):
-        r = self.admin_client(self.admin_a).post("/api/v1/school/students/", {"student_no": "A-002", "name": "Cy", "school": self.school_b.pk}, format="json")
-        self.assertEqual(r.status_code, 201)
-        self.assertEqual(Student.objects.get(pk=r.json()["id"]).school_id, self.school_a.pk)
-
     def test_same_student_number_may_exist_in_two_schools(self):
-        admin_b = base.make_user("admin@b.example", self.school_b, "School admin")
-        self.assertEqual(self.admin_client(admin_b).post("/api/v1/school/students/", {"student_no": "A-001", "name": "Dee"}, format="json").status_code, 201)
+        self.assertEqual(Student.objects.create(school=self.school_b, student_no="A-001", name="Dee").student_no, self.stu_a.student_no)
 
-    def test_cashier_cannot_add_students(self):
-        r = self.client.post("/api/v1/cashier/students/", {"student_no": "A-009", "name": "No"}, format="json")
-        self.assertEqual(r.status_code, 405)
+    def test_nobody_can_add_a_student_without_the_registration_form(self):
+        reg = self.admin_client(base.make_user("regi@a.example", self.school_a, "Registrar"))
+        for client, url in ((self.client, "cashier/students/"), (self.admin_client(self.admin_a), "school/students/"), (reg, "portal/registrar/students/")):
+            r = client.post(f"/api/v1/{url}", {"student_no": "A-009", "name": "No"}, format="json")
+            self.assertEqual(r.status_code, 405, url)
         self.assertFalse(Student.objects.filter(student_no="A-009").exists())
 
     def test_summary_counts_only_own_school(self):
@@ -105,14 +101,11 @@ class TenantIsolationTests(CashierTestCase):
 
 
 class StudentTests(CashierTestCase):
-    def test_create_edit_and_duplicate_number(self):
+    def test_edit_and_duplicate_number(self):
         admin = self.admin_client(self.admin_a)
-        r = admin.post("/api/v1/school/students/", {"student_no": " A-002 ", "name": "Cy Lim", "grade": "Grade 5", "guardian_phone": "0917 123 4567"}, format="json")
-        self.assertEqual((r.status_code, r.json()["student_no"], r.json()["total_paid"]), (201, "A-002", "0.00"))
-        dup = admin.post("/api/v1/school/students/", {"student_no": "a-001", "name": "Dup"}, format="json")
-        self.assertEqual(dup.status_code, 400)
-        self.assertIn("student_no", dup.json())
-        sid = r.json()["id"]
+        sid = Student.objects.create(school=self.school_a, student_no="A-002", name="Cy Lim", grade="Grade 5").pk
+        dup = admin.patch(f"/api/v1/school/students/{sid}/", {"student_no": "a-001"}, format="json")
+        self.assertEqual((dup.status_code, list(dup.json())), (400, ["student_no"]))
         self.assertEqual(self.client.patch(f"/api/v1/cashier/students/{sid}/", {"student_no": "A-002", "grade": "Grade 6"}, format="json").json()["grade"], "Grade 6")
         self.assertEqual(self.client.patch(f"/api/v1/cashier/students/{sid}/", {"student_no": "A-001"}, format="json").status_code, 400)
 
@@ -135,13 +128,12 @@ class StudentNamePartsTests(CashierTestCase):
         users = {"admin": self.admin_a, "registrar": base.make_user("reg@a.example", self.school_a, "Registrar")}
         for n, (url, who) in enumerate(self.urls):
             client = self.admin_client(users[who])
-            r = client.post(url, {"student_no": f"N-{n}", "first_name": "Maria", "middle_name": "dizon", "last_name": "Santos", "contact_number": "+63 912 345 6789"}, format="json")
-            self.assertEqual(r.status_code, 201, r.content)
-            s = Student.objects.get(student_no=f"N-{n}")
+            s = Student.objects.create(school=self.school_a, student_no=f"N-{n}", name="Old Name")
+            r = client.patch(f"{url}{s.pk}/", {"first_name": "Maria", "middle_name": "dizon", "last_name": "Santos", "contact_number": "+63 912 345 6789"}, format="json")
+            self.assertEqual(r.status_code, 200, r.content)
+            s.refresh_from_db()
             self.assertEqual((s.name, s.first_name, s.middle_name, s.last_name, s.contact_number), ("Santos, Maria dizon", "Maria", "dizon", "Santos", "+63 912 345 6789"))
-            bad = client.post(url, {"student_no": f"M-{n}", "contact_number": "call me"}, format="json")
-            self.assertIn("contact_number", bad.json())
-            self.assertIn("first_name", client.post(url, {"student_no": f"M-{n}"}, format="json").json())
+            self.assertIn("contact_number", client.patch(f"{url}{s.pk}/", {"contact_number": "call me"}, format="json").json())
             self.assertIn("last_name", client.patch(f"{url}{s.pk}/", {"first_name": "Mia"}, format="json").json())
 
     def test_a_typed_full_name_clears_stale_parts(self):
@@ -350,13 +342,13 @@ class RolesAndPortalTests(CashierTestCase):
         self.admin.get("/api/v1/auth/csrf/")
         self.h = {"HTTP_X_CSRFTOKEN": self.admin.cookies["csrftoken"].value}
 
-    def test_admin_adds_a_student_with_a_login_and_it_opens_the_student_dashboard(self):
-        r = self.admin.post("/api/v1/school/students/", {"student_no": "A-100", "name": "Lia Ramos", "grade": "Grade 2", "login": "lia.ramos"}, format="json", **self.h)
-        self.assertEqual(r.status_code, 201, r.content)
-        self.assertEqual(r.json()["login"], "lia.ramos")
-        login = APIClient().post("/api/v1/auth/login/", {"email": "lia.ramos", "password": r.json()["temporary_password"]}, format="json")
+    def test_a_students_login_opens_the_student_dashboard(self):
+        from . import services
+
+        student = Student.objects.create(school=self.school_a, student_no="A-100", name="Lia Ramos", grade="Grade 2")
+        temporary = services.give_login(actor=self.admin_a, student=student)
+        login = APIClient().post("/api/v1/auth/login/", {"email": "a-100", "password": temporary}, format="json")
         self.assertEqual((login.status_code, login.json()["role"]), (200, "Student"))
-        student = Student.objects.get(student_no="A-100")
         self.make_payment(self.school_a, student, self.cashier_a, 9, amount=40)
         base.User.objects.filter(pk=student.user_id).update(must_change_password=False)  # they would choose their own password first
         me = APIClient()
@@ -365,15 +357,6 @@ class RolesAndPortalTests(CashierTestCase):
         self.assertEqual((body["name"], len(body["payments"])), ("Lia Ramos", 1))
         self.assertEqual(me.get("/api/v1/portal/children/").status_code, 403)
         self.assertEqual(me.get("/api/v1/school/students/").status_code, 403)
-
-    def test_a_student_without_a_login_is_added_without_an_account(self):
-        r = self.admin.post("/api/v1/school/students/", {"student_no": "A-101", "name": "No Login"}, format="json", **self.h)
-        self.assertEqual((r.status_code, r.json()["login"], r.json()["temporary_password"]), (201, "", None))
-
-    def test_student_login_name_must_be_free(self):
-        r = self.admin.post("/api/v1/school/students/", {"student_no": "A-102", "name": "X", "login": "cash@a.example"}, format="json", **self.h)
-        self.assertEqual(r.status_code, 400)
-        self.assertEqual(Student.objects.filter(student_no="A-102").count(), 0)
 
     def test_admin_adds_teacher_and_a_parent_who_sees_only_their_children(self):
         t = self.admin.post("/api/v1/school/users/", {"name": "Mr T", "email": "mr.t", "role": "Teacher"}, format="json", **self.h)
@@ -439,7 +422,7 @@ class RegistrarPortalTests(CashierTestCase):
 
     def test_registrar_adds_a_parent_for_own_students_only_and_no_other_role(self):
         url = "/api/v1/portal/registrar/parents/"
-        mine = self.reg.post("/api/v1/portal/registrar/students/", {"student_no": "P-1", "name": "Kid Here"}, format="json", **self.h).json()
+        mine = {"id": Student.objects.create(school=self.school_a, student_no="P-1", name="Kid Here").pk}
         other = Student.objects.create(school=self.school_b, student_no="P-2", name="Kid There")
         body = {"first_name": "Pat", "last_name": "Cruz", "email": "pat.cruz", "role": "Cashier", "students": [mine["id"], other.pk]}
         r = self.reg.post(url, body, format="json", **self.h)
@@ -453,15 +436,12 @@ class RegistrarPortalTests(CashierTestCase):
         self.assertIn(r.json()["id"], [s["parent"] for s in listed])
         self.assertEqual(self.admin_client(self.admin_a).post(url, {**body, "email": "x.y"}, format="json").status_code, 403)
 
-    def test_registrar_adds_and_edits_students_in_own_school_without_seeing_money(self):
-        r = self.reg.post("/api/v1/portal/registrar/students/", {"student_no": "A-50", "name": "New Kid", "grade": "Grade 1"}, format="json", **self.h)
-        self.assertEqual(r.status_code, 201, r.content)
-        self.assertTrue({"total_paid", "login"}.isdisjoint(r.json()))
-        new = Student.objects.get(student_no="A-50")
-        self.assertEqual(new.school_id, self.school_a.pk)
+    def test_registrar_edits_students_in_own_school_without_seeing_money(self):
+        new = Student.objects.create(school=self.school_a, student_no="A-50", name="New Kid", grade="Grade 1")
         up = self.reg.patch(f"/api/v1/portal/registrar/students/{new.pk}/", {"grade": "Grade 2"}, format="json", **self.h)
         self.assertEqual((up.status_code, up.json()["grade"]), (200, "Grade 2"))
-        self.assertEqual(self.reg.post("/api/v1/portal/registrar/students/", {"student_no": "a-50", "name": "Dup"}, format="json", **self.h).status_code, 400)
+        self.assertTrue({"total_paid", "login"}.isdisjoint(up.json()))
+        self.assertEqual(self.reg.patch(f"/api/v1/portal/registrar/students/{new.pk}/", {"student_no": "a-001"}, format="json", **self.h).status_code, 400)
 
     def test_registrar_moves_a_returning_student_up_a_grade_and_only_the_grade_changes(self):
         from academics.models import SchoolYear, Section
@@ -509,8 +489,8 @@ class GradeChangeClearsSectionTests(CashierTestCase):
 
     def test_guardian_phone_must_look_like_a_phone_number(self):
         admin = self.admin_client(self.admin_a)
-        post = lambda no, phone: admin.post("/api/v1/school/students/", {"student_no": no, "name": "Phone", "guardian_phone": phone}, format="json").status_code
-        self.assertEqual((post("P1", "abc!!"), post("P2", "+63 912 345 6789"), post("P3", "")), (400, 201, 201))
+        save = lambda phone: admin.patch(f"/api/v1/school/students/{self.stu_a.pk}/", {"guardian_phone": phone}, format="json").status_code
+        self.assertEqual((save("abc!!"), save("+63 912 345 6789"), save("")), (400, 200, 200))
 
 
 class ReportTests(CashierTestCase):

@@ -1,6 +1,7 @@
 // Student applications: the list and the review dialog, shared by the school admin and the registrar.
 // The API only returns this school's applications.
 import { api, ApiError } from "./api.js";
+import { showCredentials } from "./credentials.js";
 import { lockDialog } from "./dialogs.js";
 import { buildFields, documentBoxes } from "./enroll-fields.js";
 import { el, plural } from "./portal-kit.js";
@@ -33,7 +34,7 @@ export function makeApplications({ say, sections = null, onApproved = () => {} }
   const dialog = el("dialog", { class: "enroll", "aria-labelledby": "ap-title" },
     el("form", { novalidate: true, onsubmit: (e) => { e.preventDefault(); approve(); } }, title, notes, ...fields.groups, docs.node,
       el("fieldset", { class: "ef-group" }, el("legend", {}, "Approval"), el("div", { class: "ef-grid" },
-        el("label", {}, "Enrollment Transaction No.", number, el("small", { class: "hint" }, "Given to the family when they sent the form. When you approve, the LRN becomes the student number.")),
+        el("label", {}, "Enrollment Transaction No.", number, el("small", { class: "hint" }, "Given to the family when they sent the form. When you approve, the student gets a log in. The LRN becomes the student number and log in name. Without an LRN, this number is used.")),
         sections ? el("label", {}, "Section", section) : "")),
       consent, rejectBox, error,
       el("div", { class: "dlg-actions" }, button("Close", "btn-outline", () => dialog.close()), rejectBtn, saveBtn, approveBtn)));
@@ -58,14 +59,17 @@ export function makeApplications({ say, sections = null, onApproved = () => {} }
     if (problem) throw new ApiError(400, { detail: problem });
     await api("PATCH", `/applications/${open.id}/`, { ...fields.get(), documents: docs.get() });
   }
-  function approve() {
-    run(async () => {
+  async function approve() {
+    let made = null;
+    await run(async () => {
       await save();
-      const s = await api("POST", `/applications/${open.id}/approve/`, sections ? { section: section.value ? Number(section.value) : null } : {});
-      await reload();
-      await onApproved();
-      return `Approved ${s.name}. Student number: ${s.student_no}`;
+      made = await api("POST", `/applications/${open.id}/approve/`, sections ? { section: section.value ? Number(section.value) : null } : {});
+      // The student exists now, so a failed refresh must not hide the password, which is shown only once.
+      await Promise.all([reload(), onApproved()]).catch(() => {});
+      return `Approved ${made.name}. Student number: ${made.student_no}`;
     });
+    if (made) showCredentials({ title: `Log in details for ${made.name}`, user: { email: made.login }, password: made.temporary_password,
+      note: "Write these down for the student. The password is shown only now. At their first log in they choose their own. If it is lost, the school admin can reset it." });
   }
 
   async function review(id) {

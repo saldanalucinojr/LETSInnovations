@@ -7,9 +7,10 @@ from django.utils import timezone
 
 from accounts.services import record_event
 from cashier import services as cashier_services
+from cashier.models import Student
 from schools.models import School
 
-from .models import SHARED_FIELDS, Application, StudentDetails
+from .models import NO_LRN_GRADES, SHARED_FIELDS, Application, StudentDetails
 
 MAX_PENDING = 500  # per school, so a flood of false applications stops somewhere
 KEEP_REJECTED = timedelta(days=7)
@@ -50,18 +51,20 @@ def new_transaction_no():
 
 
 @transaction.atomic
-def submit_application(*, school, data):
-    """The school comes from the link, never from what the applicant typed."""
+def submit_application(*, school, data, walk_in=False):
+    """The school comes from the link, or from the signed-in staff for a walk-in, never from what the applicant typed.
+    Staff can take a walk-in while online registration is closed or full."""
     from .selectors import is_open
 
     purge_rejected()
     school = School.objects.select_for_update().get(pk=school.pk)  # one at a time, so the limit below holds
-    if not is_open(school):
+    if not walk_in and not is_open(school):
         raise RegistrationClosed
-    if Application.objects.filter(school=school, status=Application.Status.PENDING).count() >= MAX_PENDING:
+    if not walk_in and Application.objects.filter(school=school, status=Application.Status.PENDING).count() >= MAX_PENDING:
         raise TooManyPending
     number = new_transaction_no()
-    while Application.objects.filter(school=school, transaction_no=number).exists():
+    # A pupil without an LRN keeps this as their student number, so it must differ from those too.
+    while Application.objects.filter(school=school, transaction_no=number).exists() or Student.objects.filter(school=school, student_no=number).exists():
         number = new_transaction_no()
     return Application.objects.create(school=school, transaction_no=number, consent_at=timezone.now(), **data)
 
@@ -86,23 +89,25 @@ def update_application(*, actor, pk, data):
 
 @transaction.atomic
 def approve_application(*, actor, pk, section=None):
-    """The locked application becomes one student with their details, and is then removed. The LRN is the student number."""
+    """The locked application becomes one student with their details and a log in, and is then removed.
+    The LRN is the student number; a kindergarten pupil without one uses the transaction number until staff enter it.
+    Returns (student, temporary_password)."""
     a = _lock_pending(actor.school_id, pk)
     if section and section.grade_level != a.grade:
         raise SectionGradeMismatch
-    if not a.lrn:  # sent before the LRN was required
+    if not a.lrn and a.grade not in NO_LRN_GRADES:  # sent before the LRN was required
         raise LrnMissing
     try:
         with transaction.atomic():
             student = cashier_services.create_student(
-                actor=actor, student_no=a.lrn, section=section,
+                actor=actor, student_no=a.lrn or a.transaction_no, section=section,
                 **{k: getattr(a, k) for k in ("name", "first_name", "middle_name", "last_name", "grade", "contact_number", "guardian_name", "guardian_phone")})
     except IntegrityError:  # student numbers are unique in a school
         raise LrnTaken
     StudentDetails.objects.create(student=student, **{k: getattr(a, k) for k in SHARED_FIELDS})
     a.delete()
     record_event(actor, f"{student.name} was approved as a student of {actor.school.name}", actor.school)
-    return student
+    return student, cashier_services.give_login(actor=actor, student=student)
 
 
 @transaction.atomic
@@ -117,5 +122,15 @@ def reject_application(*, actor, pk, reason):
 
 @transaction.atomic
 def save_details(*, student, data):
+    """For a student who came through registration, the student number follows the LRN when it is added or corrected.
+    The log in name stays, so the student can still sign in. Students added by hand keep the number the school gave them."""
+    old, lrn = StudentDetails.objects.filter(student=student).first(), data.get("lrn")
+    if lrn and old and old.consent_at and old.lrn in ("", student.student_no) and lrn != student.student_no:
+        student.student_no = lrn
+        try:
+            with transaction.atomic():
+                student.save(update_fields=["student_no"])
+        except IntegrityError:
+            raise LrnTaken
     details, _ = StudentDetails.objects.update_or_create(student=student, defaults=data)
     return details

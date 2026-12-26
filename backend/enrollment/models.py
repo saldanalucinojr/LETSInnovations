@@ -4,6 +4,7 @@ from django.db import models
 from schools.models import School
 
 DOCUMENTS = ["PSA birth certificate", "Report card (Form 138)", "Certificate of good moral character", "ID photo"]
+NO_LRN_GRADES = ("K-1", "K-2")  # new kindergarten pupils may not have an LRN yet
 STRAND_GRADES = ("Grade 11", "Grade 12")
 
 

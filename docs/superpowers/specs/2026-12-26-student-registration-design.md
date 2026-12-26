@@ -36,6 +36,9 @@ Registrars and school admins type every new student's details by hand. The stude
 | Documents | No uploads. Staff tick what they received. |
 | Consent | Under 18: a parent or guardian gives their name and agrees. 18 and over: the student agrees. |
 | Student number | The LRN (changed after the first build: it is the student's permanent number). Families get a random 6-digit Enrollment Transaction No. when they send the form, and staff search by it |
+| Adding students | Only through the registration form. Add student was removed for the school admin and the registrar. |
+| Walk-ins | **Register a walk-in** opens the same form for signed-in staff, even when registration is closed. It still needs consent and approval. |
+| Log in | Created on approval. The student number is the log in name, with `-2` added if another school already uses it. The temporary password is the last name and 4 random digits, shown once and changed at first log in. |
 | Section | Only the school admin may choose one on approval |
 | Rejection | Needs a reason. Deleted after 7 days. |
 | Telling the applicant | The school contacts them |
@@ -46,7 +49,7 @@ Registrars and school admins type every new student's details by hand. The stude
 
 ## Form fields
 
-- **Student:** new or transferee, last, first and middle name, name extension, birth date, sex, place of birth, mother tongue, LRN (12 digits, required)
+- **Student:** new or transferee, last, first and middle name, name extension, birth date, sex, place of birth, mother tongue, LRN (12 digits, required except for K-1 and K-2). Without one, the transaction number is the student number until staff enter the LRN in Details; the log in name does not change
 - **Enrollment:** grade level, strand (Grades 11 and 12 only), previous school
 - **Contact:** home address, contact number, email (optional)
 - **Family:** father's name and phone, mother's name and phone, guardian's name, relationship and phone. Parents are optional; the guardian is required.

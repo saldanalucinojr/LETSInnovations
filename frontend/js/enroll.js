@@ -3,8 +3,10 @@ import { api, ApiError } from "./api.js";
 import { buildFields, DOCUMENTS } from "./enroll-fields.js";
 import { $, el } from "./portal-kit.js";
 
-const slug = new URLSearchParams(location.search).get("school") ?? "";
-const path = `/enroll/${encodeURIComponent(slug)}/`;
+const query = new URLSearchParams(location.search), slug = query.get("school") ?? "";
+// ?walkin=school or ?walkin=portal: signed-in staff register a family at the office, for their own school. The value is the dashboard to return to.
+const walkIn = query.has("walkin"), home = `${query.get("walkin") === "school" ? "school" : "portal"}.html#enrollment`;
+const path = walkIn ? "/applications/" : `/enroll/${encodeURIComponent(slug)}/`;
 const fields = buildFields("en");
 let school = "";
 
@@ -36,6 +38,7 @@ function start() {
   fields.inputs.birth_date.max = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   fields.inputs.birth_date.addEventListener("input", drawConsent);
   drawConsent();
+  if (walkIn) $("en-form").prepend(el("a", { class: "en-back", href: home }, "Back to Enrollment"));
   $("en-form").hidden = false;
 }
 
@@ -67,12 +70,20 @@ $("en-form").addEventListener("submit", async (e) => {
   message("Registration sent",
     el("dl", { class: "en-slip" }, el("dt", {}, "Enrollment Transaction No."), el("dd", { class: "en-number" }, number),
       el("dt", {}, "Student"), el("dd", {}, [fields.inputs.first_name.value, fields.inputs.last_name.value].join(" ")), el("dt", {}, "School"), el("dd", {}, school)),
-    el("p", { class: "en-copy" }, copy, copied),
-    "Take a screenshot or write the number down. Give it to the school admin or registrar so they can find your registration.",
+    el("p", { class: "en-copy" }, walkIn ? el("a", { class: "btn", href: home }, "Back to Enrollment") : "", copy, copied),
+    walkIn ? "Write the number down for the family. The registration now waits for review under Online applications." : "Take a screenshot or write the number down. Give it to the school admin or registrar so they can find your registration.",
     `${school} will check the details and contact you at the numbers you gave.`, "Bring these documents when the school asks for them:", el("ul", {}, ...DOCUMENTS.map((d) => el("li", {}, d))));
 });
 
 (async () => {
+  if (walkIn) {
+    try { school = (await api("GET", "/applications/link/")).school; }
+    catch (x) {
+      if (x instanceof ApiError && x.status === 401) return message("Sign in first", "Only the school admin and the registrar can register a walk-in.", el("p", {}, el("a", { class: "btn", href: "index.html" }, "Go to sign in")));
+      return x instanceof ApiError && x.status === 403 ? message("This page is for the school admin and the registrar", "Families use the school's registration link instead.") : message("The form could not load", "Check your connection, then reload this page.");
+    }
+    return start();
+  }
   if (!/^[\w-]+$/.test(slug)) return message("This link is not complete", "Ask your school for its registration link, then open it again.");
   let info;
   try { info = await api("GET", path); }

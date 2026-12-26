@@ -13,7 +13,6 @@ from .models import Payment
 from .serializers import (
     PaymentSerializer,
     PaymentWriteSerializer,
-    SchoolStudentWriteSerializer,
     StaffStudentWriteSerializer,
     GradeLevelSerializer,
     StudentSerializer,
@@ -52,15 +51,6 @@ class SchoolStudentsView(APIView):
     @extend_schema(responses=StudentSerializer(many=True))
     def get(self, request):
         return Response(StudentSerializer(selectors.students_of(request.user.school_id, request.query_params.get("q", "")), many=True).data)
-
-
-    @extend_schema(request=SchoolStudentWriteSerializer, responses={201: StudentSerializer})
-    def post(self, request):
-        serializer = SchoolStudentWriteSerializer(data=request.data, context=_ctx(request))
-        serializer.is_valid(raise_exception=True)
-        student, temporary = services.create_student_with_login(actor=request.user, **serializer.validated_data)
-        body = StudentSerializer(selectors.get_student_or_404(request.user.school_id, student.pk)).data
-        return Response({**body, "temporary_password": temporary}, status=status.HTTP_201_CREATED)
 
 
 class SchoolStudentDetailView(APIView):
@@ -137,13 +127,6 @@ class RegistrarStudentsView(APIView):
     @extend_schema(responses=RegistrarStudentSerializer(many=True))
     def get(self, request):
         return Response(RegistrarStudentSerializer(selectors.students_of(request.user.school_id, request.query_params.get("q", "")), many=True).data)
-
-    @extend_schema(request=StudentWriteSerializer, responses={201: TeacherStudentSerializer})
-    def post(self, request):
-        serializer = StudentWriteSerializer(data=request.data, context=_ctx(request))
-        serializer.is_valid(raise_exception=True)
-        student = services.create_student(actor=request.user, **serializer.validated_data)
-        return Response(TeacherStudentSerializer(student).data, status=status.HTTP_201_CREATED)
 
 
 class RegistrarStudentDetailView(APIView):

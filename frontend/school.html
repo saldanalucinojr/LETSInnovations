@@ -66,7 +66,7 @@
         <p id="subtitle" class="subtitle"></p>
       </div>
       <div class="head-actions">
-        <button class="btn" type="button" id="add-student" hidden>Add student</button>
+        <a class="btn" id="walk-in" href="enroll.html?walkin=school" hidden>Register a walk-in</a>
         <button class="btn btn-outline" type="button" id="add-parent" hidden>Add parent</button>
         <button class="btn" type="button" id="add-teacher" hidden>Add teacher</button>
         <button class="btn btn-outline" type="button" id="add-registrar" hidden>Add registrar</button>
@@ -109,7 +109,7 @@
         </table>
         <div class="empty" id="stu-empty" hidden><p id="stu-empty-text"></p></div>
       </div>
-      <p class="read-note">Registrars can add students too. Give a student a log in name and they get their own dashboard.</p>
+      <p class="read-note">Students come from the registration form, online or as a walk-in. Approving one in Enrollment adds them here with their own log in.</p>
       <section class="panel" id="par-panel" aria-labelledby="par-h" hidden>
         <div class="panel-head"><h2 id="par-h">Parents</h2><span class="panel-note" id="par-note"></span></div>
         <div class="table-wrap">
@@ -300,7 +300,7 @@
 
 <dialog id="student-dialog" class="student" aria-labelledby="student-title">
   <form id="student-form" novalidate>
-    <h2 id="student-title">Add student</h2>
+    <h2 id="student-title">Edit student</h2>
     <div class="st-cols">
       <fieldset>
         <legend>Student</legend>
@@ -311,8 +311,6 @@
           <label>Middle name <input id="st-middle" autocomplete="off" maxlength="70"></label>
         </div>
         <label>Contact number <input id="st-contact" type="tel" autocomplete="off" maxlength="40"></label>
-        <label id="st-login-label">Student log in name <input id="st-login" autocomplete="off" autocapitalize="none" spellcheck="false">
-          <small class="hint">Optional. An email or username. The student gets their own dashboard. Leave empty for no log in.</small></label>
       </fieldset>
       <fieldset>
         <legend>Class and guardian</legend>
@@ -325,7 +323,7 @@
     <p class="form-error" id="student-error" role="alert"></p>
     <div class="dlg-actions">
       <button class="btn btn-outline" type="button" data-close>Cancel</button>
-      <button class="btn" type="submit" id="student-submit">Add student</button>
+      <button class="btn" type="submit" id="student-submit">Save changes</button>
     </div>
   </form>
 </dialog>

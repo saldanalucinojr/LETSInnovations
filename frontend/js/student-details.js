@@ -50,11 +50,12 @@ export async function openDetails(student, { say, canEdit = false }) {
     ui.error.textContent = ui.fields.check() ?? "";
     if (ui.error.textContent) return;
     ui.save.disabled = true;
-    try { await api("PATCH", `/students/${student.id}/details/`, { ...ui.fields.get(), documents: ui.docs.get() }); }
+    const before = student.student_no;
+    try { ({ student_no: student.student_no } = await api("PATCH", `/students/${student.id}/details/`, { ...ui.fields.get(), documents: ui.docs.get() })); }
     catch (x) { ui.error.textContent = failed(x); if (x instanceof ApiError) ui.fields.point(Object.keys(x.body ?? {})[0]); return; }
     finally { ui.save.disabled = false; }
     ui.dialog.close();
-    say(`Saved the details of ${student.name}`);
+    say(`Saved the details of ${student.name}${student.student_no === before ? "" : `. Student number is now ${student.student_no}`}`);
   };
   ui.dialog.showModal();
   ui.dialog.scrollTop = 0;

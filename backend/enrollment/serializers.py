@@ -9,7 +9,7 @@ from accounts.serializers import full_name, phone_field
 from cashier.models import GRADE_LEVELS
 
 from . import selectors
-from .models import DOCUMENTS, SHARED_FIELDS, STRAND_GRADES, Application, EnrollmentInfo, StudentDetails
+from .models import DOCUMENTS, NO_LRN_GRADES, SHARED_FIELDS, STRAND_GRADES, Application, EnrollmentInfo, StudentDetails
 
 
 LRN = r"^[0-9]{12}$"
@@ -56,7 +56,6 @@ class ApplicationFields(InfoFields):
     last_name = serializers.CharField(max_length=70)
     first_name = serializers.CharField(max_length=70)
     middle_name = serializers.CharField(max_length=70, required=False, allow_blank=True)
-    lrn = serializers.RegexField(LRN, error_messages={"invalid": LRN_HELP})  # becomes the student number
     birth_date = serializers.DateField()
     sex = serializers.ChoiceField(choices=EnrollmentInfo.Sex.choices)
     birth_place = serializers.CharField(max_length=150)
@@ -73,6 +72,8 @@ class ApplicationFields(InfoFields):
         data["name"] = full_name(now("first_name"), now("middle_name"), now("last_name"))
         if now("grade") not in STRAND_GRADES:
             data["strand"] = ""
+        if not now("lrn") and now("grade") not in NO_LRN_GRADES:  # it becomes the student number
+            raise serializers.ValidationError({"lrn": LRN_HELP})
         if now("kind") == EnrollmentInfo.Kind.TRANSFEREE and not now("previous_school"):
             raise serializers.ValidationError({"previous_school": "Enter the school the student comes from."})
         return data

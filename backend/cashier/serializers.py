@@ -2,8 +2,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from accounts import selectors as accounts_selectors
-from accounts.serializers import LoginIdField, NamePartsFields, compose_name
+from accounts.serializers import NamePartsFields, compose_name
 
 from . import selectors
 from drf_spectacular.utils import extend_schema_field
@@ -98,17 +97,6 @@ class StaffStudentWriteSerializer(StudentWriteSerializer):
             if grade != section.grade_level:
                 raise serializers.ValidationError({"section": f"{section.grade_level} {section.name} is a section of {section.grade_level}. Set the student's grade level to {section.grade_level} first."})
         return super().validate(attrs)
-
-
-class SchoolStudentWriteSerializer(StaffStudentWriteSerializer):
-    """What a school admin may send: the student's details, plus an optional log in name for the student."""
-
-    login = LoginIdField(required=False)
-
-    def validate_login(self, value):
-        if accounts_selectors.email_taken(value):
-            raise serializers.ValidationError("That email or username already belongs to another user. Use a different one.")
-        return value
 
 
 class PaymentLineSerializer(serializers.ModelSerializer):

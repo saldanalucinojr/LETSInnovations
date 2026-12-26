@@ -61,8 +61,19 @@ class EnrollView(APIView):
         return sent(application.transaction_no)
 
 
+LRN_TAKEN = {"lrn": ["Another student in this school already has this number as their student number."]}
+
+
 class ApplicationListView(APIView):
     permission_classes = [IsEnrollmentStaff]
+
+    @extend_schema(request=ApplicationSubmitSerializer, responses={201: OpenApiTypes.OBJECT, 400: None})
+    def post(self, request):
+        """A walk-in: the same form, sent from the school's own computer. It goes to the staff member's school."""
+        serializer = ApplicationSubmitSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        application = services.submit_application(school=request.user.school, data=serializer.validated_data, walk_in=True)
+        return Response({"detail": "Registration sent.", "transaction_no": application.transaction_no}, status=status.HTTP_201_CREATED)
 
     @extend_schema(responses=ApplicationSerializer(many=True))
     def get(self, request):
@@ -112,16 +123,16 @@ class ApplicationApproveView(APIView):
             serializer.is_valid(raise_exception=True)
             chosen = serializer.validated_data
         try:
-            student = services.approve_application(actor=request.user, pk=pk, **chosen)
+            student, temporary = services.approve_application(actor=request.user, pk=pk, **chosen)
         except services.AlreadyRejected:
             return _refuse(ALREADY_REJECTED)
         except services.LrnMissing:
             return Response({"lrn": ["Enter the LRN first. It becomes the student number."]}, status=status.HTTP_400_BAD_REQUEST)
         except services.LrnTaken:
-            return Response({"lrn": ["Another student in this school already has this LRN as their student number."]}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(LRN_TAKEN, status=status.HTTP_400_BAD_REQUEST)
         except services.SectionGradeMismatch:
             return Response({"section": ["Choose a section of the student's grade level."]}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"id": student.pk, "name": student.name, "student_no": student.student_no}, status=status.HTTP_201_CREATED)
+        return Response({"id": student.pk, "name": student.name, "student_no": student.student_no, "login": student.user.email, "temporary_password": temporary}, status=status.HTTP_201_CREATED)
 
 
 class ApplicationRejectView(APIView):
@@ -151,4 +162,8 @@ class StudentDetailsView(APIView):
         student = selectors.visible_student_or_404(request.user, pk)
         serializer = DetailsUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        return Response(StudentDetailsSerializer(services.save_details(student=student, data=serializer.validated_data)).data)
+        try:
+            details = services.save_details(student=student, data=serializer.validated_data)
+        except services.LrnTaken:
+            return Response(LRN_TAKEN, status=status.HTTP_400_BAD_REQUEST)
+        return Response({**StudentDetailsSerializer(details).data, "student_no": student.student_no})
