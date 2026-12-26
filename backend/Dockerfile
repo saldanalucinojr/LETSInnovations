@@ -7,7 +7,7 @@ COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev
 COPY backend/ ./
 COPY frontend/ /app/frontend/
-RUN useradd --no-create-home app
+RUN useradd --create-home app
 USER app
 # Migrations are not run here: run them as a release step.
 CMD ["sh", "-c", "exec .venv/bin/gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-10000} --workers 2"]
