@@ -245,5 +245,5 @@ footer .legal { margin: 0; padding-top: 1.5rem; border-top: 1px solid var(--line
 .landing { --font: "Satoshi", "Outfit", system-ui, sans-serif; font-weight: 400; }
 .landing h1, .landing h2:not(dialog h2) { font-family: "Clash Grotesk", "Outfit", system-ui, sans-serif; font-weight: 700; text-transform: uppercase; letter-spacing: -.01em; }
 .landing h1 { line-height: 1; }
-.landing h1 span { display: block; width: fit-content; color: transparent; background: linear-gradient(90deg, #ffd6f6, #ff5fc0); background-clip: text; -webkit-background-clip: text; }
-html[data-theme="light"] .landing h1 span { background-image: linear-gradient(90deg, #7b2fd0, #c4127f); }
+.landing h1 span { display: block; width: fit-content; color: transparent; background: linear-gradient(90deg, #c9fff4, #2ee6d0 55%, #1eaa96); background-clip: text; -webkit-background-clip: text; }
+html[data-theme="light"] .landing h1 span { background-image: linear-gradient(90deg, #073b39, #12806f); }
