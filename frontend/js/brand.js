@@ -55,4 +55,13 @@ export function setSchoolName(name, canEdit = false) {
   spot.hidden = true;
   brand.replaceChildren(spot, label, message);
   show();
+  checkIn();
+}
+
+// Says "still here" once a minute while the dashboard is on screen, for the online status.
+let checking = false;
+function checkIn() {
+  if (checking) return;
+  checking = true;
+  setInterval(() => { if (!document.hidden) api("GET", "/auth/me/?beat").catch(() => {}); }, 60000);
 }

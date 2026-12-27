@@ -174,7 +174,8 @@ function renderUsers() {
       el("td", { class: "col-school", "data-label": "School" }, school(u.schoolId)?.name ?? ""),
       el("td", { "data-label": "Role" }, u.role),
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${st}` }, st)),
-      el("td", { "data-label": "Last active" }, ago(u.last)),
+      el("td", { "data-label": "Online status" }, el("span", { class: `presence${u.online ? " is-online" : ""}` }, u.online ? "Online" : "Offline"),
+        u.online ? "" : el("span", { class: "u-email" }, u.last == null ? "Never logged in" : `Last active ${ago(u.last)}`)),
       el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${u.name}`, onclick: () => openUserDialog(u) }, "Edit"),
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Reset password for ${u.name}`, onclick: () => resetPassword(u) }, "Reset password"),
@@ -385,6 +386,15 @@ $("add-user").addEventListener("click", () => {
   if (!state.schools.length) { toast("Add a school first, then add its school admin."); $("add-school").click(); return; }
   openUserDialog(null);
 });
+
+// Who is online changes by itself, so the user list reloads while it is on screen.
+setInterval(async () => {
+  if (current !== "users" || document.hidden || !me || $("rows").contains(document.activeElement)) return;
+  try {
+    state.users = (await api("GET", "/users/?live")).map((u) => ({ ...u, schoolId: u.school, last: toTime(u.last_active) }));
+    renderUsers();
+  } catch { /* the next tick tries again */ }
+}, 30000);
 
 /* ---------- filters ---------- */
 $("f-role").append(...ROLES.map((r) => el("option", {}, r)));

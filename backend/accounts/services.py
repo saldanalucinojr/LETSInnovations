@@ -69,9 +69,27 @@ def rotate_tokens(raw_refresh):
     return serializer.validated_data["access"], serializer.validated_data["refresh"]
 
 
+# An open dashboard checks in every minute, so a user counts as online until they miss two check-ins.
+ONLINE_FOR = timedelta(seconds=150)
+SEEN_EVERY = timedelta(seconds=30)  # how often last_seen is written, so busy pages do not write on every request
+
+
+def mark_seen(user):
+    now = timezone.now()
+    if user.last_seen is None or now - user.last_seen > SEEN_EVERY:
+        User.objects.filter(pk=user.pk).update(last_seen=now)
+
+
+def is_online(user):
+    return user.last_seen is not None and timezone.now() - user.last_seen < ONLINE_FOR
+
+
 def revoke_refresh_token(raw_refresh):
     try:
-        RefreshToken(raw_refresh).blacklist()
+        token = RefreshToken(raw_refresh)
+        # Logging out shows them offline at once, while "last active" stays close to when they left.
+        User.objects.filter(pk=token["user_id"], last_seen__isnull=False).update(last_seen=timezone.now() - ONLINE_FOR)
+        token.blacklist()
     except TokenError:
         pass  # already expired or revoked: nothing left to revoke
 

@@ -3,11 +3,12 @@ import re
 from django.utils import timezone
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from schools import selectors as school_selectors
 
-from . import selectors
+from . import selectors, services
 from .models import AuditEvent, EmployeeDetails, SignupRequest, User
 from .roles import CASHIER, REGISTRAR, SCHOOL_ADMIN, TEACHER
 
@@ -137,11 +138,20 @@ class MeSerializer(serializers.ModelSerializer):
 class SchoolUserSerializer(serializers.ModelSerializer):
     school = serializers.IntegerField(source="school_id", read_only=True)
     role = serializers.CharField(read_only=True)
-    last_active = serializers.DateTimeField(source="last_login", read_only=True)
+    last_active = serializers.SerializerMethodField()
+    online = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.DateTimeField(allow_null=True))
+    def get_last_active(self, user):
+        at = user.last_seen or user.last_login
+        return serializers.DateTimeField().to_representation(at) if at else None
+
+    def get_online(self, user) -> bool:
+        return services.is_online(user)
 
     class Meta:
         model = User
-        fields = ["id", "name", "first_name", "middle_name", "last_name", "contact_number", "email", "school", "role", "status", "last_active"]
+        fields = ["id", "name", "first_name", "middle_name", "last_name", "contact_number", "email", "school", "role", "status", "last_active", "online"]
 
 
 class SchoolUserWriteSerializer(serializers.Serializer):

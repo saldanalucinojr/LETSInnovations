@@ -101,6 +101,10 @@ tbody tr:hover { background: #fafbff; }
 .status-Invited::before { border: 2px solid var(--warn); border-radius: 50%; }
 .status-Suspended { color: var(--bad); }
 .status-Suspended::before { background: var(--bad); border-radius: 2px; }
+.presence { display: inline-flex; align-items: center; gap: .45rem; font-weight: 500; font-size: .95rem; }
+.presence::before { content: ""; box-sizing: border-box; width: .6rem; height: .6rem; flex: none; border-radius: 50%; border: 2px solid currentColor; opacity: .7; }
+.presence.is-online { color: var(--ok); }
+.presence.is-online::before { border: 0; background: var(--ok); opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
 .row-actions { display: flex; gap: .4rem; justify-content: flex-end; flex-wrap: wrap; }
 .row-actions .btn { white-space: nowrap; }
 .empty { padding: 2.5rem 1rem; text-align: center; }
