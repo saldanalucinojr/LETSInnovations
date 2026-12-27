@@ -7,6 +7,9 @@ const $ = (id) => document.getElementById(id);
 const money = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmt = (cents) => money.format(cents / 100);
 
+// Phones ignore Gmail's web compose link; mailto opens their mail app instead.
+if (matchMedia("(pointer: coarse)").matches) $("contact-mail").href = "mailto:saldanalucinojr@gmail.com";
+
 // ---- Cashier counter demo: money is worked in whole cents ----
 let receiptNo = 1042;
 let justPosted = false; // the receipt on screen is posted; the next tap starts a new one

@@ -236,8 +236,11 @@ footer a, #signup-form .auth-hint a { color: inherit; text-decoration: underline
 .contact h2 { margin: 0; color: var(--fg); font-size: clamp(1.7rem, 3vw, 2.3rem); font-weight: 400; letter-spacing: -.025em; }
 .contact p { margin: .25rem 0 1.25rem; }
 .contact ul { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; margin: 0; padding: 0; list-style: none; }
-.contact a { display: flex; align-items: center; gap: .65rem; min-height: 48px; padding: .5rem 1.25rem; border: 1px solid var(--line); border-radius: 999px; color: var(--fg); text-decoration: none; overflow-wrap: anywhere; }
+.contact a { position: relative; display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid var(--line); border-radius: 50%; }
 .contact a:hover { border-color: var(--gold); }
+.contact a.avatar { border: 0; }
+.contact a::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 10px); left: 50%; translate: -50% 0; padding: .35rem .7rem; border-radius: 8px; background: var(--fg); color: var(--bg); font-size: .8rem; white-space: nowrap; pointer-events: none; visibility: hidden; }
+.contact a:hover::after, .contact a:focus-visible::after { visibility: visible; }
 .contact svg { flex: none; }
 footer .legal { margin: 0; padding-top: 1.5rem; border-top: 1px solid var(--line); text-align: center; }
 
