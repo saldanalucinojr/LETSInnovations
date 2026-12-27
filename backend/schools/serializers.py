@@ -68,3 +68,7 @@ class SchoolUpdateSerializer(serializers.Serializer):
         if not data:
             raise serializers.ValidationError("Send a status or a plan to change.")
         return data
+
+
+class LogoSerializer(serializers.Serializer):
+    file = serializers.FileField()

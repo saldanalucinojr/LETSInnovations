@@ -1,4 +1,4 @@
-from .models import School
+from .models import School, SchoolLogo
 
 
 def list_schools():
@@ -11,3 +11,7 @@ def find_school(school_id):
 
 def school_name_taken(name):
     return School.objects.filter(name__iexact=name).exists()
+
+
+def logo_of(school_id):
+    return SchoolLogo.objects.filter(school_id=school_id).first()

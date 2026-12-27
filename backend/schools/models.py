@@ -38,3 +38,11 @@ class School(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class SchoolLogo(models.Model):
+    """Kept apart from School so loading a school never drags the image along."""
+
+    school = models.OneToOneField(School, on_delete=models.CASCADE, related_name="logo")
+    content_type = models.CharField(max_length=20)
+    data = models.BinaryField()

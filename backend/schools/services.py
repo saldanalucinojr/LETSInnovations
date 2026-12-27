@@ -1,8 +1,9 @@
 from django.db import transaction
+from rest_framework.exceptions import ValidationError
 
 from accounts import roles, services as account_services
 
-from .models import School
+from .models import School, SchoolLogo
 
 
 @transaction.atomic
@@ -49,3 +50,19 @@ def set_school_status(*, actor, school, status):
         verb = "suspended" if status == School.Status.SUSPENDED else "reactivated"
         account_services.record_event(actor, f"{school.name} was {verb}", school)
     return school
+
+
+MAX_LOGO_BYTES = 1024 * 1024
+LOGO_TYPES = {b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg"}  # no SVG: it can carry script
+
+
+@transaction.atomic
+def set_logo(*, actor, upload):
+    if upload.size > MAX_LOGO_BYTES:
+        raise ValidationError({"file": "The logo is larger than 1 MB."})
+    data = upload.read()
+    content_type = next((t for start, t in LOGO_TYPES.items() if data.startswith(start)), None)
+    if content_type is None:
+        raise ValidationError({"file": "Upload a PNG or JPG image."})
+    SchoolLogo.objects.update_or_create(school_id=actor.school_id, defaults={"content_type": content_type, "data": data})
+    account_services.record_event(actor, "Changed the school logo", school=actor.school)
