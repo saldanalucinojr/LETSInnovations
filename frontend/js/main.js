@@ -35,7 +35,8 @@ function render() {
   $("receipt").classList.toggle("done", justPosted);
   $("post").disabled = !items.length || justPosted;
   $("post").textContent = justPosted ? "Posted" : "Post payment";
-  $("today").textContent = count ? `Collected today: ${fmt(collected)} from ${count} ${count === 1 ? "receipt" : "receipts"}.` : "Nothing posted yet today.";
+  $("today-total").textContent = fmt(collected);
+  $("today").textContent = count ? `From ${count} ${count === 1 ? "receipt" : "receipts"}.` : "Nothing posted yet today.";
 }
 
 counter.addEventListener("change", (e) => {

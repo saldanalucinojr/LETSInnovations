@@ -46,41 +46,78 @@
       </div>
     </div>
 
-    <form class="counter glass" id="counter" aria-labelledby="counter-title" novalidate>
+    <div class="showcase counter" id="showcase">
       <h2 id="counter-title">Try the cashier counter</h2>
-      <p class="counter-sub">Pick a student, tap what they are paying for, then post the payment.</p>
-      <div class="counter-body">
-        <div class="pick">
-          <fieldset>
-            <legend>Student</legend>
-            <div class="chips">
-              <label class="chip"><input type="radio" name="student" value="Maria Santos" checked><span>Maria Santos</span><small>Grade 7</small></label>
-              <label class="chip"><input type="radio" name="student" value="Jose Reyes"><span>Jose Reyes</span><small>Grade 9</small></label>
-              <label class="chip"><input type="radio" name="student" value="Ana Cruz"><span>Ana Cruz</span><small>Grade 4</small></label>
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend>Paying for</legend>
-            <div class="chips two">
-              <label class="chip"><input type="checkbox" name="item" value="Tuition fee" data-cents="120000" checked><span>Tuition fee</span><small>1,200.00</small></label>
-              <label class="chip"><input type="checkbox" name="item" value="PE uniform" data-cents="8500" checked><span>PE uniform</span><small>85.00</small></label>
-              <label class="chip"><input type="checkbox" name="item" value="Books" data-cents="14000"><span>Books</span><small>140.00</small></label>
-              <label class="chip"><input type="checkbox" name="item" value="ID card" data-cents="1500"><span>ID card</span><small>15.00</small></label>
-            </div>
-          </fieldset>
+      <p class="counter-sub" id="counter-sub">Pick a student, tap what they are paying for, then post the payment.</p>
+      <div class="scene-bar">
+        <div class="scene-tabs" role="group" aria-label="Choose a demo">
+          <button type="button" data-scene="0" aria-pressed="true">Cashier</button>
+          <button type="button" data-scene="1" aria-pressed="false">Enrollment</button>
+          <button type="button" data-scene="2" aria-pressed="false">Classes and files</button>
         </div>
-        <div class="receipt" id="receipt" aria-label="Receipt preview">
-          <h3>Receipt <span id="r-no"></span></h3>
-          <p class="meta" id="r-student"></p>
-          <ul id="r-lines"></ul>
-          <p class="none" id="r-none">Tap an item to add it to the receipt.</p>
-          <p class="total"><span>Total</span><span id="r-total"></span></p>
-          <div class="stamp" aria-hidden="true">Posted</div>
+        <button type="button" class="scene-play" id="scene-play">Pause</button>
+      </div>
+      <div class="deck" id="deck">
+        <form class="scene on" id="counter" aria-label="Cashier demo" novalidate>
+          <div class="pane win">
+            <h3>Payment collection</h3>
+            <fieldset><legend class="sr-only">Student</legend><div class="chips three"><label class="chip"><input type="radio" name="student" value="Maria Santos" checked><span>Maria Santos</span><small>Grade 7</small></label><label class="chip"><input type="radio" name="student" value="Jose Reyes"><span>Jose Reyes</span><small>Grade 9</small></label><label class="chip"><input type="radio" name="student" value="Ana Cruz"><span>Ana Cruz</span><small>Grade 4</small></label></div></fieldset>
+            <fieldset><legend class="sr-only">Paying for</legend><div class="chips four"><label class="chip"><input type="checkbox" name="item" value="Tuition fee" data-cents="120000" checked><span>Tuition fee</span><small>1,200.00</small></label><label class="chip"><input type="checkbox" name="item" value="PE uniform" data-cents="8500" checked><span>PE uniform</span><small>85.00</small></label><label class="chip"><input type="checkbox" name="item" value="Books" data-cents="14000"><span>Books</span><small>140.00</small></label><label class="chip"><input type="checkbox" name="item" value="ID card" data-cents="1500"><span>ID card</span><small>15.00</small></label></div></fieldset>
+          </div>
+          <div class="pane side">
+            <h3>Collections</h3>
+            <p class="small">Collected today</p>
+            <p class="big" id="today-total">0.00</p>
+            <p class="small" id="today" role="status"></p>
+            <ul class="kvs"><li><span>Method</span><span>Cash</span></li><li><span>Receipt roll</span><span>80mm</span></li></ul>
+          </div>
+          <div class="pane front receipt" id="receipt" aria-label="Receipt preview">
+            <h3>Receipt <span id="r-no"></span></h3>
+            <p class="meta" id="r-student"></p>
+            <ul id="r-lines"></ul>
+            <p class="none" id="r-none">Tap an item to add it to the receipt.</p>
+            <p class="total"><span>Total</span><span id="r-total"></span></p>
+            <button class="btn btn-post" type="submit" id="post">Post payment</button>
+            <div class="stamp" aria-hidden="true">Posted</div>
+          </div>
+        </form>
+
+        <div class="scene" role="group" aria-label="Enrollment demo" inert>
+          <div class="pane win">
+            <h3>Online applications</h3>
+            <ul class="rows" id="apps"></ul>
+          </div>
+          <div class="pane side">
+            <h3>Enrollment</h3>
+            <p class="small">Waiting for approval</p>
+            <p class="big" id="apps-pending">3</p>
+            <p class="small">Parents apply from your school’s own link or QR code.</p>
+          </div>
+          <div class="pane front">
+            <h3>Log in details</h3>
+            <p class="small" id="login-none">Approve an application to create the student’s log in.</p>
+            <dl class="creds" id="login-made" role="status" hidden><dt>Student</dt><dd id="made-name"></dd><dt>Username (LRN)</dt><dd id="made-lrn"></dd><dt>Temporary password</dt><dd id="made-pass"></dd></dl>
+          </div>
+        </div>
+
+        <div class="scene" role="group" aria-label="Classes and files demo" inert>
+          <div class="pane win">
+            <h3>Grade 7 timetable</h3>
+            <div class="week"><b>Mon</b><b>Tue</b><b>Wed</b><b>Thu</b><b>Fri</b><span class="s1">Math</span><span class="s2">Science</span><span class="s1">Math</span><span class="s3">English</span><span class="s1">Math</span><span class="s3">English</span><span class="s4">Filipino</span><span class="s2">Science</span><span class="s4">Filipino</span><span class="s2">Science</span></div>
+          </div>
+          <div class="pane side">
+            <h3>Grades</h3>
+            <ul class="kvs"><li><span>Student</span><span>Q1 Q2</span></li><li><span>Maria</span><span>91 93</span></li><li><span>Jose</span><span>88 90</span></li><li><span>Ana</span><span>95 94</span></li></ul>
+          </div>
+          <div class="pane front">
+            <h3>File Management</h3>
+            <ul class="rows" id="demo-files"></ul>
+            <button class="btn btn-post" type="button" id="demo-upload">Upload a sample file</button>
+            <p class="small" id="demo-files-note" role="status"></p>
+          </div>
         </div>
       </div>
-      <button class="btn btn-post" type="submit" id="post">Post payment</button>
-      <p class="today" id="today" role="status"></p>
-    </form>
+    </div>
   </div>
 </section>
 
@@ -301,6 +338,7 @@
 
 <script type="module" src="js/cube.js"></script>
 <script type="module" src="js/main.js"></script>
+<script type="module" src="js/showcase.js"></script>
 <script type="module" src="js/tour.js"></script>
 <script type="module" src="js/covers.js"></script>
 </body>
