@@ -1,4 +1,5 @@
 // Every .stage on the page: drag, click or arrow keys turn its cube; on release it settles on the nearest side.
+// The landing page's cube also turns by itself, unless the visitor asked for reduced motion.
 const REST = { x: -22, y: -32 }; // the angle the logo sits at: front face plus a little of two others
 
 for (const stage of document.querySelectorAll(".stage")) {
@@ -17,6 +18,19 @@ for (const stage of document.querySelectorAll(".stage")) {
     y = Math.round((y - REST.y) / 90) * 90 + REST.y;
     draw();
   };
+
+  const auto = stage.closest(".hero") && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (auto) {
+    stage.classList.add("spin");
+    let last;
+    const turn = (now) => {
+      const passed = Math.min(now - (last ?? now), 100); // a tab left in the background does not jump ahead
+      last = now;
+      if (!from?.moved) { y += passed * 0.03; x += (REST.x - x) * 0.04; draw(); } // one turn in 12 seconds
+      requestAnimationFrame(turn);
+    };
+    requestAnimationFrame(turn);
+  }
 
   stage.addEventListener("pointerdown", (e) => {
     from = { px: e.clientX, py: e.clientY, x, y, moved: false };
@@ -39,6 +53,7 @@ for (const stage of document.querySelectorAll(".stage")) {
     dragged = from.moved;
     from = null;
     stage.classList.remove("dragging");
+    if (auto) return; // the turning cube just carries on from where it was left
     if (clicked) { y += 360; draw(); } else settle();
   };
   stage.addEventListener("pointerup", release);
