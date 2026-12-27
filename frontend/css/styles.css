@@ -240,3 +240,10 @@ footer a, #signup-form .auth-hint a { color: inherit; text-decoration: underline
 .contact a:hover { border-color: var(--gold); }
 .contact svg { flex: none; }
 footer .legal { margin: 0; padding-top: 1.5rem; border-top: 1px solid var(--line); text-align: center; }
+
+/* landing page type: heavy capitals for headings, Satoshi for everything else */
+.landing { --font: "Satoshi", "Outfit", system-ui, sans-serif; font-weight: 400; }
+.landing h1, .landing h2:not(dialog h2) { font-family: "Clash Grotesk", "Outfit", system-ui, sans-serif; font-weight: 700; text-transform: uppercase; letter-spacing: -.01em; }
+.landing h1 { line-height: 1; }
+.landing h1 span { display: block; width: fit-content; color: transparent; background: linear-gradient(90deg, #ffd6f6, #ff5fc0); background-clip: text; -webkit-background-clip: text; }
+html[data-theme="light"] .landing h1 span { background-image: linear-gradient(90deg, #7b2fd0, #c4127f); }
