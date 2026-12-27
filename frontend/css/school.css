@@ -240,3 +240,10 @@ html[data-theme="dark"] .tt-bar input[type="date"] { background: var(--card); co
 .dl-types .btn { min-height: 52px; justify-content: flex-start; gap: .9rem; padding-inline: 1.25rem; font-size: 1.05rem; }
 .dl-types .btn[hidden] { display: none; }
 .ft { width: 34px; height: 34px; flex: none; }
+
+/* File Management */
+.fl-upload { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: .75rem; align-items: end; margin-top: .9rem; }
+.fl-upload input[type="file"] { width: 100%; }
+meter[aria-labelledby="fl-space"] { width: 100%; }
+.fl-name { overflow-wrap: anywhere; }
+@media (max-width: 760px) { .fl-upload { grid-template-columns: 1fr; } }

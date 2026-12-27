@@ -3,11 +3,12 @@ import { api, ApiError } from "./api.js";
 import { lockDialog } from "./dialogs.js";
 import { GRADES, setGrade, nameParts } from "./grades.js";
 import { bars, icon, statCards } from "./charts.js";
-import { $, el, plural, drawNav, soonCard, setHead, kv } from "./portal-kit.js";
+import { $, el, plural, drawNav, soonCard, setHead, kv, announce } from "./portal-kit.js";
 import { startBell } from "./notifications.js";
 import { inOrder } from "./names.js";
 import { childPicker } from "./kids.js";
 import { staffChat } from "./chat.js";
+import { makeFiles } from "./files.js";
 import { showCredentials } from "./credentials.js";
 import { makeApplications } from "./applications.js";
 import { detailsButton } from "./student-details.js";
@@ -19,6 +20,7 @@ const VIEWS = {
   students: { title: "Student Records", sub: "Add, update and manage student profiles", icon: "users" },
   documents: { title: "Student Documents", sub: "Manage submitted requirements and files", icon: "folder", soon: "Student Documents is not built yet. It will keep each student's submitted requirements and files." },
   transfer: { title: "Student Transfer", sub: "Process incoming and outgoing transfers", icon: "swap", soon: "Student Transfer is not built yet. Until then, set a leaving student to Inactive on Student Records." },
+  files: { title: "File Management", sub: "Upload and download school files", icon: "folder" },
   announcements: { title: "Announcements", sub: "View school announcements", icon: "bell", soon: "Announcements are not built yet. Notices from your school will appear here." },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
@@ -28,6 +30,7 @@ const gradeOf = (s) => s.grade || "No grade";
 const byNumber = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 
 const chat = staffChat();
+const files = makeFiles({ say: (m) => announce(m) });
 let refreshBell = () => {}; // set once the registrar is signed in
 const applications = makeApplications({ say: (m) => announce(m), onChange: () => refreshBell(), onApproved: async () => { students = await api("GET", "/portal/registrar/students/"); } });
 const registration = registrationLink({ say: (m) => announce(m) });
@@ -160,11 +163,6 @@ $("rg-form").addEventListener("submit", async (e) => {
   await show();
   announce(`Saved changes to ${body.first_name} ${body.last_name}`);
 });
-function announce(msg) {
-  let t = $("rg-toast");
-  if (!t) { t = el("div", { class: "toast", id: "rg-toast", role: "status", "aria-live": "polite" }); document.body.append(t); }
-  t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 3500);
-}
 
 /* ---------- add parent: the same form as the school admin's ---------- */
 const kidsSearch = el("input", { id: "u-kids-q", type: "search", autocomplete: "off", placeholder: "For example: Santos or 123456789012" });
@@ -219,7 +217,8 @@ async function show() {
   $("walk-in").hidden = !["students", "enrollment"].includes(current);
   if (["dashboard", "students", "enrollment"].includes(current)) students = await api("GET", "/portal/registrar/students/");
   if (current === "enrollment") await Promise.all([applications.reload(), api("GET", "/applications/link/").then(registration.set)]);
-  $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, students: studentsView, enrollment: enrollmentView, profile }[current]()));
+  if (current === "files") await files.reload();
+  $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, students: studentsView, enrollment: enrollmentView, files: () => [files.root], profile }[current]()));
 }
 
 export async function startRegistrar(user) {

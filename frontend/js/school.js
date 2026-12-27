@@ -12,6 +12,7 @@ import { makeAcademics } from "./academics.js";
 import { setSection } from "./sections.js";
 import { childPicker } from "./kids.js";
 import { staffChat } from "./chat.js";
+import { makeFiles } from "./files.js";
 import { makeApplications } from "./applications.js";
 import { openDetails } from "./student-details.js";
 import { loadReports } from "./reports.js";
@@ -46,6 +47,7 @@ const VIEWS = {
   enrollment: { title: "Enrollment", sub: "Applications and admissions", icon: "clipboard" },
   attendance: { title: "Attendance", sub: "Student and teacher attendance", icon: "calendar", soon: "Attendance is not built yet. It will record who was present each day, for students and for teachers.", go: ["students", "See students"] },
   reports: { title: "Reports", sub: "Student, academic and financial reports", icon: "chart" },
+  files: { title: "File Management", sub: "Upload and download school files", icon: "folder" },
   settings: { title: "Settings", sub: "School profile, accounts and permissions", icon: "gear" },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
@@ -63,6 +65,7 @@ async function loadCore() {
 }
 // Each section loads what it shows every time it opens, so cashiers' new receipts appear without a reload.
 const LOADERS = {
+  files: () => files.reload(),
   dashboard: async () => { [state.summary, state.latest] = await Promise.all([api("GET", "/school/summary/"), api("GET", "/school/payments/?limit=6"), loadCore()]); },
   students: async () => { [state.students, state.academics] = await Promise.all([api("GET", "/school/students/"), api("GET", "/school/academics/"), loadCore()]); }, // shortcut: whole list, add paging when a school has thousands of students
   staff: loadCore,
@@ -137,6 +140,7 @@ function loadFailed(e) {
 
 /* ---------- sections ---------- */
 const chat = staffChat();
+const files = makeFiles({ say: (m) => toast(m) });
 let refreshBell = () => {}; // set once the signed-in role is known to have the bell
 const applications = makeApplications({
   say: (m) => toast(m),
@@ -317,6 +321,7 @@ function renderSoon() {
 }
 
 const RENDERS = {
+  files: () => { if (!files.root.isConnected) $("view-files").append(files.root); },
   dashboard: renderDashboard, students: renderStudents, staff: renderStaff, finance: renderFinance, settings: renderSettings, profile: renderProfile,
   enrollment: () => { if (!applications.root.isConnected) $("view-enrollment").append(applications.root); }, attendance: renderSoon, academics: () => academics.render(), reports: () => {},
 };

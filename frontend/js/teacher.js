@@ -4,6 +4,8 @@ import { bars, icon, statCards } from "./charts.js";
 import { DAYS, keepFresh, span, weekGrid } from "./timetable.js";
 import { inOrder } from "./names.js";
 import { staffChat } from "./chat.js";
+import { makeFiles } from "./files.js";
+import { announce } from "./portal-kit.js";
 import { detailsButton } from "./student-details.js";
 
 const $ = (id) => document.getElementById(id);
@@ -26,6 +28,7 @@ const VIEWS = {
   attendance: { title: "Attendance", sub: "Record and manage student attendance", icon: "check", soon: "Attendance is not built yet. It will let you mark who is present in each class, every day." },
   grades: { title: "Grades", sub: "Encode grades for the subjects you teach", icon: "clipboard" },
   schedule: { title: "Class Schedule", sub: "View teaching schedule", icon: "calendar" },
+  files: { title: "File Management", sub: "Upload and download school files", icon: "folder" },
   announcements: { title: "Announcements", sub: "View school announcements", icon: "bell", soon: "Announcements are not built yet. Notices from your school will appear here." },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
@@ -48,6 +51,7 @@ const byGrade = () => {
 };
 
 const chat = staffChat();
+const files = makeFiles({ say: (m) => announce(m) });
 
 function dashboard() {
   queueMicrotask(chat.start); // after the box is on the page
@@ -234,7 +238,8 @@ async function show() {
   if (current === "classes") mine = await api("GET", "/portal/teacher/my-classes/");
   if (current === "grades") classes = await api("GET", "/portal/teacher/classes/");
   if (current !== (VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard")) return; // moved on while loading
-  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, classes: classesView, students: studentsView, schedule, grades: gradesView, profile }[current]()));
+  if (current === "files") await files.reload();
+  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, classes: classesView, students: studentsView, schedule, grades: gradesView, files: () => [files.root], profile }[current]()));
 }
 
 export async function startTeacher(user) {

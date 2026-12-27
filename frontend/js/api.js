@@ -30,9 +30,10 @@ async function csrfToken() {
 
 async function send(method, path, body) {
   const headers = {};
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const form = body instanceof FormData; // a file upload: the browser writes its own Content-Type
+  if (body !== undefined && !form) headers["Content-Type"] = "application/json";
   if (method !== "GET") headers["X-CSRFToken"] = await csrfToken();
-  return fetch(API_BASE + path, { method, headers, credentials: "same-origin", body: body === undefined ? undefined : JSON.stringify(body) });
+  return fetch(API_BASE + path, { method, headers, credentials: "same-origin", body: body === undefined || form ? body : JSON.stringify(body) });
 }
 
 let refreshing = null;
@@ -45,12 +46,27 @@ export async function api(method, path, body) {
   finally { done(); }
 }
 
-async function request(method, path, body) {
+/** A file from the API, as a Blob. */
+export async function apiFile(path) {
+  const done = hold();
+  try {
+    const res = await authed("GET", path);
+    if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+    return await res.blob();
+  } finally { done(); }
+}
+
+async function authed(method, path, body) {
   let res = await send(method, path, body);
   if (res.status === 401 && !path.startsWith("/auth/")) {
     if ((await refresh()).ok) res = await send(method, path, body);
   }
   syncClock(res.headers.get("Date"));
+  return res;
+}
+
+async function request(method, path, body) {
+  const res = await authed(method, path, body);
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (res.status === 403 && data?.code === "password_change_required" && !location.pathname.endsWith("change-password.html")) location.replace("change-password.html");
   if (!res.ok) throw new ApiError(res.status, data);

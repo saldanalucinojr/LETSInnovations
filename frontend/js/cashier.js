@@ -9,6 +9,7 @@ import { lockDialog } from "./dialogs.js";
 import { area, bars, icon, pie, statCards } from "./charts.js";
 import { downloadDocx, downloadPdf, downloadXlsx } from "./export.js";
 import { staffChat } from "./chat.js";
+import { makeFiles } from "./files.js";
 import { detailsButton } from "./student-details.js";
 
 const CATEGORIES = ["Tuition Fee", "Enrollment Fee", "Registration Fee", "Miscellaneous Fee", "Science Laboratory Fee", "Computer Laboratory Fee", "Library Fee", "Medical Fee", "Student ID Fee", "Student Insurance", "School Development Fee", "Technology Fee", "Guidance Fee", "Sports Fee", "Internet Fee", "School Uniform", "PE Uniform", "Textbooks", "Learning Modules", "School Supplies", "School Activities", "Graduation Fee", "Recognition Fee", "Educational Field Trip", "School Transportation", "School Publication Fee", "Competition Fee", "Other"];
@@ -76,6 +77,7 @@ const VIEWS = {
   students: { title: "Student Accounts", sub: "Search students and see what each has paid", icon: "search" },
   fees: { title: "Fee Management", sub: "View tuition fees and payment schedules", icon: "wallet", soon: "Fee Management is not built yet. It will hold your tuition fees and payment schedules. Until then, enter the amount on Payment Collection.", go: ["pay", "Open Payment Collection"] },
   report: { title: "Reports", sub: "Pick a date, view the details, print or download", icon: "clipboard" },
+  files: { title: "File Management", sub: "Upload and download school files", icon: "folder" },
   announcements: { title: "Announcements", sub: "View school announcements", icon: "bell", soon: "Announcements are not built yet. Notices from your school will appear here.", go: ["dash", "Back to the dashboard"] },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
@@ -87,6 +89,7 @@ function setView(v) {
   if (location.hash.slice(1) !== v) history.replaceState(null, "", `#${v}`);
   render();
   if (v === "report") startReportDates();
+  if (v === "files") { if (!files.root.isConnected) $("view-files").append(files.root); files.reload(); }
 }
 addEventListener("hashchange", () => setView(location.hash.slice(1)));
 
@@ -114,6 +117,7 @@ function renderHead() {
 /* ---------- dashboard ---------- */
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const chat = staffChat();
+const files = makeFiles({ say: (m) => toast(m) });
 
 function renderDash() {
   if (!chat.isConnected) $("view-dash").append(chat);

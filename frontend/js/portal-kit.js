@@ -41,6 +41,13 @@ export function drawNav(views, current) {
 export const soonCard = (v) => [el("section", { class: "panel soon-card" },
   el("h2", {}, `${v.title} is coming`), el("p", {}, v.soon), el("a", { class: "btn btn-outline", href: "#dashboard" }, "Back to the dashboard"))];
 
+/** A short message at the bottom of a portal page. */
+export function announce(msg) {
+  let t = $("portal-toast");
+  if (!t) { t = el("div", { class: "toast", id: "portal-toast", role: "status", "aria-live": "polite" }); document.body.append(t); }
+  t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 3500);
+}
+
 export function setHead(title, sub) {
   $("title").textContent = title;
   $("subtitle").textContent = sub;
