@@ -1,5 +1,5 @@
 /* Log in / Create account dialog */
-#login { --a: #11786d; --a-dark: #0d5f56; --a-ink: #eaf6f3; --soft: #b4c4c2; width: min(420px, 100% - 1.5rem); max-height: calc(100svh - 1.5rem); overflow-y: auto; padding: 3rem 1.5rem 1.5rem; border-radius: 20px; }
+#login { --a: #11786d; --a-dark: #0d5f56; --a-ink: #eaf6f3; --soft: #b4c4c2; width: min(880px, 100% - 1.5rem); max-height: calc(100svh - 1.5rem); overflow-y: auto; padding: 3rem 1.5rem 1.5rem; border-radius: 20px; }
 #login .close { position: absolute; top: .6rem; right: .6rem; width: 40px; height: 40px; background: none; border: 0; border-radius: 50%; font-size: 1.6rem; line-height: 1; color: var(--a-ink); cursor: pointer; }
 #login .close:hover { background: rgba(255, 255, 255, .12); }
 
@@ -29,8 +29,20 @@
 .status.ok { color: var(--a-ink); }
 
 /* register school: landscape, two columns side by side */
-#login:has(#panel-signup:not([hidden])) { width: min(880px, 100% - 1.5rem); }
-#login:has(#signup-done:not([hidden])) { width: min(420px, 100% - 1.5rem); }
+/* Log in and Register school share one window size, so switching tabs moves nothing */
+#login[open] { display: grid; grid-template: auto 1fr / minmax(0, 1fr); height: calc(100svh - 1.5rem); scrollbar-gutter: stable; }
+.auth-panel { grid-area: 2 / 1; }
+#panel-login { place-self: safe center; width: min(400px, 100%); }
+/* room for the whole register form: the hidden tab keeps its space and sets the height */
+@media (min-width: 761px) and (min-height: 830px) {
+  #login[open] { height: fit-content; scrollbar-gutter: auto; }
+  .auth-panel[hidden] { display: block; visibility: hidden; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .auth-panel:not([hidden]) { animation: auth-in .2s ease-out; }
+  @keyframes auth-in { from { opacity: 0; } }
+}
+#login:has(#signup-done:not([hidden])) { width: min(420px, 100% - 1.5rem); height: fit-content; }
 #signup-form { grid-template-columns: 2fr 3fr; column-gap: 2rem; align-items: start; }
 #signup-form fieldset { display: grid; gap: 1.1rem; min-width: 0; margin: 0; padding: 0; border: 0; }
 #signup-form legend { width: 100%; padding: 0 0 .5rem; margin-bottom: 1rem; border-bottom: 1px solid rgba(255, 255, 255, .18); font-size: 1.1rem; font-weight: 700; color: var(--a-ink); }
