@@ -42,7 +42,7 @@ function dashboard() {
     { icon: "users", tone: 2, label: "Active students", value: String(active.length), caption: "On the school's records" },
     { icon: "ban", tone: 4, label: "Inactive", value: String(students.length - active.length), caption: "Left or not enrolled now" },
     { icon: "cap", tone: 1, label: "Grade levels", value: String(map.size), caption: "Among active students" },
-    { icon: "clipboard", tone: 3, label: "Missing details", value: String(students.filter((s) => !s.grade || !s.guardian_name || !s.guardian_phone).length), caption: "No grade or guardian on file" },
+    { icon: "clipboard", tone: 3, label: "Missing details", value: String(students.filter((s) => !s.grade || !s.guardian_name).length), caption: "No grade or guardian on file" },
   ]);
   const chart = el("div");
   bars(chart, [...map].sort((a, b) => byNumber(a[0], b[0])).map(([label, value]) => ({ label, value })), (n) => plural(n, "student"));

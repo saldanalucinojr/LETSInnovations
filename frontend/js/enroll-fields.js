@@ -34,7 +34,7 @@ export const GROUPS = [
     { name: "mother_phone", label: "Mother's phone", ...PHONE },
     { name: "guardian_name", label: "Guardian's name", max: 150, required: true, core: true },
     { name: "guardian_relationship", label: "Relationship to student", max: 50, required: true, hint: "For example: mother or uncle" },
-    { name: "guardian_phone", label: "Guardian's phone", ...PHONE, required: true, core: true },
+    { name: "guardian_phone", label: "Guardian's phone", ...PHONE, core: true },
   ]],
 ];
 export const DOCUMENTS = ["PSA birth certificate", "Report card (Form 138)", "Certificate of good moral character", "ID photo"];

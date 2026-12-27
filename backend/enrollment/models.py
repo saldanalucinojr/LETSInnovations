@@ -64,7 +64,7 @@ class Application(EnrollmentInfo):
     grade = models.CharField(max_length=50)
     contact_number = models.CharField(max_length=40)
     guardian_name = models.CharField(max_length=150)
-    guardian_phone = models.CharField(max_length=40)
+    guardian_phone = models.CharField(max_length=40, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     reason = models.CharField(max_length=300, blank=True, default="")
     decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")

@@ -65,9 +65,13 @@ class PublicFormTests(EnrollmentTestCase):
             self.assertEqual(self.send(school).status_code, 403)
         self.assertEqual(Application.objects.count(), 0)
 
+    def test_the_guardian_phone_is_optional(self):
+        self.assertEqual(self.send(guardian_phone="").status_code, 201)
+        self.assertEqual(Application.objects.get().guardian_phone, "")
+
     def test_bad_input_is_refused(self):
         for bad in ({"consent": False}, {"consent_name": ""}, {"lrn": "123"}, {"lrn": ""}, {"birth_date": "2999-01-01"}, {"birth_date": "1800-01-01"}, {"grade": "Grade 99"},
-                    {"last_name": ""}, {"guardian_phone": ""}, {"contact_number": "abc"}, {"kind": "Transferee"}):
+                    {"last_name": ""}, {"guardian_phone": "call me"}, {"contact_number": "abc"}, {"kind": "Transferee"}):
             r = self.send(**bad)
             self.assertEqual(r.status_code, 400, bad)
             self.assertIn(next(iter(bad)) if "kind" not in bad else "previous_school", r.json())

@@ -2,6 +2,7 @@
 import { api } from "./api.js";
 import { GRADES } from "./grades.js";
 import { DAYS, span, weekGrid } from "./timetable.js";
+import { today } from "./time.js";
 
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
@@ -63,15 +64,22 @@ export function makeAcademics(h) {
     inputs[0].input.focus();
   }
 
+  // The school years to pick from: this year's and the five after it, minus those already added. The server refuses past ones.
+  const yearOptions = (own) => {
+    const first = Number(today().slice(0, 4)), taken = new Set(data.years.map((y) => y.name));
+    const names = Array.from({ length: 6 }, (_, i) => `${first + i}-${first + i + 1}`).filter((n) => !taken.has(n));
+    return [...new Set(own ? [own, ...names] : names)].sort().map((n) => [n, n]);
+  };
+
   const addYear = () => openForm({
     title: "Add school year", submit: "Add school year",
-    fields: [{ key: "name", label: "School year", what: "the school year, for example 2026-2027", placeholder: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`, required: true },
+    fields: [{ key: "name", label: "School year", what: "the school year", type: "select", options: yearOptions(), value: yearOptions()[0]?.[0], required: true },
       { key: "is_current", label: "Make this the current school year", type: "check", value: !data.years.length }],
     save: async (v) => { const y = await api("POST", "/school/academics/years/", v); yearId = y.id; toast(`School year ${y.name} added`); },
   });
   const editYear = (y) => openForm({
     title: "Edit school year", submit: "Save changes",
-    fields: [{ key: "name", label: "School year", what: "the school year", value: y.name, required: true },
+    fields: [{ key: "name", label: "School year", what: "the school year", type: "select", options: yearOptions(y.name), value: y.name, required: true },
       { key: "is_current", label: "Make this the current school year", type: "check", value: y.is_current }],
     save: async (v) => { await api("PATCH", `/school/academics/years/${y.id}/`, v); toast("School year saved"); },
   });

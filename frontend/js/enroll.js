@@ -30,14 +30,23 @@ function drawConsent() {
     : `I agree that ${school} may collect and use the information in this form to process my registration.`;
 }
 
-// A walk-in can be given up: back to the page the staff came from, or to Enrollment if the form was opened directly.
+// Asked only when something was typed. Built here so it looks like the rest of the site, not like the browser's own box.
+function confirmLeave(leave) {
+  const stay = el("button", { class: "btn btn-outline", type: "button", autofocus: true, onclick: () => dialog.close() }, "Keep filling in");
+  const dialog = el("dialog", { class: "en-leave", "aria-labelledby": "en-leave-title", onclose: () => dialog.remove() }, el("form", { method: "dialog" },
+    el("h2", { id: "en-leave-title" }, "Leave this registration?"),
+    el("p", {}, "You have not sent it yet. The details you typed will be lost."),
+    el("div", { class: "dlg-actions" }, stay, el("button", { class: "btn btn-danger", type: "button", onclick: () => { dialog.close(); leave(); } }, "Leave and discard"))));
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+// The form can be given up: back to the page the person came from. Opened directly, staff go to Enrollment and families to the home page.
 function addCancel() {
   let typed = false;
   $("en-form").addEventListener("input", () => { typed = true; });
-  const cancel = el("button", { class: "btn btn-outline", type: "button", onclick: () => {
-    if (typed && !confirm("Leave this form? What you typed will be lost.")) return;
-    if (history.length > 1) history.back(); else location.assign(home);
-  } }, "Cancel");
+  const leave = () => { if (history.length > 1) history.back(); else location.assign(walkIn ? home : "index.html"); };
+  const cancel = el("button", { class: "btn btn-outline", type: "button", onclick: () => (typed ? confirmLeave(leave) : leave()) }, "Cancel");
   const submit = $("en-submit"), actions = el("div", { class: "en-actions" });
   submit.replaceWith(actions);
   actions.append(submit, cancel);
@@ -51,7 +60,7 @@ function start() {
   fields.inputs.birth_date.max = today();
   fields.inputs.birth_date.addEventListener("input", drawConsent);
   drawConsent();
-  if (walkIn) addCancel();
+  addCancel();
   $("en-form").hidden = false;
 }
 

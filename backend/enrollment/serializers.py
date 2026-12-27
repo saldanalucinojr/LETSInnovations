@@ -65,7 +65,7 @@ class ApplicationFields(InfoFields):
     contact_number = phone_field(required=True)
     guardian_name = serializers.CharField(max_length=150)
     guardian_relationship = serializers.CharField(max_length=50)
-    guardian_phone = phone_field(required=True)
+    guardian_phone = phone_field()
 
     def validate(self, data):
         now = lambda k: data.get(k, getattr(self.instance, k, ""))

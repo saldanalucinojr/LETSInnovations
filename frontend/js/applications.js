@@ -111,12 +111,12 @@ export function makeApplications({ say, sections = null, onApproved = () => {}, 
         pending.length ? table("Pending applications", ["Student", "Transaction no.", "Grade", "Guardian", "Sent", ""], pending.map((a) => el("tr", {},
           el("td", {}, el("span", { class: "u-name" }, a.name), el("span", { class: "u-email" }, a.kind)),
           el("td", { "data-label": "Transaction no." }, a.transaction_no),
-          el("td", { "data-label": "Grade" }, a.grade), el("td", { "data-label": "Guardian" }, `${a.guardian_name}, ${a.guardian_phone}`), el("td", { "data-label": "Sent" }, date(a.created_at)),
+          el("td", { "data-label": "Grade" }, a.grade), el("td", { "data-label": "Guardian" }, [a.guardian_name, a.guardian_phone].filter(Boolean).join(", ")), el("td", { "data-label": "Sent" }, date(a.created_at)),
           el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Review ${a.name}`, onclick: () => review(a.id) }, "Review"))))))
           : el("p", {}, allPending.length ? "No pending application matches. Check what you typed. If it was already approved, look for the student by name or LRN in the student list." : "No applications are waiting. They appear here when someone sends your school's registration form.")),
       rejected.length ? el("section", { class: "panel", "aria-labelledby": "ap-rejected" }, el("div", { class: "panel-head" }, el("h2", { id: "ap-rejected" }, "Rejected"), el("span", { class: "panel-note" }, `${words.length ? count(rejected, allRejected) : plural(allRejected.length, "application")}, deleted after 7 days`)),
         table("Rejected applications", ["Student", "Transaction no.", "Grade", "Reason", "Rejected"], rejected.map((a) => el("tr", {},
-          el("td", {}, el("span", { class: "u-name" }, a.name), el("span", { class: "u-email" }, a.guardian_phone)), el("td", { "data-label": "Transaction no." }, a.transaction_no), el("td", { "data-label": "Grade" }, a.grade), el("td", { "data-label": "Reason" }, a.reason),
+          el("td", {}, el("span", { class: "u-name" }, a.name), el("span", { class: "u-email" }, a.guardian_phone || a.contact_number)), el("td", { "data-label": "Transaction no." }, a.transaction_no), el("td", { "data-label": "Grade" }, a.grade), el("td", { "data-label": "Reason" }, a.reason),
           el("td", { "data-label": "Rejected" }, date(a.decided_at), el("span", { class: "u-email" }, a.decided_by)))))) : "");
   }
   async function reload() { list = await api("GET", "/applications/"); draw(); onChange(); }
