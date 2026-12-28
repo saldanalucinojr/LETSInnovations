@@ -2,6 +2,7 @@ from django.db import transaction
 
 from accounts.models import User
 from accounts.services import record_event
+from cashier.models import Student
 
 from . import selectors
 from .models import Grade, Section, SectionSubject, SchoolYear, Subject, TimetableSlot
@@ -192,3 +193,10 @@ def set_grade(*, actor, link, student, quarter, score):
     grade, _ = Grade.objects.update_or_create(student=student, section_subject=link, quarter=quarter,
                                               defaults={"score": score, "school_id": link.school_id})
     return grade
+
+
+def add_students(*, actor, section, students):
+    """Seat students in a section; one already in another section moves. Returns how many changed."""
+    added = Student.objects.filter(pk__in=[s.pk for s in students]).exclude(section=section).update(section=section)
+    record_event(actor, f"{added} students were added to {section.grade_level} {section.name} at {actor.school.name}", actor.school)
+    return added

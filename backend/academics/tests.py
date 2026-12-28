@@ -410,3 +410,20 @@ class CopyYearTests(AcademicsTestCase):
         theirs = self.year("2027-2028", self.client_b)
         self.assertEqual(self.copy(theirs, self.client_b).status_code, 400)
         self.assertEqual(Section.objects.count(), 1)
+
+
+class SectionStudentTests(AcademicsTestCase):
+    def test_add_several_students_of_the_grade_only(self):
+        y = self.year()
+        sid = self.post("sections/", {"school_year": y, "grade_level": "Grade 7", "name": "Rose"}).json()["id"]
+        make = lambda school, no, grade: Student.objects.create(school=school, student_no=no, name=f"Kid {no}", grade=grade)
+        one, two = make(self.school_a, "1", "Grade 7"), make(self.school_a, "2", "Grade 7")
+        older, other = make(self.school_a, "3", "Grade 8"), make(self.school_b, "4", "Grade 7")
+        url = f"sections/{sid}/students/"
+        for bad in ([one.pk, older.pk], [other.pk], []):
+            self.assertEqual(self.post(url, {"students": bad}).status_code, 400, bad)
+        self.assertFalse(Student.objects.filter(section_id=sid).exists())
+        self.assertEqual(self.post(url, {"students": [one.pk]}, self.client_b).status_code, 404)
+        r = self.post(url, {"students": [one.pk, two.pk]})
+        self.assertEqual((r.status_code, r.json()["added"]), (200, 2))
+        self.assertEqual(set(Student.objects.filter(section_id=sid).values_list("pk", flat=True)), {one.pk, two.pk})

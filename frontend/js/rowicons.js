@@ -2,7 +2,7 @@
 // The words stay as the tooltip and the aria-label stays as the accessible name, so nothing is lost for keyboard or screen reader users.
 import { icon } from "./charts.js";
 
-const ICONS = { "Add admin": "userplus", "Edit": "edit", "Reset password": "key", "Suspend": "pause", "Reactivate": "play", "Remove": "trash", "Void": "ban", "Receipt": "receipt", "View and print": "receipt", "Change plan": "tag", "Details": "clipboard" };
+const ICONS = { "Add admin": "userplus", "Edit": "edit", "Reset password": "key", "Suspend": "pause", "Reactivate": "play", "Remove": "trash", "Void": "ban", "Receipt": "receipt", "View and print": "receipt", "Change plan": "tag", "Details": "clipboard", "Add students": "userplus", "Add subjects": "book" };
 
 function iconify(btn) {
   const word = btn.textContent.trim();

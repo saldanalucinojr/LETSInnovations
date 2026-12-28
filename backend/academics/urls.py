@@ -18,6 +18,7 @@ urlpatterns = [
     path("school/academics/years/<int:pk>/copy/", views.YearCopyView.as_view(), name="academics-year-copy"),
     path("school/academics/sections/", views.SectionsView.as_view(), name="academics-sections"),
     path("school/academics/sections/<int:pk>/", views.SectionDetailView.as_view(), name="academics-section"),
+    path("school/academics/sections/<int:pk>/students/", views.SectionStudentsView.as_view(), name="academics-section-students"),
     path("school/academics/subjects/", views.SubjectsView.as_view(), name="academics-subjects"),
     path("school/academics/subjects/<int:pk>/", views.SubjectDetailView.as_view(), name="academics-subject"),
     path("school/academics/section-subjects/", views.SectionSubjectsView.as_view(), name="academics-section-subjects"),

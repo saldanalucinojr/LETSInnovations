@@ -459,6 +459,20 @@
   </form>
 </dialog>
 
+<dialog id="ac-roster-dialog" aria-labelledby="ac-roster-title">
+  <form id="ac-roster-form" method="dialog" novalidate>
+    <h2 id="ac-roster-title"></h2>
+    <p class="muted" id="ac-roster-note"></p>
+    <label class="roster-all" id="ac-roster-all-row"><input type="checkbox" id="ac-roster-all"> <span id="ac-roster-all-text"></span></label>
+    <ul class="roster" id="ac-roster-list"></ul>
+    <p class="form-error" id="ac-roster-error" role="alert"></p>
+    <div class="dlg-actions">
+      <button class="btn btn-outline" type="button" data-close>Cancel</button>
+      <button class="btn" type="submit" id="ac-roster-submit">Add students</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="confirm-dialog" aria-labelledby="confirm-title">
   <form id="confirm-form" method="dialog">
     <h2 id="confirm-title"></h2>

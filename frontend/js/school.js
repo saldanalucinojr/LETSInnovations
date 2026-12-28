@@ -340,7 +340,7 @@ const RENDERS = {
 };
 
 /* ---------- dialogs ---------- */
-["user-dialog", "download-dialog", "confirm-dialog", "ac-dialog", "ac-sub-dialog"].forEach((id) => lockDialog($(id)));
+["user-dialog", "download-dialog", "confirm-dialog", "ac-dialog", "ac-sub-dialog", "ac-roster-dialog"].forEach((id) => lockDialog($(id)));
 
 function ask(title, text, ok, safe = false) { // safe: it removes nothing, so the button is not red
   return new Promise((resolve) => {

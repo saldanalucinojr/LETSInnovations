@@ -197,7 +197,7 @@ export function makeAcademics(h) {
     const sectionOnly = ttFilter.startsWith("s:") ? Number(ttFilter.slice(2)) : null;
     const links = yearSections().filter((s) => !sectionOnly || s.id === sectionOnly || p?.section === s.id)
       .flatMap((s) => s.subjects.map((l) => [String(l.id), `${secLabel(s)}: ${l.subject_name}${l.teacher_name ? ` (${l.teacher_name})` : ""}`]));
-    if (!links.length) return toast("Put a subject in a section first, from the Subjects button on a section.");
+    if (!links.length) return toast("Put a subject in a section first, from the Add subjects button on a section.");
     openForm({
       title: p ? "Edit period" : "Add period", submit: p ? "Save changes" : "Add period",
       fields: [
@@ -263,6 +263,52 @@ export function makeAcademics(h) {
   }
   const manageSubjects = (s) => { openSection = s.id; $("ac-sub-error").textContent = ""; problems.links = ""; picked.links.clear(); renderSectionSubjects(); $("ac-sub-dialog").showModal(); };
 
+  /* ---------- putting several students of the grade into a section ---------- */
+  const rosterBoxes = () => [...$("ac-roster-list").querySelectorAll("input")];
+  const countRoster = () => {
+    const n = rosterBoxes().filter((b) => b.checked).length;
+    $("ac-roster-submit").disabled = !n;
+    $("ac-roster-submit").textContent = n ? `Add ${plural(n, "student")}` : "Add students";
+  };
+  async function addStudents(s) {
+    let all;
+    try { all = await api("GET", "/school/students/"); } catch (e) { return toast(e instanceof ApiError ? e.message : "Could not reach the server. Try again."); }
+    const here = all.filter((x) => x.section === s.id).length;
+    // Students still waiting for a section come first; ticking one from another section moves them.
+    const rows = all.filter((x) => x.grade === s.grade_level && x.section !== s.id && x.status !== "Inactive")
+      .sort((a, b) => !!a.section - !!b.section || a.name.localeCompare(b.name));
+    const waiting = rows.filter((x) => !x.section).length;
+    $("ac-roster-title").textContent = `Add students to ${secLabel(s)}`;
+    $("ac-roster-note").textContent = rows.length ? `${plural(here, "student")} in this section now. Tick the ${s.grade_level} students to add.`
+      : `${plural(here, "student")} in this section now. There are no other ${s.grade_level} students to add.`;
+    $("ac-roster-list").replaceChildren(...rows.map((x) => {
+      const box = el("input", { type: "checkbox", value: String(x.id), "data-waiting": x.section ? null : "yes" });
+      box.addEventListener("change", countRoster);
+      return el("li", {}, el("label", {}, box, el("span", {}, x.name, el("small", {}, x.section ? `Moves from ${x.section_name}` : "No section yet"))));
+    }));
+    $("ac-roster-list").hidden = !rows.length;
+    $("ac-roster-all-row").hidden = !waiting;
+    $("ac-roster-all").checked = false;
+    $("ac-roster-all-text").textContent = `Select all ${waiting} without a section`;
+    $("ac-roster-error").textContent = "";
+    countRoster();
+    $("ac-roster-form").onsubmit = async (e) => {
+      e.preventDefault();
+      const students = rosterBoxes().filter((b) => b.checked).map((b) => Number(b.value));
+      $("ac-roster-submit").disabled = true;
+      let done;
+      const ok = await commit(async () => { done = await api("POST", `/school/academics/sections/${s.id}/students/`, { students }); }, (m) => { $("ac-roster-error").textContent = m; });
+      if (!ok) return countRoster();
+      $("ac-roster-dialog").close();
+      toast(`Added ${plural(done.added, "student")} to ${secLabel(s)}`);
+    };
+    $("ac-roster-dialog").showModal();
+  }
+  $("ac-roster-all").addEventListener("change", () => {
+    rosterBoxes().forEach((b) => { if (b.dataset.waiting) b.checked = $("ac-roster-all").checked; });
+    countRoster();
+  });
+
   /* ---------- the screen ---------- */
   const actions = (...btns) => el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, ...btns));
   const btn = (label, aria, fn) => el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": aria, onclick: fn }, label);
@@ -288,7 +334,8 @@ export function makeAcademics(h) {
       el("td", { "data-label": "Subjects" }, s.subjects.length
         ? el("span", { class: "sub-chips" }, ...s.subjects.map((l) => el("span", { class: "sub-chip", title: l.teacher_name ?? "No teacher yet" }, l.subject_name, el("small", {}, l.teacher_name ?? "no teacher"))))
         : el("span", { class: "muted" }, "None yet")),
-      actions(el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Subjects and teachers of ${s.grade_level} ${s.name}`, onclick: () => manageSubjects(s) }, "Subjects"),
+      actions(btn("Add students", `Add students to ${secLabel(s)}`, () => addStudents(s)),
+        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Subjects and teachers of ${s.grade_level} ${s.name}`, onclick: () => manageSubjects(s) }, "Add subjects"),
         btn("Edit", `Edit ${s.grade_level} ${s.name}`, () => sectionForm(s)), btn("Remove", `Remove ${s.grade_level} ${s.name}`, () => removeSection(s))))));
     $("ac-sections-empty").hidden = rows.length > 0;
     pickBar("sections", $("ac-sec-bar"), $("ac-sections"), rows.map((s) => ({ id: s.id, name: secLabel(s) })), {

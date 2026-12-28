@@ -8,7 +8,7 @@ from accounts.permissions import IsParent, IsRegistrar, IsSchoolAdmin, IsStudent
 from cashier import selectors as cashier_selectors
 
 from . import selectors, services
-from .serializers import (GradeWriteSerializer, SectionSerializer, SectionSubjectSerializer, SectionSubjectWriteSerializer, SectionWriteSerializer,
+from .serializers import (GradeWriteSerializer, SectionSerializer, SectionStudentsSerializer, SectionSubjectSerializer, SectionSubjectWriteSerializer, SectionWriteSerializer,
                           SlotSerializer, SlotWriteSerializer, SubjectSerializer, SubjectWriteSerializer, YearSerializer, YearWriteSerializer)
 
 IN_USE = status.HTTP_400_BAD_REQUEST
@@ -108,6 +108,16 @@ class SectionDetailView(APIView):
         except services.InUse as e:
             return Response({"detail": str(e)}, status=IN_USE)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class SectionStudentsView(APIView):
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(request=SectionStudentsSerializer, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request, pk):
+        section = selectors.get_section_or_404(request.user.school_id, pk)
+        students = _valid(SectionStudentsSerializer, request, section=section)["students"]
+        return Response({"added": services.add_students(actor=request.user, section=section, students=students)})
 
 
 class SubjectsView(APIView):

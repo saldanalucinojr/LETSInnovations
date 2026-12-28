@@ -7,7 +7,7 @@ from rest_framework import serializers
 from . import selectors
 from decimal import Decimal
 
-from cashier.models import GRADE_LEVELS
+from cashier.models import GRADE_LEVELS, Student
 
 from .models import Section, SectionSubject, SchoolYear, Subject, TimetableSlot
 
@@ -123,6 +123,19 @@ class SectionWriteSerializer(serializers.Serializer):
         return attrs
 
 
+class SectionStudentsSerializer(serializers.Serializer):
+    """Several students to seat in one section. All must be this school's students of the section's grade level."""
+
+    students = serializers.ListField(child=serializers.IntegerField(), allow_empty=False)
+
+    def validate_students(self, value):
+        section = self.context["section"]
+        found = list(Student.objects.filter(school_id=self.context["school_id"], grade=section.grade_level, pk__in=value))
+        if len(found) != len(set(value)):
+            raise serializers.ValidationError(f"Choose {section.grade_level} students of this school.")
+        return found
+
+
 class SectionSubjectWriteSerializer(serializers.Serializer):
     section = serializers.IntegerField(required=False)
     subject = serializers.IntegerField(required=False)
@@ -198,8 +211,6 @@ class GradeWriteSerializer(serializers.Serializer):
     score = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("100"), allow_null=True)
 
     def validate(self, attrs):
-        from cashier.models import Student
-
         link = selectors.teacher_links(self.context["school_id"], self.context["teacher_id"]).filter(pk=attrs["section_subject"]).first()
         if link is None:
             raise serializers.ValidationError({"section_subject": "You do not teach this subject in this section."})
