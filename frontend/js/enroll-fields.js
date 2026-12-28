@@ -49,6 +49,7 @@ export const isSenior = (grade) => grade === "Grade 11" || grade === "Grade 12";
 export function buildFields(prefix, { onRecord = false } = {}) {
   const inputs = {}, labels = {};
   const make = (f) => {
+    if (onRecord && f.name === "kind") f = { ...f, hint: "" }; // the grade level rule is for registering only
     const id = `${prefix}-${f.name}`, required = !!f.required;
     const input = f.options
       ? el("select", { id, required }, el("option", { value: "" }, "Choose"), ...f.options.map((o) => el("option", { value: o }, o)))
@@ -61,13 +62,13 @@ export function buildFields(prefix, { onRecord = false } = {}) {
   };
   const groups = GROUPS.map(([title, fields]) => el("fieldset", { class: "ef-group" }, el("legend", {}, title), el("div", { class: "ef-grid" }, ...fields.map(make))));
   let returning = false; // an old student's own registration: they stay an old student whatever the grade level
-  // Only the choices that fit the grade level stay in the list. When one is left, it is chosen.
+  // Registering: only the choices that fit the grade level stay in the list, and a single one is chosen. A student on record: all three.
   const syncKind = (grade, changed) => {
     const fresh = !grade ? ["New student", "Transferee"] : [NEW_STUDENT_GRADES.includes(grade) ? "New student" : "Transferee"];
-    const allowed = returning ? [OLD] : onRecord ? [...fresh, OLD] : fresh;
+    const allowed = returning ? [OLD] : onRecord ? ["New student", "Transferee", OLD] : fresh;
     for (const o of inputs.kind.options) if (o.value) o.hidden = o.disabled = !allowed.includes(o.value);
     if (allowed.length === 1) inputs.kind.value = allowed[0];
-    else if (!allowed.includes(inputs.kind.value)) inputs.kind.value = onRecord && changed ? OLD : ""; // moved to another grade level, or a record that needs a second look
+    else if (!allowed.includes(inputs.kind.value)) inputs.kind.value = onRecord && changed ? OLD : ""; // nothing chosen yet, or it no longer fits
   };
   const sync = (grade = inputs.grade?.value, changed = false) => {
     syncKind(grade, changed);

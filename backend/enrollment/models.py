@@ -49,9 +49,11 @@ class EnrollmentInfo(models.Model):
 
 def kinds_for(grade, on_record=False):
     """How a student of this grade level can be registered. Someone new to the school is a new student in the first year
-    of a level and a transferee in any other. Someone already on record may also be an old student."""
+    of a level and a transferee in any other. Staff may record someone already on record as any of the three."""
     kind = EnrollmentInfo.Kind
-    return [kind.NEW if grade in NEW_STUDENT_GRADES else kind.TRANSFEREE, *([kind.OLD] if on_record else [])]
+    if on_record:
+        return [kind.NEW, kind.TRANSFEREE, kind.OLD]
+    return [kind.NEW if grade in NEW_STUDENT_GRADES else kind.TRANSFEREE]
 
 
 SHARED_FIELDS = [f.name for f in EnrollmentInfo._meta.local_fields]

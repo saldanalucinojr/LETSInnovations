@@ -472,12 +472,10 @@ class OldStudentTests(EnrollmentTestCase):
         a = Application.objects.get()
         self.assertEqual((a.lrn, a.birth_date, a.address), ("7" * 12, None, ""))
 
-    def test_a_student_on_record_fits_their_grade_level(self):
+    def test_a_student_on_record_may_be_recorded_as_any_type(self):
         url = f"/api/v1/students/{self.old.pk}/details/"
         save = lambda kind: self.reg_a.patch(url, {"kind": kind}, format="json").status_code
-        self.assertEqual([save(k) for k in ("New student", "Transferee", "Old student")], [400, 200, 200])
-        Student.objects.filter(pk=self.old.pk).update(grade="Grade 7")
-        self.assertEqual([save(k) for k in ("Transferee", "Old student", "New student")], [400, 200, 200])
+        self.assertEqual([save(k) for k in ("New student", "Transferee", "Old student")], [200, 200, 200])
         self.reg_a.patch(f"/api/v1/portal/registrar/students/{self.old.pk}/grade/", {"grade": "Grade 8"}, format="json")
         self.assertEqual(self.reg_a.get(url).json()["kind"], "Old student")  # moved up from the registrar's list
 
