@@ -209,7 +209,7 @@ function gradesView() {
     shown = pick.value; load();
   });
   load();
-  return [el("div", { class: "tt-bar" }, el("label", {}, "Class", pick), save, status), box,
+  return [el("div", { class: "tt-bar" }, el("label", {}, "Select your class:", pick), save, status), box,
     el("p", { class: "read-note" }, "Enter a score from 0 to 100, then press Save grades. Nothing saves until you do. Clear the box to remove a grade. You can grade only the subjects the school assigned to you.")];
 }
 
