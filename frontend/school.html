@@ -70,9 +70,6 @@
         <a class="btn" id="walk-in" href="enroll.html?walkin=school" hidden>Register a walk-in</a>
         <button class="btn btn-outline" type="button" id="add-parent" hidden>Add parent</button>
         <button class="btn" type="button" id="add-employee" hidden>Add employee</button>
-        <button class="btn" type="button" id="add-section" hidden>Add section</button>
-        <button class="btn btn-outline" type="button" id="add-subject" hidden>Add subject</button>
-        <button class="btn btn-outline" type="button" id="add-year" hidden>Add school year</button>
       </div>
     </header>
 
@@ -133,7 +130,7 @@
       </div>
       <div id="ac-main">
         <section class="panel" aria-labelledby="acs-h">
-          <div class="panel-head"><h2 id="acs-h">Sections</h2><span class="panel-note" id="ac-sections-note"></span></div>
+          <div class="panel-head"><h2 id="acs-h">Sections</h2><div class="panel-actions"><span class="panel-note" id="ac-sections-note"></span><button class="btn" type="button" id="add-section">Add section</button></div></div>
           <div class="pick-bar" id="ac-sec-bar"></div>
           <div class="table-wrap">
             <table class="single">
@@ -145,7 +142,7 @@
           </div>
         </section>
         <section class="panel" aria-labelledby="acj-h">
-          <div class="panel-head"><h2 id="acj-h">Subjects</h2><span class="panel-note">The school's subject list, used by every section</span></div>
+          <div class="panel-head"><h2 id="acj-h">Subjects</h2><div class="panel-actions"><span class="panel-note">The school's subject list, used by every section</span><button class="btn" type="button" id="add-subject">Add subject</button></div></div>
           <div class="pick-bar" id="ac-subj-bar"></div>
           <div class="table-wrap">
             <table class="single">

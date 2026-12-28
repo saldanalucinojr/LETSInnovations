@@ -181,3 +181,5 @@ html[data-theme="dark"] .bell-panel { background: #16211e; }
 .bell-panel li span, .bell-panel time { color: var(--ink-soft); font-size: .85rem; }
 .bell-all { width: 100%; min-height: 44px; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; font-weight: 500; cursor: pointer; }
 @media (max-width: 560px) { .bell-panel { position: fixed; left: 1rem; right: 1rem; top: auto; width: auto; } }
+
+dialog h2 { cursor: move; touch-action: none; user-select: none; }

@@ -3,6 +3,7 @@ import { today } from "./time.js";
 import { api, ApiError } from "./api.js";
 import { buildFields, consentWords, DOCUMENTS } from "./enroll-fields.js";
 import { $, el } from "./portal-kit.js";
+import "./dialogs.js"; // draggable windows
 
 const query = new URLSearchParams(location.search), slug = query.get("school") ?? "";
 // ?walkin=school or ?walkin=portal: signed-in staff register a family at the office, for their own school. The value is the dashboard to return to.

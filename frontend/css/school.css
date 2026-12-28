@@ -107,10 +107,12 @@ html[data-theme="dark"] .notice { background: #2e2a18; border-color: #5b4d1c; co
 @media (prefers-reduced-motion: reduce) { .row-actions .btn.ico::after { transition: none; } }
 
 /* Academics */
+#view-academics .panel-head { flex-wrap: wrap; align-items: center; }
+.panel-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem 1rem; margin-left: auto; }
 .year-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem 1.25rem; margin-bottom: 1rem; }
 .year-bar label { display: grid; gap: .3rem; min-width: 220px; }
 .year-bar select { border: 0; background: var(--card); border-radius: 10px; }
-.year-bar .cell-actions { display: flex; gap: .4rem; align-items: center; padding-bottom: .35rem; }
+.year-bar .cell-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; padding-bottom: .35rem; }
 #ac-empty-year { display: grid; justify-items: start; gap: .75rem; }
 .muted { color: var(--ink-soft); }
 .sub-chips { display: flex; flex-wrap: wrap; gap: .35rem; }

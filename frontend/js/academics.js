@@ -275,7 +275,8 @@ export function makeAcademics(h) {
     $("ac-year-actions").replaceChildren(...(y ? [
       ...(from ? [el("button", { class: "btn btn-sm", type: "button", onclick: () => copyYear(from, y) }, `Copy from ${from.name}`)] : []),
       ...(y.is_current ? [] : [el("button", { class: "btn btn-outline btn-sm", type: "button", onclick: async () => { if (await commit(() => api("PATCH", `/school/academics/years/${y.id}/`, { is_current: true }), failToast)) toast(`${y.name} is now the current school year`); } }, "Make current")]),
-      btn("Remove", `Remove school year ${y.name}`, () => removeYear(y))] : []));
+      btn("Remove", `Remove school year ${y.name}`, () => removeYear(y)),
+      btn("Add school year", "Add school year", addYear)] : []));
     $("ac-empty-year").hidden = !!y;
     $("ac-main").hidden = !y;
     if (!y) return;
@@ -314,5 +315,5 @@ export function makeAcademics(h) {
   $("ac-empty-add").addEventListener("click", addYear);
   $("ac-add-period").addEventListener("click", () => periodForm(null));
   $("ac-tt-filter").addEventListener("change", () => { ttFilter = $("ac-tt-filter").value; renderTimetable(); });
-  return { load, render, addYear, addSection: () => (year() ? sectionForm(null) : toast("Add a school year first.")), addSubject: () => subjectForm(null) };
+  return { load, render, addSection: () => (year() ? sectionForm(null) : toast("Add a school year first.")), addSubject: () => subjectForm(null) };
 }

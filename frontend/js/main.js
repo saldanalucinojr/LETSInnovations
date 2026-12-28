@@ -1,5 +1,6 @@
 import { api, ApiError } from "./api.js";
 import "./password-eye.js";
+import "./dialogs.js"; // draggable windows
 import { strength } from "./strength.js";
 import { homeFor } from "./home.js";
 import { hideLoader, showLoader } from "./loader.js";

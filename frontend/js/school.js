@@ -112,7 +112,6 @@ function renderHead() {
   $("add-parent").hidden = current !== "students";
   $("walk-in").hidden = !["students", "enrollment"].includes(current);
   $("add-employee").hidden = current !== "staff";
-  $("add-section").hidden = $("add-subject").hidden = $("add-year").hidden = current !== "academics";
   document.title = `${v.title} — ${s ? s.name : "School admin"}`;
 }
 
@@ -446,7 +445,6 @@ $("add-employee").addEventListener("click", () => openUserDialog(null));
 const academics = makeAcademics({ $, el, commit, ask, toast, teachers: () => state.users.filter((u) => u.role === "Teacher" && u.status !== "Suspended") });
 $("add-section").addEventListener("click", () => academics.addSection());
 $("add-subject").addEventListener("click", () => academics.addSubject());
-$("add-year").addEventListener("click", () => academics.addYear());
 $("add-parent").addEventListener("click", () => openUserDialog(null, "Parent"));
 const sectionSelect = el("select", { id: "st-section" });
 // Only the school admin may choose the section.
