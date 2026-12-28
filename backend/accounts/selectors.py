@@ -5,6 +5,7 @@ from django.shortcuts import get_object_or_404
 
 from schools.models import School
 
+from .roles import STAFF_ROLES
 from .models import AuditEvent, EmployeeDetails, SignupRequest, User
 
 
@@ -63,6 +64,10 @@ def recent_events(limit=20):
 # ---------- tenant-scoped reads for a school admin: every query filters by the caller's school ----------
 def users_of_school(school_id):
     return school_users().filter(school_id=school_id)
+
+
+def staff_of_school(school_id):
+    return users_of_school(school_id).filter(groups__name__in=STAFF_ROLES).order_by("name")
 
 
 def get_user_of_school_or_404(school_id, user_id):

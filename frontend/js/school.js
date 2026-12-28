@@ -18,7 +18,7 @@ import { openDetails } from "./student-details.js";
 import { loadReports } from "./reports.js";
 import { registrationLink } from "./registration-link.js";
 import { startBell } from "./notifications.js";
-import { ago } from "./portal-kit.js";
+import { ago, presence } from "./portal-kit.js";
 
 const ROLES = ["School admin", "Teacher", "Registrar", "Cashier", "Student", "Parent"];
 const STAFF_ROLES = ["Teacher", "Registrar", "Cashier"]; // the employees the school admin adds on Teachers & Staff
@@ -75,6 +75,16 @@ const LOADERS = {
   reports: async () => { const [academic] = await Promise.all([api("GET", "/school/academics/"), loadCore()]); await loadReports(academic.years); },
   settings: loadCore,
 };
+
+// Who is online changes by itself, so these two lists reload while they are on screen.
+setInterval(async () => {
+  if (!["staff", "students"].includes(current) || document.hidden || !me || document.activeElement?.closest("tbody")) return;
+  try {
+    if (current === "staff") state.users = (await api("GET", "/school/users/?live")).map((u) => ({ ...u, last: toTime(u.last_active) }));
+    else state.students = await api("GET", "/school/students/?live");
+    RENDERS[current]();
+  } catch { /* the next tick tries again */ }
+}, 30000);
 
 const money = (v) => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const when = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: ZONE });
@@ -197,6 +207,7 @@ function renderStudents() {
     el("td", { "data-label": "Guardian" }, s.guardian_name ? `${s.guardian_name}${s.guardian_phone ? `, ${s.guardian_phone}` : ""}` : "None"),
     el("td", { "data-label": "Log in" }, s.login || "None"),
     el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
+    el("td", { "data-label": "Online status" }, ...(s.login ? presence(s) : ["No log in"])),
     el("td", { class: "num", "data-label": "Total paid" }, money(s.total_paid)),
     el("td", { class: "cell-actions" }, studentActions(s)))));
   $("stu-empty").hidden = rows.length > 0;
@@ -245,7 +256,7 @@ function renderStaff() {
       el("td", {}, el("span", { class: "u-name" }, u.name + (self ? " (you)" : "")), el("span", { class: "u-email" }, u.email)),
       el("td", { "data-label": "Role" }, roleName(u.role)),
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${u.status}` }, u.status)),
-      el("td", { "data-label": "Last active" }, ago(u.last)),
+      el("td", { "data-label": "Online status" }, ...presence(u)),
       el("td", { class: "cell-actions" }, userActions(u)));
   }));
   const filtered = !!(q || role || status);

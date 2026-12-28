@@ -135,19 +135,29 @@ class MeSerializer(serializers.ModelSerializer):
         fields = ["id", "email", "name", "is_super_admin", "role", "school", "school_name", "must_change_password"]
 
 
-class SchoolUserSerializer(serializers.ModelSerializer):
-    school = serializers.IntegerField(source="school_id", read_only=True)
-    role = serializers.CharField(read_only=True)
-    last_active = serializers.SerializerMethodField()
+class PresenceFields(serializers.Serializer):
+    """Online or offline, and when they were last on."""
+
     online = serializers.SerializerMethodField()
+    last_active = serializers.SerializerMethodField()
+
+    def presence_user(self, obj):
+        return obj
+
+    def get_online(self, obj) -> bool:
+        user = self.presence_user(obj)
+        return user is not None and services.is_online(user)
 
     @extend_schema_field(serializers.DateTimeField(allow_null=True))
-    def get_last_active(self, user):
-        at = user.last_seen or user.last_login
+    def get_last_active(self, obj):
+        user = self.presence_user(obj)
+        at = user and (user.last_seen or user.last_login)
         return serializers.DateTimeField().to_representation(at) if at else None
 
-    def get_online(self, user) -> bool:
-        return services.is_online(user)
+
+class SchoolUserSerializer(PresenceFields, serializers.ModelSerializer):
+    school = serializers.IntegerField(source="school_id", read_only=True)
+    role = serializers.CharField(read_only=True)
 
     class Meta:
         model = User
@@ -255,3 +265,13 @@ class OwnSchoolUserWriteSerializer(NamePartsFields):
         if self.context.get("creating") and value == SCHOOL_ADMIN:
             raise serializers.ValidationError("Only the super admin adds school admins. Choose a staff role.")
         return value
+
+
+class StaffPresenceSerializer(PresenceFields, serializers.ModelSerializer):
+    """Who works here and whether they are online. No contact or log in details."""
+
+    role = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = User
+        fields = ["id", "name", "role", "online", "last_active"]

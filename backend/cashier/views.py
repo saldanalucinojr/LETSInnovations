@@ -11,6 +11,7 @@ from accounts.permissions import IsCashier, IsParent, IsRegistrar, IsSchoolAdmin
 from . import selectors, services
 from .models import Payment
 from .serializers import (
+    SchoolStudentSerializer,
     PaymentSerializer,
     PaymentWriteSerializer,
     StaffStudentWriteSerializer,
@@ -48,9 +49,9 @@ class SchoolSummaryView(APIView):
 class SchoolStudentsView(APIView):
     permission_classes = [IsSchoolAdmin]
 
-    @extend_schema(responses=StudentSerializer(many=True))
+    @extend_schema(responses=SchoolStudentSerializer(many=True))
     def get(self, request):
-        return Response(StudentSerializer(selectors.students_of(request.user.school_id, request.query_params.get("q", "")), many=True).data)
+        return Response(SchoolStudentSerializer(selectors.students_of(request.user.school_id, request.query_params.get("q", "")), many=True).data)
 
 
 class SchoolStudentDetailView(APIView):

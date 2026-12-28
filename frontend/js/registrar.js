@@ -3,7 +3,7 @@ import { api, ApiError } from "./api.js";
 import { lockDialog } from "./dialogs.js";
 import { GRADES } from "./grades.js";
 import { bars, icon, statCards } from "./charts.js";
-import { $, el, plural, drawNav, soonCard, setHead, kv, announce } from "./portal-kit.js";
+import { $, el, plural, drawNav, soonCard, setHead, kv, announce, presence } from "./portal-kit.js";
 import { startBell } from "./notifications.js";
 import { inOrder } from "./names.js";
 import { childPicker } from "./kids.js";
@@ -20,12 +20,14 @@ const VIEWS = {
   students: { title: "Student Records", sub: "Add, update and manage student profiles", icon: "users" },
   documents: { title: "Student Documents", sub: "Manage submitted requirements and files", icon: "folder", soon: "Student Documents is not built yet. It will keep each student's submitted requirements and files." },
   transfer: { title: "Student Transfer", sub: "Process incoming and outgoing transfers", icon: "swap", soon: "Student Transfer is not built yet. Until then, set a leaving student to Inactive on Student Records." },
+  staff: { title: "Teachers & Staff", sub: "See who is online", icon: "cap" },
   files: { title: "File Management", sub: "Upload and download school files", icon: "folder" },
   announcements: { title: "Announcements", sub: "View school announcements", icon: "bell", soon: "Announcements are not built yet. Notices from your school will appear here." },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
 
-let me, students = [], current = "dashboard";
+let me, students = [], staff = [], current = "dashboard";
+let redraw = () => {}; // redraws the rows of the list on screen
 const gradeOf = (s) => s.grade || "No grade";
 const byNumber = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 
@@ -106,16 +108,18 @@ function studentsView() {
       el("td", { "data-label": "Grade" }, s.grade || "None", s.grade ? el("span", { class: s.section_name ? "u-email" : "u-email no-section" }, s.section_name || "No section yet") : ""),
       el("td", { "data-label": "Guardian" }, s.guardian_name ? `${s.guardian_name}${s.guardian_phone ? `, ${s.guardian_phone}` : ""}` : "None"),
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
+      el("td", { "data-label": "Online status" }, ...presence(s)),
       el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => editStudent(s) }, "Edit"))))));
     empty.hidden = rows.length > 0;
     empty.firstChild.textContent = idle ? (students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. They appear here when a registration is approved in Enrollment.") : "No students match these filters.";
   };
   for (const c of [q, grade, status]) c.addEventListener("input", draw);
   draw();
+  redraw = draw;
   return [el("form", { class: "toolbar", role: "search", "aria-label": "Filter students", onsubmit: (e) => e.preventDefault() },
       el("label", { class: "search" }, "Search students", q), el("label", {}, "Grade", grade), el("label", {}, "Status", status)),
     el("div", { class: "table-wrap" }, el("table", { class: "single" }, el("caption", { class: "sr" }, "Students"),
-      el("thead", {}, el("tr", {}, ...["Student", "Grade", "Guardian", "Status"].map((h) => el("th", { scope: "col" }, h)), el("th", { scope: "col" }, el("span", { class: "sr" }, "Actions")))), body), empty),
+      el("thead", {}, el("tr", {}, ...["Student", "Grade", "Guardian", "Status", "Online status"].map((h) => el("th", { scope: "col" }, h)), el("th", { scope: "col" }, el("span", { class: "sr" }, "Actions")))), body), empty),
     el("p", { class: "read-note" }, "Payments are handled by the cashier and are not shown to registrars. Each student gets a log in when you approve their registration. The school admin can reset a lost password.")];
 }
 
@@ -181,6 +185,28 @@ $("rp-form").addEventListener("submit", async (e) => {
   showCredentials({ title: `Log in details for ${name}`, user: created, password: created.temporary_password });
 });
 
+function staffView() {
+  const body = el("tbody");
+  redraw = () => body.replaceChildren(...staff.map((u) => el("tr", {},
+    el("td", {}, el("span", { class: "u-name" }, u.name + (u.id === me.id ? " (you)" : ""))),
+    el("td", { "data-label": "Role" }, u.role === "Cashier" ? "School Cashier" : u.role),
+    el("td", { "data-label": "Online status" }, ...presence(u)))));
+  redraw();
+  return [el("section", { class: "panel" }, el("div", { class: "table-wrap" }, el("table", { class: "single" },
+    el("caption", { class: "sr" }, "Teachers and staff"),
+    el("thead", {}, el("tr", {}, ...["Name", "Role", "Online status"].map((h) => el("th", { scope: "col" }, h)))), body)))];
+}
+
+// Who is online changes by itself, so the list on screen reloads.
+setInterval(async () => {
+  if (!me || !["staff", "students"].includes(current) || document.hidden || document.activeElement?.closest("tbody")) return;
+  try {
+    if (current === "staff") staff = await api("GET", "/portal/registrar/staff/?live");
+    else students = await api("GET", "/portal/registrar/students/?live");
+    redraw();
+  } catch { /* the next tick tries again */ }
+}, 30000);
+
 async function show() {
   const name = location.hash.slice(1);
   current = VIEWS[name] ? name : "dashboard";
@@ -191,8 +217,9 @@ async function show() {
   $("walk-in").hidden = !["students", "enrollment"].includes(current);
   if (["dashboard", "students", "enrollment"].includes(current)) students = await api("GET", "/portal/registrar/students/");
   if (current === "enrollment") await Promise.all([applications.reload(), api("GET", "/applications/link/").then(registration.set)]);
+  if (current === "staff") staff = await api("GET", "/portal/registrar/staff/");
   if (current === "files") await files.reload();
-  $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, students: studentsView, enrollment: enrollmentView, files: () => [files.root], profile }[current]()));
+  $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, students: studentsView, staff: staffView, enrollment: enrollmentView, files: () => [files.root], profile }[current]()));
 }
 
 export async function startRegistrar(user) {

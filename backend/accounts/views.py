@@ -19,6 +19,7 @@ from . import roles
 from .permissions import IsSchoolAdmin, IsSuperAdmin, IsRegistrar
 from .throttles import LoginIpThrottle, LoginNameThrottle
 from .serializers import (
+    StaffPresenceSerializer,
     AuditEventSerializer,
     EmployeeSerializer,
     LoginSerializer,
@@ -231,6 +232,14 @@ class RegistrarParentsView(APIView):
     def post(self, request):
         data = request.data.dict() if hasattr(request.data, "dict") else dict(request.data)
         return _add_to_own_school(request, {**data, "role": roles.PARENT})
+
+
+class RegistrarStaffView(APIView):
+    permission_classes = [IsRegistrar]
+
+    @extend_schema(responses=StaffPresenceSerializer(many=True))
+    def get(self, request):
+        return Response(StaffPresenceSerializer(selectors.staff_of_school(request.user.school_id), many=True).data)
 
 
 class OwnSchoolUsersView(APIView):

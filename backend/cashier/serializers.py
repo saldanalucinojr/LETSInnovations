@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from accounts.serializers import NamePartsFields, compose_name
+from accounts.serializers import NamePartsFields, PresenceFields, compose_name
 
 from . import selectors
 from drf_spectacular.utils import extend_schema_field
@@ -29,6 +29,16 @@ class StudentSerializer(SectionFields):
     class Meta:
         model = Student
         fields = ["id", "student_no", "name", "first_name", "middle_name", "last_name", "contact_number", "grade", "guardian_name", "guardian_phone", "status", "total_paid", "login", "user_id", "parent", "section", "section_name"]
+
+
+class StudentPresence(PresenceFields):
+    def presence_user(self, student):
+        return student.user
+
+
+class SchoolStudentSerializer(StudentPresence, StudentSerializer):
+    class Meta(StudentSerializer.Meta):
+        fields = [*StudentSerializer.Meta.fields, "online", "last_active"]
 
 
 class StudentWriteSerializer(NamePartsFields):
@@ -66,13 +76,13 @@ class TeacherStudentSerializer(SectionFields):
         fields = ["id", "student_no", "name", "first_name", "middle_name", "last_name", "contact_number", "grade", "guardian_name", "guardian_phone", "status", "section", "section_name"]
 
 
-class RegistrarStudentSerializer(TeacherStudentSerializer):
+class RegistrarStudentSerializer(StudentPresence, TeacherStudentSerializer):
     """Adds whether a parent is linked, so the registrar is told before moving a child to another parent."""
 
     parent = serializers.IntegerField(source="parent_id", read_only=True, default=None)
 
     class Meta(TeacherStudentSerializer.Meta):
-        fields = [*TeacherStudentSerializer.Meta.fields, "parent"]
+        fields = [*TeacherStudentSerializer.Meta.fields, "parent", "online", "last_active"]
 
 
 class StaffStudentWriteSerializer(StudentWriteSerializer):

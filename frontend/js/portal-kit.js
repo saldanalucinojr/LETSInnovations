@@ -53,3 +53,7 @@ export function setHead(title, sub) {
   $("subtitle").textContent = sub;
   document.title = title;
 }
+
+/** Online or Offline, with when they were last on. */
+export const presence = (p) => [el("span", { class: `presence${p.online ? " is-online" : ""}` }, p.online ? "Online" : "Offline"),
+  p.online ? "" : el("span", { class: "u-email" }, p.last_active ? `Last active ${ago(Date.parse(p.last_active))}` : "Never logged in")];
