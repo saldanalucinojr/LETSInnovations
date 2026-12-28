@@ -70,19 +70,27 @@ export function makeAcademics(h) {
   // The school years to pick from: this year's and the five after it, minus those already added. The server refuses past ones.
   const yearOptions = () => {
     const first = Number(today().slice(0, 4)), taken = new Set(data.years.map((y) => y.name));
-    const names = Array.from({ length: 6 }, (_, i) => `${first + i}-${first + i + 1}`).filter((n) => !taken.has(n));
+    const after = data.years.find((y) => y.is_current)?.name ?? ""; // only years after the one just closed
+    const names = Array.from({ length: 6 }, (_, i) => `${first + i}-${first + i + 1}`).filter((n) => !taken.has(n) && n > after);
     return names.map((n) => [n, n]);
   };
 
   const addYear = () => openForm({
     title: "Add school year", submit: "Add school year",
-    fields: [{ key: "name", label: "School year", what: "the school year", type: "select", options: yearOptions(), value: yearOptions()[0]?.[0], required: true },
-      { key: "is_current", label: "Make this the current school year", type: "check", value: !data.years.length }],
+    fields: [{ key: "name", label: "School year", what: "the school year", type: "select", options: yearOptions(), value: yearOptions()[0]?.[0], required: true }],
     save: async (v) => { const y = await api("POST", "/school/academics/years/", v); yearId = y.id; toast(`School year ${y.name} added`); },
   });
   const removeYear = async (y) => {
     if (!(await ask(`Remove school year ${y.name}?`, "A school year with sections cannot be removed. Remove its sections first.", "Remove school year"))) return;
     if (await commit(() => api("DELETE", `/school/academics/years/${y.id}/`), failToast)) toast(`School year ${y.name} removed`);
+  };
+
+  const closeYear = async (y) => {
+    if (!(await ask(`Close SY ${y.name}?`, "Its records stay as they are and can still be edited. Closing lets you add the next school year. You can reopen it until then.", `Close SY ${y.name}`))) return;
+    if (await commit(() => api("POST", `/school/academics/years/${y.id}/close/`), failToast)) toast(`SY ${y.name} closed`);
+  };
+  const reopenYear = async (y) => {
+    if (await commit(() => api("DELETE", `/school/academics/years/${y.id}/close/`), failToast)) toast(`SY ${y.name} reopened`);
   };
 
   // The latest earlier year with sections, when it has one that the chosen year does not have yet.
@@ -315,14 +323,18 @@ export function makeAcademics(h) {
 
   function render() {
     const y = year();
-    $("ac-year").replaceChildren(...(data.years.length ? data.years.map((x) => el("option", { value: x.id }, x.is_current ? `${x.name} (current)` : x.name)) : [el("option", { value: "" }, "No school year yet")]));
+    $("ac-year").replaceChildren(...(data.years.length ? data.years.map((x) => el("option", { value: x.id }, x.is_current ? `${x.name} (${x.is_closed ? "closed" : "current"})` : x.name)) : [el("option", { value: "" }, "No school year yet")]));
     $("ac-year").value = y ? String(y.id) : "";
     const from = y && copySource(y);
+    const current = data.years.find((x) => x.is_current), open = current && !current.is_closed;
+    const add = btn("Add school year", "Add school year", addYear);
+    add.disabled = !!open;
     $("ac-year-actions").replaceChildren(...(y ? [
       ...(from ? [el("button", { class: "btn btn-sm", type: "button", onclick: () => copyYear(from, y) }, `Copy from ${from.name}`)] : []),
-      ...(y.is_current ? [] : [el("button", { class: "btn btn-outline btn-sm", type: "button", onclick: async () => { if (await commit(() => api("PATCH", `/school/academics/years/${y.id}/`, { is_current: true }), failToast)) toast(`${y.name} is now the current school year`); } }, "Make current")]),
+      ...(y === current ? [open ? btn(`Close SY ${y.name}`, `Close SY ${y.name}`, () => closeYear(y)) : btn("Reopen", `Reopen SY ${y.name}`, () => reopenYear(y))] : []),
       btn("Remove", `Remove school year ${y.name}`, () => removeYear(y)),
-      btn("Add school year", "Add school year", addYear)] : []));
+      add,
+      ...(open ? [el("span", { class: "panel-note" }, `Close SY ${current.name} to add the next one.`)] : [])] : []));
     $("ac-empty-year").hidden = !!y;
     $("ac-main").hidden = !y;
     if (!y) return;

@@ -380,17 +380,12 @@ class OldStudentTests(EnrollmentTestCase):
         return Student.objects.get(pk=staff.post(f"{APPS}{application.pk}/approve/", {}, format="json").json()["id"])
 
     def register(self, client=None, **kw):
-        body = {**form(grade="Grade 4", address="2 New St", contact_number="0999 111 2222"), **kw}
-        body.pop("kind")
-        body.pop("consent_name")  # the student only ticks the box
-        return (client or self.me).post(self.url, body, format="json")
+        return (client or self.me).post(self.url, {"grade": "Grade 4", "consent": True, **kw}, format="json")
 
     def test_they_see_their_own_details_and_the_grades_open_to_them(self):
         r = self.me.get(self.url).json()
         self.assertEqual((r["grade"], r["grades"], r["last"], r["open"]), ("Grade 3", ["Grade 4", "Grade 5"], None, True))
-        self.assertEqual((r["record"]["first_name"], r["record"]["lrn"], r["record"]["address"]), ("Lia", "123456789012", "1 Mango St, Cebu City"))
-        self.assertEqual(r["locked"], ["lrn", "birth_date", "sex"])
-        self.assertNotIn("consent_name", r["record"])
+        self.assertNotIn("record", r)
 
     def test_the_grade_must_be_one_or_two_above(self):
         for grade in ("K-1", "Grade 2", "Grade 3", "Grade 6"):
@@ -432,7 +427,7 @@ class OldStudentTests(EnrollmentTestCase):
         self.assertEqual((r.status_code, r.json()["id"], r.json()["login"], r.json()["temporary_password"]), (201, self.old.pk, login, None))
         self.old.refresh_from_db()
         details = StudentDetails.objects.get(student=self.old)
-        self.assertEqual((self.old.grade, self.old.section, self.old.contact_number, details.address, details.documents), ("Grade 4", None, "0999 111 2222", "2 New St", ["ID photo"]))
+        self.assertEqual((self.old.grade, self.old.section, self.old.contact_number, details.address, details.documents), ("Grade 4", None, "0912 345 6789", "1 Mango St, Cebu City", ["ID photo"]))
         self.assertEqual((Student.objects.count(), Application.objects.count()), (before, 0))
         self.assertEqual(self.me.get(self.url).json()["grades"], ["Grade 5", "Grade 6"])  # still signed in
 
@@ -467,13 +462,15 @@ class OldStudentTests(EnrollmentTestCase):
         self.school_a.save()
         self.assertEqual(self.register().status_code, 403)
 
-    def test_a_student_added_by_hand_fills_in_what_is_missing(self):
+    def test_a_student_added_by_hand_needs_only_an_lrn_on_record(self):
         user = base.make_user("hand@a.example", self.school_a, "Student")
         Student.objects.filter(pk=self.stu_a.pk).update(user=user, grade="Grade 3")
         me = self.admin_client(user)
-        self.assertEqual(me.get(self.url).json()["locked"], [])
-        self.assertEqual(self.register(me, lrn="").status_code, 400)
-        self.assertEqual(self.register(me, lrn="7" * 12).status_code, 201)
+        self.assertEqual(list(self.register(me, lrn="7" * 12).json()), ["lrn"])  # typed LRNs are not taken
+        StudentDetails.objects.create(student=self.stu_a, lrn="7" * 12)
+        self.assertEqual(self.register(me).status_code, 201)
+        a = Application.objects.get()
+        self.assertEqual((a.lrn, a.birth_date, a.address), ("7" * 12, None, ""))
 
     def test_a_student_on_record_fits_their_grade_level(self):
         url = f"/api/v1/students/{self.old.pk}/details/"

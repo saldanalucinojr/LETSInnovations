@@ -15,7 +15,7 @@ from .models import Section, SectionSubject, SchoolYear, Subject, TimetableSlot
 class YearSerializer(serializers.ModelSerializer):
     class Meta:
         model = SchoolYear
-        fields = ["id", "name", "is_current"]
+        fields = ["id", "name", "is_current", "is_closed"]
 
 
 class SubjectSerializer(serializers.ModelSerializer):
@@ -59,7 +59,6 @@ class _TeacherField(serializers.IntegerField):
 
 class YearWriteSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=20)
-    is_current = serializers.BooleanField(required=False)
 
     def validate_name(self, value):
         match = re.fullmatch(r"([0-9]{4}) *[-–] *([0-9]{4})", value.strip())

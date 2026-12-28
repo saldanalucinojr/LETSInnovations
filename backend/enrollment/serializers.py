@@ -106,11 +106,14 @@ class ApplicationSubmitSerializer(ApplicationFields):
         return data
 
 
-class ReturningSubmitSerializer(ApplicationSubmitSerializer):
-    """An old student registering for a higher grade level, signed in. context["student"] is their own record:
-    the name and the other fields the school keeps come from it, whatever was sent."""
+class ReturningSubmitSerializer(serializers.Serializer):
+    """An old student registering for a higher grade level, signed in. They choose the grade level and tick the box.
+    Everything else comes from context["student"], their own record, whatever else was sent."""
 
-    kind = last_name = first_name = middle_name = name_extension = consent_name = None
+    grade = serializers.ChoiceField(choices=GRADE_LEVELS)
+    consent = serializers.BooleanField()
+
+    validate_consent = ApplicationSubmitSerializer.validate_consent
 
     def validate_grade(self, value):
         if value not in selectors.grades_open_to(self.context["student"].grade):
@@ -118,11 +121,12 @@ class ReturningSubmitSerializer(ApplicationSubmitSerializer):
         return value
 
     def validate(self, data):
-        student = self.context["student"]
-        record = selectors.returning_record(student)
-        data.update({k: record[k] for k in selectors.SCHOOL_KEEPS if record[k]})
-        data = super().validate(data)
-        return {**data, **{k: record[k] for k in ("name", "first_name", "middle_name", "last_name", "name_extension", "documents")},
+        student, grade = self.context["student"], data["grade"]
+        # What the school has no record of stays blank: the student cannot type it here.
+        record = {k: v for k, v in selectors.returning_record(student).items() if not k.startswith("consent")}
+        if not record["lrn"] and grade not in NO_LRN_GRADES:  # approval needs it
+            raise serializers.ValidationError({"lrn": "The school has no LRN on record for you. Ask the school office to add it."})
+        return {**record, "grade": grade, "strand": record["strand"] if grade in STRAND_GRADES else "",
                 "kind": EnrollmentInfo.Kind.OLD, "student": student,
                 "consent_name": record["name"], "consent_role": "Student"}  # they tick the box themselves
 

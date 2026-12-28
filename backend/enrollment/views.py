@@ -92,11 +92,8 @@ class ReturningEnrollView(APIView):
         else:
             last = application and {"status": application.status, "transaction_no": application.transaction_no, "grade": application.grade,
                                     "school_year": application.school_year, "date": application.created_at}
-        record = selectors.returning_record(student)
         return Response({
             "open": selectors.is_open(student.school), "year": year, "enrolled": enrolled, "grade": student.grade, "grades": selectors.grades_open_to(student.grade),
-            "record": {**{k: v for k, v in record.items() if not k.startswith("consent") and k != "documents"}, "kind": EnrollmentInfo.Kind.OLD},
-            "locked": [k for k in selectors.SCHOOL_KEEPS if record[k]],
             "last": last,
         })
 

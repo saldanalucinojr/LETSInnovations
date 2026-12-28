@@ -36,9 +36,19 @@ class StudentPresence(PresenceFields):
         return student.user
 
 
-class SchoolStudentSerializer(StudentPresence, StudentSerializer):
+class StudentTypeField(serializers.Serializer):
+    """New student, Old student or Transferee in the current school year."""
+
+    student_type = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.CharField())
+    def get_student_type(self, student):
+        return selectors.student_type(student)
+
+
+class SchoolStudentSerializer(StudentTypeField, StudentPresence, StudentSerializer):
     class Meta(StudentSerializer.Meta):
-        fields = [*StudentSerializer.Meta.fields, "online", "last_active"]
+        fields = [*StudentSerializer.Meta.fields, "online", "last_active", "student_type"]
 
 
 class StudentWriteSerializer(NamePartsFields):
@@ -76,13 +86,13 @@ class TeacherStudentSerializer(SectionFields):
         fields = ["id", "student_no", "name", "first_name", "middle_name", "last_name", "contact_number", "grade", "guardian_name", "guardian_phone", "status", "section", "section_name"]
 
 
-class RegistrarStudentSerializer(StudentPresence, TeacherStudentSerializer):
+class RegistrarStudentSerializer(StudentTypeField, StudentPresence, TeacherStudentSerializer):
     """Adds whether a parent is linked, so the registrar is told before moving a child to another parent."""
 
     parent = serializers.IntegerField(source="parent_id", read_only=True, default=None)
 
     class Meta(TeacherStudentSerializer.Meta):
-        fields = [*TeacherStudentSerializer.Meta.fields, "parent", "online", "last_active"]
+        fields = [*TeacherStudentSerializer.Meta.fields, "parent", "online", "last_active", "student_type"]
 
 
 class StaffStudentWriteSerializer(StudentWriteSerializer):

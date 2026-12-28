@@ -1,10 +1,12 @@
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
-from django.db.models import Count, DecimalField, Q, Sum, Value
+from django.db.models import Count, DecimalField, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce, TruncMonth
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+
+from academics.models import SchoolYear
 
 from .models import Payment, PaymentLine, Student
 
@@ -12,7 +14,8 @@ from .models import Payment, PaymentLine, Student
 
 
 def students_of(school_id, q=""):
-    qs = Student.objects.filter(school_id=school_id).select_related("user", "section").annotate(
+    qs = Student.objects.filter(school_id=school_id).select_related("user", "section", "details").annotate(
+        current_year=Subquery(SchoolYear.objects.filter(school_id=OuterRef("school_id"), is_current=True).values("name")[:1]),
         total_paid=Coalesce(
             Sum("payments__amount", filter=Q(payments__status=Payment.Status.POSTED)),
             Value(Decimal("0.00")),
@@ -22,7 +25,18 @@ def students_of(school_id, q=""):
     q = q.strip()
     if q:
         qs = qs.filter(Q(name__icontains=q) | Q(student_no__icontains=q) | Q(guardian_name__icontains=q))
-    return qs
+    return qs.order_by("name", "id")  # the sum above makes Django drop the model's own ordering
+
+
+def student_type(student):
+    """New student or Transferee for the school year they were approved in, Old student from the next one on.
+    "" when the school never recorded it. student must come from students_of."""
+    details = getattr(student, "details", None)
+    if details is None:
+        return ""
+    if details.enrolled_year and student.current_year and details.enrolled_year < student.current_year:
+        return "Old student"
+    return details.kind
 
 
 def student_of_user(school_id, user_id):

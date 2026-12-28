@@ -3,7 +3,10 @@ from decimal import Decimal
 from rest_framework.test import APIClient
 
 from accounts import tests as base
+from academics.models import SchoolYear
+from cashier import selectors
 from cashier.models import Payment, PaymentLine, Student
+from enrollment.models import StudentDetails
 
 
 
@@ -549,3 +552,26 @@ class SchoolReportDownloadTests(CashierTestCase):
     def test_others_cannot(self):
         for url in (self.report, self.students):
             self.assertEqual(self.client.get(url).status_code, 403, url)  # the cashier
+
+
+class StudentTypeTests(CashierTestCase):
+    def test_new_and_transferee_become_old_the_next_school_year(self):
+        year = SchoolYear.objects.create(school=self.school_a, name="2026-2027", is_current=True)
+        SchoolYear.objects.create(school=self.school_b, name="2030-2031", is_current=True)  # another school's year is not used
+        details = StudentDetails.objects.create(student=self.stu_a, kind="New student", enrolled_year="2026-2027")
+        seen = lambda: selectors.student_type(selectors.get_student_or_404(self.school_a.pk, self.stu_a.pk))
+        self.assertEqual(seen(), "New student")
+        SchoolYear.objects.filter(pk=year.pk).update(name="2027-2028")
+        self.assertEqual(seen(), "Old student")
+        StudentDetails.objects.filter(pk=details.pk).update(kind="Transferee", enrolled_year="2028-2029")
+        self.assertEqual(seen(), "Transferee")  # approved ahead for the coming year
+        details.delete()
+        self.assertEqual(seen(), "")
+
+
+class AlphabeticalTests(CashierTestCase):
+    def test_students_are_listed_by_name(self):
+        for i, name in enumerate(("Zamora, Ben", "Abad, Cora")):
+            Student.objects.create(school=self.school_a, student_no=f"Z-{i}", name=name)
+        names = [s.name for s in selectors.students_of(self.school_a.pk)]
+        self.assertEqual(names, sorted(names))

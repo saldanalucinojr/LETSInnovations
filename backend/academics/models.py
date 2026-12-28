@@ -9,6 +9,7 @@ class SchoolYear(models.Model):
     school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="school_years")
     name = models.CharField(max_length=20)  # for example 2026-2027
     is_current = models.BooleanField(default=False)
+    is_closed = models.BooleanField(default=False, db_default=False)  # closing the current year is what allows the next one
 
     class Meta:
         ordering = ["-name"]

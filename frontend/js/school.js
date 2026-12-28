@@ -193,16 +193,17 @@ const studentActions = (s) => el("div", { class: "row-actions" },
 
 function renderStudents() {
   const q = $("stu-q").value.trim().toLowerCase();
-  const status = $("stu-status").value;
+  const status = $("stu-status").value, type = $("stu-type").value;
   const gradeSel = $("stu-grade-filter"), grade = gradeSel.value;
   const levels = [...GRADES, ...new Set(state.students.map((s) => s.grade).filter((g) => g && !GRADES.includes(g)))]; // older free-text grades stay filterable
   gradeSel.replaceChildren(new Option("", ""), new Option("All grades", "all"), ...levels.map((g) => new Option(g, g)));
   gradeSel.value = grade === "all" || levels.includes(grade) ? grade : "";
-  const idle = !q && !status && !gradeSel.value; // nothing is listed until someone searches or picks a filter
+  const idle = !q && !status && !type && !gradeSel.value; // nothing is listed until someone searches or picks a filter
   const rows = idle ? [] : state.students.filter((s) =>
-    (!q || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(q))) && (["", "all"].includes(status) || s.status === status) && (["", "all"].includes(gradeSel.value) || s.grade === gradeSel.value));
+    (!q || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(q))) && (["", "all"].includes(status) || s.status === status) && (["", "all"].includes(gradeSel.value) || s.grade === gradeSel.value) && (["", "all"].includes(type) || s.student_type === type));
   $("stu-rows").replaceChildren(...rows.map((s) => el("tr", {},
     el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.student_no)),
+    el("td", { "data-label": "Type" }, s.student_type || "Not set"),
     el("td", { "data-label": "Grade" }, s.grade || "None", s.grade ? el("span", { class: s.section_name ? "u-email" : "u-email no-section" }, s.section_name || "No section yet") : ""),
     el("td", { "data-label": "Guardian" }, s.guardian_name ? `${s.guardian_name}${s.guardian_phone ? `, ${s.guardian_phone}` : ""}` : "None"),
     el("td", { "data-label": "Log in" }, s.login || "None"),
@@ -212,7 +213,7 @@ function renderStudents() {
     el("td", { class: "cell-actions" }, studentActions(s)))));
   $("stu-empty").hidden = rows.length > 0;
   renderParents(rows, !idle, idle);
-  $("stu-empty-text").textContent = idle ? (state.students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. They appear here when a registration is approved in Enrollment.") : "No students match these filters.";
+  $("stu-empty-text").textContent = idle ? (state.students.length ? "Search for a student, or choose a grade level, type or status, to see students." : "No students yet. They appear here when a registration is approved in Enrollment.") : "No students match these filters.";
 }
 
 const userActions = (u) => {
@@ -508,6 +509,7 @@ $("clear-filters").addEventListener("click", () => { $("q").value = ""; $("f-rol
 $("stu-q").addEventListener("input", renderStudents);
 $("stu-grade-filter").addEventListener("input", renderStudents);
 $("stu-status").addEventListener("input", renderStudents);
+$("stu-type").addEventListener("input", renderStudents);
 $("pay-q").addEventListener("input", renderPayments);
 $("pay-status").addEventListener("input", renderPayments);
 

@@ -27,7 +27,15 @@ class AcademicsTestCase(base.ApiTestCase):
     def post(self, path, body, client=None):
         return (client or self.client).post(BASE + path, body, format="json")
 
+    def close(self, client=None):
+        """Close the school's current year, if it has one, so that the next can be added."""
+        client = client or self.client
+        for y in client.get(BASE).json()["years"]:
+            if y["is_current"]:
+                self.post(f"years/{y['id']}/close/", {}, client)
+
     def year(self, name="2026-2027", client=None):
+        self.close(client)
         return self.post("years/", {"name": name}, client).json()["id"]
 
 
@@ -36,10 +44,11 @@ class YearTests(AcademicsTestCase):
         old = self.post("years/", {"name": "2025-2026"}).json()["id"]
         self.today.return_value = date(2026, 12, 23)
         self.assertIn("name", self.post("years/", {"name": "2024-2025"}).json())
+        self.close()
         self.assertEqual(self.post("years/", {"name": "2026-2027"}).status_code, 201)
         self.assertIn("name", self.post("years/", {"name": "2026 - 2027"}).json())  # same year, typed differently
         url = f"{BASE}years/{old}/"
-        self.assertEqual(self.client.patch(url, {"name": "2025-2026", "is_current": True}, format="json").status_code, 200)
+        self.assertEqual(self.client.patch(url, {"name": "2025-2026"}, format="json").status_code, 200)
         self.assertEqual(self.client.patch(url, {"name": "2026-2027"}, format="json").status_code, 400)
 
     def test_school_year_must_be_two_years_in_a_row(self):
@@ -47,11 +56,39 @@ class YearTests(AcademicsTestCase):
             self.assertIn("name", self.post("years/", {"name": bad}).json(), bad)
         self.assertEqual(self.post("years/", {"name": "2026 – 2027"}).json()["name"], "2026-2027")
 
-    def test_first_year_is_current_and_only_one_stays_current(self):
-        a = self.post("years/", {"name": "2025-2026"}).json()
-        b = self.post("years/", {"name": "2026-2027", "is_current": True}).json()
-        self.assertTrue(a["is_current"] and b["is_current"])  # a was current when returned
-        self.assertEqual(list(SchoolYear.objects.filter(school=self.school_a, is_current=True).values_list("name", flat=True)), ["2026-2027"])
+    def current(self):
+        return list(SchoolYear.objects.filter(school=self.school_a, is_current=True).values_list("name", "is_closed"))
+
+    def test_the_next_year_waits_until_the_current_one_is_closed(self):
+        a = self.year("2026-2027")
+        self.assertEqual(self.current(), [("2026-2027", False)])
+        r = self.post("years/", {"name": "2027-2028"})
+        self.assertEqual((r.status_code, r.json()["detail"]), (400, "Close SY 2026-2027 before adding the next school year."))
+        self.assertEqual(self.post(f"years/{a}/close/", {}).status_code, 200)
+        self.assertEqual(self.client.delete(f"{BASE}years/{a}/close/").status_code, 200)  # reopened
+        self.assertEqual(self.post("years/", {"name": "2027-2028"}).status_code, 400)
+        self.post(f"years/{a}/close/", {})
+        b = self.post("years/", {"name": "2027-2028"}).json()
+        self.assertEqual((b["is_current"], self.current()), (True, [("2027-2028", False)]))
+        for url in (f"years/{a}/close/",):  # an older year can be neither closed nor reopened
+            self.assertEqual(self.post(url, {}).status_code, 400)
+            self.assertEqual(self.client.delete(f"{BASE}{url}").status_code, 400)
+        self.client.patch(f"{BASE}years/{a}/", {"is_current": True}, format="json")  # no way around it
+        self.assertEqual(self.current(), [("2027-2028", False)])
+        self.assertEqual(self.client.delete(f"{BASE}years/{b['id']}/").status_code, 204)  # added by mistake
+        self.assertEqual(self.current(), [("2026-2027", True)])
+
+    def test_only_this_schools_admin_closes_a_year(self):
+        a = self.year()
+        self.assertEqual(self.post(f"years/{a}/close/", {}, self.client_b).status_code, 404)
+        self.assertEqual(self.client_b.delete(f"{BASE}years/{a}/close/").status_code, 404)
+        self.assertEqual(self.current(), [("2026-2027", False)])
+
+    def test_closing_moves_on_to_a_year_added_before_closing_existed(self):
+        a = self.year()
+        SchoolYear.objects.create(school=self.school_a, name="2027-2028")
+        self.post(f"years/{a}/close/", {})
+        self.assertEqual(self.current(), [("2027-2028", False)])
 
     def test_duplicate_name_refused_but_other_school_may_reuse_it(self):
         self.year()

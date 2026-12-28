@@ -46,7 +46,7 @@ def subjects_of(school_id):
 
 
 def teachers_of(school_id):
-    return User.objects.filter(school_id=school_id, groups__name=TEACHER)
+    return User.objects.filter(school_id=school_id, groups__name=TEACHER).order_by("name", "id")
 
 
 def _get(qs, pk):

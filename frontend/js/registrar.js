@@ -97,29 +97,31 @@ function studentsView() {
   const q = el("input", { type: "search", placeholder: "Name, LRN or guardian", autocomplete: "off" });
   const grade = el("select", {}, el("option", { value: "" }, "All grades"), ...[...new Set(students.map(gradeOf))].sort(byNumber).map((g) => el("option", {}, g)));
   const status = el("select", {}, el("option", { value: "" }, "All statuses"), el("option", {}, "Active"), el("option", {}, "Inactive"));
+  const type = el("select", {}, el("option", { value: "" }, "All types"), ...["New student", "Old student", "Transferee"].map((t) => el("option", {}, t)));
   const body = el("tbody");
   const empty = el("div", { class: "empty" }, el("p"));
   const draw = () => {
     const n = q.value.trim().toLowerCase();
-    const idle = !n && !grade.value && !status.value;
-    const rows = idle ? [] : students.filter((s) => (!n || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(n))) && (!grade.value || gradeOf(s) === grade.value) && (!status.value || s.status === status.value));
+    const idle = !n && !grade.value && !status.value && !type.value;
+    const rows = idle ? [] : students.filter((s) => (!n || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(n))) && (!grade.value || gradeOf(s) === grade.value) && (!status.value || s.status === status.value) && (!type.value || s.student_type === type.value));
     body.replaceChildren(...rows.map((s) => el("tr", {},
       el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.student_no)),
+      el("td", { "data-label": "Type" }, s.student_type || "Not set"),
       el("td", { "data-label": "Grade" }, s.grade || "None", s.grade ? el("span", { class: s.section_name ? "u-email" : "u-email no-section" }, s.section_name || "No section yet") : ""),
       el("td", { "data-label": "Guardian" }, s.guardian_name ? `${s.guardian_name}${s.guardian_phone ? `, ${s.guardian_phone}` : ""}` : "None"),
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
       el("td", { "data-label": "Online status" }, ...presence(s)),
       el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => editStudent(s) }, "Edit"))))));
     empty.hidden = rows.length > 0;
-    empty.firstChild.textContent = idle ? (students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. They appear here when a registration is approved in Enrollment.") : "No students match these filters.";
+    empty.firstChild.textContent = idle ? (students.length ? "Search for a student, or choose a grade level, type or status, to see students." : "No students yet. They appear here when a registration is approved in Enrollment.") : "No students match these filters.";
   };
-  for (const c of [q, grade, status]) c.addEventListener("input", draw);
+  for (const c of [q, grade, type, status]) c.addEventListener("input", draw);
   draw();
   redraw = draw;
-  return [el("form", { class: "toolbar", role: "search", "aria-label": "Filter students", onsubmit: (e) => e.preventDefault() },
-      el("label", { class: "search" }, "Search students", q), el("label", {}, "Grade", grade), el("label", {}, "Status", status)),
+  return [el("form", { class: "toolbar four", role: "search", "aria-label": "Filter students", onsubmit: (e) => e.preventDefault() },
+      el("label", { class: "search" }, "Search students", q), el("label", {}, "Grade", grade), el("label", {}, "Type", type), el("label", {}, "Status", status)),
     el("div", { class: "table-wrap" }, el("table", { class: "single" }, el("caption", { class: "sr" }, "Students"),
-      el("thead", {}, el("tr", {}, ...["Student", "Grade", "Guardian", "Status", "Online status"].map((h) => el("th", { scope: "col" }, h)), el("th", { scope: "col" }, el("span", { class: "sr" }, "Actions")))), body), empty),
+      el("thead", {}, el("tr", {}, ...["Student", "Type", "Grade", "Guardian", "Status", "Online status"].map((h) => el("th", { scope: "col" }, h)), el("th", { scope: "col" }, el("span", { class: "sr" }, "Actions")))), body), empty),
     el("p", { class: "read-note" }, "Payments are handled by the cashier and are not shown to registrars. Each student gets a log in when you approve their registration. The school admin can reset a lost password.")];
 }
 

@@ -86,12 +86,15 @@
     </section>
 
     <section class="view" id="view-students" hidden aria-label="Students">
-      <form class="toolbar three" role="search" aria-label="Filter students" onsubmit="return false">
+      <form class="toolbar four" role="search" aria-label="Filter students" onsubmit="return false">
         <label class="search">Search students
           <input id="stu-q" type="search" placeholder="Name, LRN or guardian" autocomplete="off">
         </label>
         <label>Grade level
           <select id="stu-grade-filter"></select>
+        </label>
+        <label>Type
+          <select id="stu-type"><option value=""></option><option value="all">All types</option><option>New student</option><option>Old student</option><option>Transferee</option></select>
         </label>
         <label>Status
           <select id="stu-status"><option value=""></option><option value="all">All statuses</option><option>Active</option><option>Inactive</option></select>
@@ -100,7 +103,7 @@
       <div class="table-wrap">
         <table class="single">
           <caption class="sr">Students</caption>
-          <thead><tr><th scope="col">Student</th><th scope="col">Grade</th><th scope="col">Guardian</th><th scope="col">Log in</th><th scope="col">Status</th><th scope="col">Online status</th><th scope="col" class="num">Total paid</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+          <thead><tr><th scope="col">Student</th><th scope="col">Type</th><th scope="col">Grade</th><th scope="col">Guardian</th><th scope="col">Log in</th><th scope="col">Status</th><th scope="col">Online status</th><th scope="col" class="num">Total paid</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
           <tbody id="stu-rows"></tbody>
         </table>
         <div class="empty" id="stu-empty" hidden><p id="stu-empty-text"></p></div>

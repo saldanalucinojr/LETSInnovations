@@ -45,7 +45,10 @@ class YearsView(APIView):
 
     @extend_schema(request=YearWriteSerializer, responses={201: YearSerializer})
     def post(self, request):
-        year = services.create_year(actor=request.user, **_valid(YearWriteSerializer, request))
+        try:
+            year = services.create_year(actor=request.user, **_valid(YearWriteSerializer, request))
+        except services.InUse as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(YearSerializer(year).data, status=status.HTTP_201_CREATED)
 
 
@@ -66,6 +69,28 @@ class YearDetailView(APIView):
         except services.InUse as e:
             return Response({"detail": str(e)}, status=IN_USE)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class YearCloseView(APIView):
+    """POST closes the current school year; DELETE reopens it."""
+
+    permission_classes = [IsSchoolAdmin]
+
+    def _run(self, request, pk, action):
+        year = selectors.get_year_or_404(request.user.school_id, pk)
+        try:
+            year = action(actor=request.user, year=year)
+        except services.InUse as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(YearSerializer(year).data)
+
+    @extend_schema(request=None, responses={200: YearSerializer, 400: None, 404: None})
+    def post(self, request, pk):
+        return self._run(request, pk, services.close_year)
+
+    @extend_schema(responses={200: YearSerializer, 400: None, 404: None})
+    def delete(self, request, pk):
+        return self._run(request, pk, services.reopen_year)
 
 
 class YearCopyView(APIView):

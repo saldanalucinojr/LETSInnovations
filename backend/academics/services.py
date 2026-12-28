@@ -22,12 +22,20 @@ def _make_only_current(year):
     year.save(update_fields=["is_current"])
 
 
+def _current_year(school_id):
+    return SchoolYear.objects.select_for_update().filter(school_id=school_id, is_current=True).first()
+
+
 @transaction.atomic
-def create_year(*, actor, name, is_current=False):
-    first = not SchoolYear.objects.filter(school=actor.school).exists()
+def create_year(*, actor, name):
+    """A new year becomes the current one. The one before it has to be closed first."""
+    current = _current_year(actor.school_id)
+    if current and not current.is_closed:
+        raise InUse(f"Close SY {current.name} before adding the next school year.")
+    if current and name <= current.name:
+        raise InUse(f"Choose a school year after {current.name}.")
     year = SchoolYear.objects.create(school=actor.school, name=name)
-    if is_current or first:  # the first year is the current one
-        _make_only_current(year)
+    _make_only_current(year)
     record_event(actor, f"School year {name} was added at {actor.school.name}", actor.school)
     return year
 
@@ -37,9 +45,34 @@ def update_year(*, actor, year, data):
     if "name" in data:
         year.name = data["name"]
         year.save(update_fields=["name"])
-    if data.get("is_current"):
-        _make_only_current(year)
     return year
+
+
+@transaction.atomic
+def close_year(*, actor, year):
+    """Closing locks nothing. A later year that was added before closing existed becomes current right away."""
+    current = _current_year(year.school_id)
+    if not current or current.pk != year.pk:
+        raise InUse("Only the current school year can be closed.")
+    current.is_closed = True
+    current.save(update_fields=["is_closed"])
+    record_event(actor, f"School year {current.name} was closed at {actor.school.name}", actor.school)
+    later = SchoolYear.objects.filter(school_id=year.school_id, name__gt=current.name).order_by("name").first()
+    if later:
+        _make_only_current(later)
+    return current
+
+
+@transaction.atomic
+def reopen_year(*, actor, year):
+    """Undo a close, possible until the next year is added."""
+    current = _current_year(year.school_id)
+    if not current or current.pk != year.pk or not current.is_closed:
+        raise InUse("This school year can no longer be reopened.")
+    current.is_closed = False
+    current.save(update_fields=["is_closed"])
+    record_event(actor, f"School year {current.name} was reopened at {actor.school.name}", actor.school)
+    return current
 
 
 @transaction.atomic
@@ -76,7 +109,11 @@ def copy_year(*, actor, year):
 def delete_year(*, actor, year):
     if year.sections.exists():
         raise InUse("This school year has sections. Remove them first.")
+    was_current = year.is_current
     year.delete()
+    previous = SchoolYear.objects.filter(school_id=actor.school_id).order_by("-name").first()
+    if was_current and previous:  # removing a year added by mistake puts the one before it back
+        _make_only_current(previous)
 
 
 @transaction.atomic

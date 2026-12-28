@@ -82,5 +82,6 @@ a.btn { text-decoration: none; }
 .er-form { display: grid; gap: 2.25rem; margin-top: 1.5rem; }
 .er-form .btn { justify-self: start; min-height: 50px; padding-inline: 2rem; }
 .er-form .form-error { margin: 0; }
+.er-form > label { display: grid; gap: .3rem; max-width: 26rem; font-weight: 500; }
 .er-form .en-agree { margin-top: 1rem; }
 @media (max-width: 520px) { .er-form .btn { justify-self: stretch; } }
