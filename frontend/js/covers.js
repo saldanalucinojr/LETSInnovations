@@ -28,7 +28,7 @@ tabs.forEach((t, i) => {
 });
 
 /* student records: search, and switch a student between active and inactive */
-const students = [["2026-001", "Maria Santos", "Grade 7"], ["2026-002", "Jose Reyes", "Grade 9"], ["2026-003", "Ana Cruz", "Grade 4"], ["2026-004", "Paolo Santos", "Grade 2"]]
+const students = [["2026-001", "Emma Parker", "Grade 7"], ["2026-002", "Jack Miller", "Grade 9"], ["2026-003", "Lily Carter", "Grade 4"], ["2026-004", "Noah Parker", "Grade 2"]]
   .map(([no, name, grade]) => {
     const state = el("button", { type: "button", className: "cv-mini", textContent: "Active" });
     state.setAttribute("aria-label", `${name} is active. Change status`);
@@ -55,7 +55,7 @@ count();
 /* payments: void a receipt with a reason; it stays listed and leaves the total */
 const money = (v) => v.toLocaleString("en-US", { minimumFractionDigits: 2 });
 function receipts() {
-  const list = [[1042, "Maria Santos", 1285], [1043, "Jose Reyes", 1200], [1044, "Ana Cruz", 155]];
+  const list = [[1042, "Emma Parker", 1285], [1043, "Jack Miller", 1200], [1044, "Lily Carter", 155]];
   let total = list.reduce((sum, r) => sum + r[2], 0);
   $("cv-total").textContent = money(total);
   $("cv-receipts").replaceChildren(...list.map(([no, name, amount]) => {

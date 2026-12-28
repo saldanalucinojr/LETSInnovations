@@ -3,6 +3,7 @@
 import { api, ApiError } from "./api.js";
 import { lockDialog } from "./dialogs.js";
 import { buildFields, documentBoxes, GROUPS, isSenior } from "./enroll-fields.js";
+import { nameParts, setGrade } from "./grades.js";
 import { el, kv } from "./portal-kit.js";
 
 const failed = (e) => (e instanceof ApiError ? e.message : "Could not reach the server. Check your connection and try again.");
@@ -22,9 +23,11 @@ export function detailsPanel(student) {
   return panel;
 }
 
+const CORE = GROUPS.flatMap(([, fields]) => fields).filter((f) => f.core).map((f) => f.name);
 let ui = null;
-function build() {
-  const fields = buildFields("sd", { details: true }), docs = documentBoxes("sd");
+function build(extra) {
+  const fields = buildFields("sd", { onRecord: true }), docs = documentBoxes("sd");
+  if (extra) fields.inputs.grade.closest("label").after(extra);
   const title = el("h2", { id: "sd-title", tabindex: "-1" }), view = el("div"), error = el("p", { class: "form-error", role: "alert" });
   const edit = el("div", { class: "sd-edit" }, ...fields.groups, docs.node);
   const save = el("button", { class: "btn", type: "submit" }, "Save changes");
@@ -35,43 +38,41 @@ function build() {
   return { fields, docs, title, view, edit, error, save, form, dialog };
 }
 
-/** Open one student's details. say: shows a short message. canEdit: school admin and registrar.
- * record: the school admin's fields for the student record itself (name, LRN, grade, section, guardian), so one form edits everything.
- * It has node, grade (its select), fill(), check() and save(details, fail), which resolves true when both were saved. */
-export async function openDetails(student, { say, canEdit = false, record = null }) {
-  ui ??= build();
+/** Open one student: the registration form filled in when record is given, else a list to read. say: shows a short message.
+ * record, for the school admin and the registrar: extra (a label with the one field only that role has, shown beside the grade level),
+ * fill(student, gradeSelect) and save(student, core, details, fail), which resolves true when everything was saved. */
+export async function openDetails(student, { say, record = null }) {
+  ui ??= build(record?.extra);
+  const { fields, docs } = ui, { inputs } = fields;
   let d;
   try { d = await api("GET", `/students/${student.id}/details/`); } catch (e) { return say(failed(e)); }
   ui.title.textContent = `${record ? "Edit" : "Details of"} ${student.name}`;
   ui.error.textContent = "";
-  ui.view.hidden = canEdit; ui.edit.hidden = ui.save.hidden = !canEdit;
-  if (canEdit) { ui.fields.set(d, student.grade); ui.docs.set(d.documents); } else ui.view.replaceChildren(kv(pairs(d, student.grade)));
+  ui.view.hidden = !!record; ui.edit.hidden = ui.save.hidden = !record;
   if (record) {
-    ui.edit.prepend(record.node);
-    record.node.hidden = false;
-    ui.fields.inputs.lrn.closest("label").hidden = true; // the record's own LRN field stands for it
-    record.fill();
-    ui.onGrade ??= record.grade.addEventListener("change", () => ui.fields.sync(record.grade.value)) ?? true; // strand is for Grades 11 and 12; added once, beside the section list's own handler
-  }
+    const [last_name, first_name, middle_name] = nameParts(student);
+    fields.set({ ...d, ...Object.fromEntries(CORE.map((k) => [k, student[k]])), last_name, first_name, middle_name, lrn: student.student_no }, student.grade);
+    setGrade(inputs.grade, student.grade);
+    docs.set(d.documents);
+    record.fill(student, inputs.grade);
+    // A student added before the registration form may lack some answers. They can stay blank, but an answer on file cannot be erased.
+    for (const [name, i] of Object.entries(inputs)) if (!["kind", "last_name", "first_name"].includes(name)) i.required &&= !!i.value;
+    for (const i of Object.values(inputs)) i.removeAttribute("aria-invalid");
+  } else ui.view.replaceChildren(kv(pairs(d, student.grade)));
   ui.form.onsubmit = async (e) => {
     e.preventDefault();
-    if (!canEdit) return;
-    ui.error.textContent = record?.check() ?? ui.fields.check() ?? "";
+    if (!record) return;
+    const fail = (m) => { ui.error.textContent = m; };
+    fail(fields.check(student.student_no) ?? "");
     if (ui.error.textContent) return;
-    if (record) {
-      ui.save.disabled = true;
-      const saved = await record.save({ ...ui.fields.get(), documents: ui.docs.get() }, (m) => { ui.error.textContent = m; });
-      ui.save.disabled = false;
-      if (saved) ui.dialog.close();
-      return;
-    }
+    if (!inputs.lrn.value.trim()) { fail("Enter the LRN. Without one, keep the number the student had."); return fields.point("lrn"); }
+    const details = { ...fields.get(), documents: docs.get() }, core = { student_no: details.lrn };
+    for (const k of CORE) { core[k] = details[k]; delete details[k]; }
+    if (!/^\d{12}$/.test(details.lrn)) delete details.lrn; // a school number, not an LRN
     ui.save.disabled = true;
-    const before = student.student_no;
-    try { ({ student_no: student.student_no } = await api("PATCH", `/students/${student.id}/details/`, { ...ui.fields.get(), documents: ui.docs.get() })); }
-    catch (x) { ui.error.textContent = failed(x); if (x instanceof ApiError) ui.fields.point(Object.keys(x.body ?? {})[0]); return; }
-    finally { ui.save.disabled = false; }
-    ui.dialog.close();
-    say(`Saved the details of ${student.name}${student.student_no === before ? "" : `. LRN is now ${student.student_no}`}`);
+    const saved = await record.save(student, core, details, fail);
+    ui.save.disabled = false;
+    if (saved) { ui.dialog.close(); say(`Saved changes to ${core.first_name} ${core.last_name}`); }
   };
   ui.dialog.showModal();
   ui.dialog.scrollTop = 0;

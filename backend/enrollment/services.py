@@ -11,6 +11,7 @@ from cashier.models import Student
 from schools.models import School
 
 from .models import NO_LRN_GRADES, SHARED_FIELDS, Application, StudentDetails
+from .selectors import CORE_FIELDS, is_open
 
 MAX_PENDING = 500  # per school, so a flood of false applications stops somewhere
 KEEP_REJECTED = timedelta(days=7)
@@ -40,6 +41,10 @@ class SectionGradeMismatch(Exception):
     pass
 
 
+class AlreadyApplied(Exception):
+    """An old student has one registration waiting at a time."""
+
+
 def purge_rejected():
     """shortcut: runs when applications are listed or sent, use a scheduled job when the project has one."""
     Application.objects.filter(status=Application.Status.REJECTED, decided_at__lt=timezone.now() - KEEP_REJECTED).delete()
@@ -54,14 +59,14 @@ def new_transaction_no():
 def submit_application(*, school, data, walk_in=False):
     """The school comes from the link, or from the signed-in staff for a walk-in, never from what the applicant typed.
     Staff can take a walk-in while online registration is closed or full."""
-    from .selectors import is_open
-
     purge_rejected()
     school = School.objects.select_for_update().get(pk=school.pk)  # one at a time, so the limit below holds
     if not walk_in and not is_open(school):
         raise RegistrationClosed
     if not walk_in and Application.objects.filter(school=school, status=Application.Status.PENDING).count() >= MAX_PENDING:
         raise TooManyPending
+    if data.get("student") and Application.objects.filter(school=school, student=data["student"], status=Application.Status.PENDING).exists():
+        raise AlreadyApplied
     number = new_transaction_no()
     # A pupil without an LRN keeps this as their student number, so it must differ from those too.
     while Application.objects.filter(school=school, transaction_no=number).exists() or Student.objects.filter(school=school, student_no=number).exists():
@@ -91,12 +96,15 @@ def update_application(*, actor, pk, data):
 def approve_application(*, actor, pk, section=None):
     """The locked application becomes one student with their details and a log in, and is then removed.
     The LRN is the student number; a kindergarten pupil without one uses the transaction number until staff enter it.
-    Returns (student, temporary_password)."""
+    An old student keeps their record and log in: see _promote.
+    Returns (student, temporary_password), with no password for an old student."""
     a = _lock_pending(actor.school_id, pk)
     if section and section.grade_level != a.grade:
         raise SectionGradeMismatch
     if not a.lrn and a.grade not in NO_LRN_GRADES:  # sent before the LRN was required
         raise LrnMissing
+    if a.student_id:
+        return _promote(actor, a, section), None
     try:
         with transaction.atomic():
             student = cashier_services.create_student(
@@ -108,6 +116,19 @@ def approve_application(*, actor, pk, section=None):
     a.delete()
     record_event(actor, f"{student.name} was approved as a student of {actor.school.name}", actor.school)
     return student, cashier_services.give_login(actor=actor, student=student)
+
+
+def _promote(actor, a, section):
+    """Move an old student to the grade level in their application and save the details they updated.
+    A section belongs to one grade level, so the old section is cleared unless a new one was chosen."""
+    student = Student.objects.select_for_update().get(pk=a.student_id, school_id=actor.school_id)
+    old = student.grade
+    cashier_services.update_student(student=student, data={
+        "grade": a.grade, "section": section, **{k: getattr(a, k) for k in CORE_FIELDS}})
+    save_details(student=student, data={k: getattr(a, k) for k in SHARED_FIELDS})
+    a.delete()
+    record_event(actor, f"{student.name} moved from {old or 'no grade'} to {student.grade} at {actor.school.name}", actor.school)
+    return student
 
 
 @transaction.atomic

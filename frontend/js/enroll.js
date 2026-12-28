@@ -1,7 +1,7 @@
 // A school's public registration form. The school is the one named in the link; the server decides what it belongs to.
 import { today } from "./time.js";
 import { api, ApiError } from "./api.js";
-import { buildFields, DOCUMENTS } from "./enroll-fields.js";
+import { buildFields, consentWords, DOCUMENTS } from "./enroll-fields.js";
 import { $, el } from "./portal-kit.js";
 
 const query = new URLSearchParams(location.search), slug = query.get("school") ?? "";
@@ -16,18 +16,10 @@ const message = (title, ...text) => {
   $("enroll").firstChild.focus();
 };
 
-function isMinor() {
-  const born = fields.inputs.birth_date.value;
-  if (!born) return true;
-  const [y, m, d] = born.split("-").map(Number), now = new Date(`${today()}T00:00`);
-  return now.getFullYear() - y - (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d) ? 1 : 0) < 18;
-}
 function drawConsent() {
-  const minor = isMinor();
-  $("en-consent-label").textContent = minor ? "Full name of the parent or guardian who agrees" : "Your full name";
-  $("en-consent-text").textContent = minor
-    ? `I am the student's parent or guardian. I agree that ${school} may collect and use the information in this form to process this registration.`
-    : `I agree that ${school} may collect and use the information in this form to process my registration.`;
+  const { label, text } = consentWords(fields.inputs.birth_date.value, school);
+  $("en-consent-label").textContent = label;
+  $("en-consent-text").textContent = text;
 }
 
 // Asked only when something was typed. Built here so it looks like the rest of the site, not like the browser's own box.

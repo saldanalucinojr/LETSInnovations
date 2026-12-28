@@ -69,12 +69,16 @@ def delete_student(*, actor, student):
 def change_grade_level(*, actor, student, grade):
     """Registrar moves a returning student to another grade level, and nothing else changes.
     A section belongs to one grade level, so a section of the old grade is cleared: the student waits for a section of the new one."""
+    from enrollment.models import StudentDetails
+
     old = student.grade
     student.grade = grade
     cleared = bool(student.section_id and student.section.grade_level != grade)
     if cleared:
         student.section = None
     student.save(update_fields=["grade", "section"])
+    if old and old != grade:
+        StudentDetails.objects.update_or_create(student=student, defaults={"kind": StudentDetails.Kind.OLD})
     record_event(actor, f"{student.name} moved from {old or 'no grade'} to {grade} at {actor.school.name}", actor.school)
     return student, cleared
 

@@ -31,9 +31,9 @@ play(!matchMedia("(prefers-reduced-motion: reduce)").matches);
 
 // ---- Enrollment ----
 const applicants = [
-  { last: "Garcia", name: "Ramon Garcia", grade: "Grade 7", lrn: "136728140021", code: "4821" },
-  { last: "Mendoza", name: "Bea Mendoza", grade: "Grade 11", lrn: "136728140022", code: "7305" },
-  { last: "Villanueva", name: "Liza Villanueva", grade: "Grade 1", lrn: "136728140023", code: "1968" },
+  { last: "Bennett", name: "Oliver Bennett", grade: "Grade 7", lrn: "136728140021", code: "4821" },
+  { last: "Harris", name: "Chloe Harris", grade: "Grade 11", lrn: "136728140022", code: "7305" },
+  { last: "Turner", name: "Grace Turner", grade: "Grade 1", lrn: "136728140023", code: "1968" },
 ];
 $("apps").replaceChildren(...applicants.map((a) => {
   const li = el("li"), who = el("span", a.name), button = el("button", "Approve");

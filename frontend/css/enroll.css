@@ -8,6 +8,7 @@
 .ef-grid small { color: var(--ink-soft); font-weight: 400; }
 .ef-group :is(input, select)[aria-invalid="true"] { border-color: var(--bad); }
 html[data-theme="dark"] :is(.en-page, dialog.enroll) :is(input, select) { color-scheme: dark; }
+.ef-group :is(input[readonly], select:disabled) { background: transparent; border-style: dashed; color: var(--ink-soft); opacity: 1; cursor: default; }
 .ef-docs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem 1rem; }
 .ef-docs label { display: flex; align-items: center; gap: .6rem; min-height: 32px; font-weight: 400; }
 @media (max-width: 760px) { .ef-grid { grid-template-columns: 1fr 1fr; } }
@@ -67,3 +68,11 @@ dialog.en-leave .dlg-actions { flex-wrap: wrap; }
 dialog.en-leave .btn { white-space: nowrap; }
 @media (max-width: 520px) { .en-actions .btn { flex: 1 1 100%; } }
 a.btn { text-decoration: none; }
+
+/* An old student's own registration page */
+.er-form { display: grid; gap: 2.25rem; margin-top: 1.5rem; }
+.er-form .btn { justify-self: start; min-height: 50px; padding-inline: 2rem; }
+.er-form .form-error { margin: 0; }
+.er-form .en-agree { margin-top: 1rem; }
+.er-notice { margin: 0 0 1rem; padding: .7rem .9rem; border: 1px solid var(--gold); border-radius: 10px; }
+@media (max-width: 520px) { .er-form .btn { justify-self: stretch; } }

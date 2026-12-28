@@ -11,13 +11,13 @@ from cashier.models import Student
 from cashier.tests import CashierTestCase, base
 
 from . import services
-from .models import Application, StudentDetails
+from .models import NEW_STUDENT_GRADES, Application, StudentDetails
 
 APPS = "/api/v1/applications/"
 
 
 def form(**kw):
-    return {"kind": "New student", "last_name": "Reyes", "first_name": "Lia", "middle_name": "Cruz", "birth_date": "2018-03-04", "sex": "Female",
+    return {"kind": "New student" if kw.get("grade") in NEW_STUDENT_GRADES else "Transferee", "previous_school": "Hill School", "last_name": "Reyes", "first_name": "Lia", "middle_name": "Cruz", "birth_date": "2018-03-04", "sex": "Female",
             "birth_place": "Cebu City", "mother_tongue": "Cebuano", "lrn": "123456789012", "grade": "Grade 3", "address": "1 Mango St, Cebu City",
             "contact_number": "0912 345 6789", "guardian_name": "Rosa Reyes", "guardian_relationship": "Mother", "guardian_phone": "0912 345 6780",
             "consent": True, "consent_name": "Rosa Reyes", **kw}
@@ -71,11 +71,16 @@ class PublicFormTests(EnrollmentTestCase):
 
     def test_bad_input_is_refused(self):
         for bad in ({"consent": False}, {"consent_name": ""}, {"lrn": "123"}, {"lrn": ""}, {"birth_date": "2999-01-01"}, {"birth_date": "1800-01-01"}, {"grade": "Grade 99"},
-                    {"last_name": ""}, {"guardian_phone": "call me"}, {"contact_number": "abc"}, {"kind": "Transferee"}):
+                    {"last_name": ""}, {"guardian_phone": "call me"}, {"contact_number": "abc"}, {"previous_school": ""}, {"kind": "New student"}):
             r = self.send(**bad)
             self.assertEqual(r.status_code, 400, bad)
-            self.assertIn(next(iter(bad)) if "kind" not in bad else "previous_school", r.json())
-        self.assertEqual(self.send(kind="Transferee", previous_school="Old School").status_code, 201)
+            self.assertIn(next(iter(bad)), r.json())
+
+    def test_the_grade_level_decides_new_or_transferee(self):
+        for grade, right, wrong in (("K-1", "New student", "Transferee"), ("K-2", "New student", "Transferee"), ("Grade 1", "New student", "Transferee"),
+                                    ("Grade 7", "New student", "Transferee"), ("Grade 11", "New student", "Transferee"), ("Grade 3", "Transferee", "New student"), ("Grade 12", "Transferee", "New student")):
+            self.assertEqual(self.send(grade=grade, kind=wrong).json(), {"kind": [f"A student in {grade} is registered as {right}."]})
+            self.assertEqual(self.send(grade=grade, kind=right).status_code, 201, grade)
 
     def test_an_adult_student_consents_for_themselves(self):
         self.assertEqual(self.apply(birth_date="1990-01-01", consent_name="Lia Reyes").consent_role, "Student")
@@ -356,3 +361,113 @@ class BellTests(EnrollmentTestCase):
     def test_cashier_and_anonymous_are_refused(self):
         self.assertEqual(self.client.get(self.url).status_code, 403)
         self.assertEqual(APIClient().get(self.url).status_code, 401)
+
+
+class OldStudentTests(EnrollmentTestCase):
+    url = "/api/v1/portal/student/enrollment/"
+
+    def setUp(self):
+        super().setUp()
+        self.old = self.enrolled(self.reg_a, self.apply())
+        self.old.user.must_change_password = False  # they already chose their own
+        self.old.user.save()
+        self.me = self.admin_client(self.old.user)
+
+    def enrolled(self, staff, application):
+        return Student.objects.get(pk=staff.post(f"{APPS}{application.pk}/approve/", {}, format="json").json()["id"])
+
+    def register(self, client=None, **kw):
+        body = {**form(grade="Grade 4", address="2 New St", contact_number="0999 111 2222"), **kw}
+        body.pop("kind")
+        return (client or self.me).post(self.url, body, format="json")
+
+    def test_they_see_their_own_details_and_the_grades_open_to_them(self):
+        r = self.me.get(self.url).json()
+        self.assertEqual((r["grade"], r["grades"], r["last"], r["open"]), ("Grade 3", ["Grade 4", "Grade 5"], None, True))
+        self.assertEqual((r["record"]["first_name"], r["record"]["lrn"], r["record"]["address"]), ("Lia", "123456789012", "1 Mango St, Cebu City"))
+        self.assertEqual(r["locked"], ["lrn", "birth_date", "sex"])
+        self.assertNotIn("consent_name", r["record"])
+
+    def test_the_grade_must_be_one_or_two_above(self):
+        for grade in ("K-1", "Grade 2", "Grade 3", "Grade 6"):
+            r = self.register(grade=grade)
+            self.assertEqual((r.status_code, list(r.json())), (400, ["grade"]), grade)
+        self.assertEqual(self.register(grade="Grade 5").status_code, 201)
+        Student.objects.filter(pk=self.old.pk).update(grade="Grade 11")
+        self.assertEqual(self.me.get(self.url).json()["grades"], ["Grade 12"])
+        for grade in ("Grade 12", ""):
+            Student.objects.filter(pk=self.old.pk).update(grade=grade)
+            self.assertEqual(self.me.get(self.url).json()["grades"], [])
+
+    def test_the_school_keeps_name_lrn_and_birth_date_whatever_is_sent(self):
+        other = self.enrolled(self.reg_b, self.apply(self.school_b))
+        self.assertEqual(self.register(first_name="Eve", last_name="X", lrn="9" * 12, birth_date="2001-01-01", sex="Male", student=other.pk, documents=["ID photo"]).status_code, 201)
+        a = Application.objects.get()
+        self.assertEqual((a.student_id, a.school_id, a.name, a.lrn, str(a.birth_date), a.sex, a.kind, a.documents),
+                         (self.old.pk, self.school_a.pk, "Reyes, Lia Cruz", "123456789012", "2018-03-04", "Female", "Old student", []))
+
+    def test_approval_updates_the_same_student_and_keeps_the_login(self):
+        section = Section.objects.create(school=self.school_a, school_year=SchoolYear.objects.create(
+            school=self.school_a, name="2026-2027"), name="Rizal", grade_level="Grade 3")
+        Student.objects.filter(pk=self.old.pk).update(section=section)
+        StudentDetails.objects.update(documents=["ID photo"])
+        login, before = self.old.user.email, Student.objects.count()
+        self.register()
+        a = Application.objects.get()
+        seen = self.reg_a.get(f"{APPS}{a.pk}/").json()
+        self.assertEqual((seen["current_grade"], seen["duplicates"], seen["kind"]), ("Grade 3", [], "Old student"))
+        r = self.reg_a.post(f"{APPS}{a.pk}/approve/", {}, format="json")
+        self.assertEqual((r.status_code, r.json()["id"], r.json()["login"], r.json()["temporary_password"]), (201, self.old.pk, login, None))
+        self.old.refresh_from_db()
+        details = StudentDetails.objects.get(student=self.old)
+        self.assertEqual((self.old.grade, self.old.section, self.old.contact_number, details.address, details.documents), ("Grade 4", None, "0999 111 2222", "2 New St", ["ID photo"]))
+        self.assertEqual((Student.objects.count(), Application.objects.count()), (before, 0))
+        self.assertEqual(self.me.get(self.url).json()["grades"], ["Grade 5", "Grade 6"])  # still signed in
+
+    def test_one_at_a_time_and_again_after_a_rejection(self):
+        self.register()
+        self.assertEqual(self.register().status_code, 400)
+        a = Application.objects.get()
+        self.assertEqual(self.me.get(self.url).json()["last"]["transaction_no"], a.transaction_no)
+        self.reg_a.post(f"{APPS}{a.pk}/reject/", {"reason": "private note"}, format="json")
+        last = self.me.get(self.url).json()["last"]
+        self.assertEqual(last["status"], "Rejected")
+        self.assertNotIn("private note", str(last))
+        self.assertEqual(self.register().status_code, 201)
+
+    def test_only_a_signed_in_student_can_register_as_old(self):
+        self.assertEqual(self.send(kind="Old student").json().keys(), {"kind"})
+        self.assertEqual(self.adm_a.post(APPS, form(kind="Old student"), format="json").status_code, 400)
+        self.assertEqual(APIClient().get(self.url).status_code, 401)
+        for c in (self.adm_a, self.reg_a):
+            self.assertEqual((c.get(self.url).status_code, self.register(c).status_code), (403, 403))
+        new, _ = self.apply(lrn="8" * 12), self.register()
+        old = Application.objects.exclude(student=None).get()
+        for a, kind in ((new, "Old student"), (old, "Transferee")):
+            self.assertEqual(self.reg_a.patch(f"{APPS}{a.pk}/", {"kind": kind}, format="json").status_code, 400)
+
+    def test_closed_registration_and_other_schools(self):
+        self.register()
+        a = Application.objects.get()
+        self.assertEqual(self.reg_b.post(f"{APPS}{a.pk}/approve/", {}, format="json").status_code, 404)
+        a.delete()
+        self.school_a.registration_open = False
+        self.school_a.save()
+        self.assertEqual(self.register().status_code, 403)
+
+    def test_a_student_added_by_hand_fills_in_what_is_missing(self):
+        user = base.make_user("hand@a.example", self.school_a, "Student")
+        Student.objects.filter(pk=self.stu_a.pk).update(user=user, grade="Grade 3")
+        me = self.admin_client(user)
+        self.assertEqual(me.get(self.url).json()["locked"], [])
+        self.assertEqual(self.register(me, lrn="").status_code, 400)
+        self.assertEqual(self.register(me, lrn="7" * 12).status_code, 201)
+
+    def test_a_student_on_record_fits_their_grade_level(self):
+        url = f"/api/v1/students/{self.old.pk}/details/"
+        save = lambda kind: self.reg_a.patch(url, {"kind": kind}, format="json").status_code
+        self.assertEqual([save(k) for k in ("New student", "Transferee", "Old student")], [400, 200, 200])
+        Student.objects.filter(pk=self.old.pk).update(grade="Grade 7")
+        self.assertEqual([save(k) for k in ("Transferee", "Old student", "New student")], [400, 200, 200])
+        self.reg_a.patch(f"/api/v1/portal/registrar/students/{self.old.pk}/grade/", {"grade": "Grade 8"}, format="json")
+        self.assertEqual(self.reg_a.get(url).json()["kind"], "Old student")  # moved up from the registrar's list

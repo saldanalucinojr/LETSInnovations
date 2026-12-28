@@ -5,6 +5,7 @@ import { icon, statCards } from "./charts.js";
 import { keepFresh, weekGrid } from "./timetable.js";
 import { inOrder } from "./names.js";
 import { detailsPanel } from "./student-details.js";
+import { returningView } from "./enroll-returning.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -23,6 +24,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const VIEWS = {
   dashboard: { title: "Dashboard", sub: "Overview of academic activities", icon: "grid" },
   profile: { title: "My Profile", sub: "Personal information and student details", icon: "user" },
+  enrollment: { title: "Enrollment", sub: "Register for your next grade level", icon: "clipboard" },
   subjects: { title: "My Subjects", sub: "Enrolled subjects and teachers", icon: "book", soon: "My Subjects is not built yet. It will list the subjects you are enrolled in and who teaches them." },
   grades: { title: "My Grades", sub: "Subject grades and report cards", icon: "cap", soon: "My Grades is not built yet. Your subject grades and report cards will appear here." },
   attendance: { title: "My Attendance", sub: "Attendance and absence records", icon: "check", soon: "My Attendance is not built yet. It will show the days you were present or absent." },
@@ -98,8 +100,9 @@ async function show() {
   $("subtitle").textContent = v.sub;
   document.title = `${v.title} — Student`;
   if (current === "schedule") tt = await api("GET", "/portal/student/timetable/");
+  const enrollment = current === "enrollment" ? await returningView(me.school_name, show) : null;
   if (current !== (VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard")) return; // moved on while loading
-  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, profile, payments, schedule }[current]()));
+  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, enrollment: () => enrollment, profile, payments, schedule }[current]()));
 }
 
 export async function startStudent(user) {

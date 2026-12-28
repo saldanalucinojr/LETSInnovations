@@ -435,27 +435,6 @@
   </form>
 </dialog>
 
-<!-- The student record fields. school.js moves them to the top of the Edit dialog. -->
-<div class="st-cols" id="st-record" hidden>
-  <fieldset>
-    <legend>Student record</legend>
-    <label>LRN <input id="st-no" required autocomplete="off" maxlength="32"></label>
-    <div class="st-names">
-      <label>Last name <input id="st-last" required autocomplete="off" maxlength="70"></label>
-      <label>First name <input id="st-first" required autocomplete="off" maxlength="70"></label>
-      <label>Middle name <input id="st-middle" autocomplete="off" maxlength="70"></label>
-    </div>
-    <label>Contact number <input id="st-contact" type="tel" autocomplete="off" maxlength="40"></label>
-  </fieldset>
-  <fieldset>
-    <legend>Class and guardian</legend>
-    <label>Grade <select id="st-grade"></select></label>
-    <label>Section <select id="st-section"></select></label>
-    <label>Guardian name <input id="st-guardian" autocomplete="off" maxlength="150"></label>
-    <label>Guardian phone <input id="st-phone" type="tel" autocomplete="off" maxlength="40"></label>
-  </fieldset>
-</div>
-
 <dialog id="ac-dialog" aria-labelledby="ac-title">
   <form id="ac-form" novalidate>
     <h2 id="ac-title"></h2>

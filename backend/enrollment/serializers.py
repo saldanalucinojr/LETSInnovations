@@ -9,11 +9,18 @@ from accounts.serializers import full_name, phone_field
 from cashier.models import GRADE_LEVELS
 
 from . import selectors
-from .models import DOCUMENTS, NO_LRN_GRADES, SHARED_FIELDS, STRAND_GRADES, Application, EnrollmentInfo, StudentDetails
+from .models import DOCUMENTS, NO_LRN_GRADES, SHARED_FIELDS, STRAND_GRADES, Application, EnrollmentInfo, StudentDetails, kinds_for
 
 
+NEW_KINDS = [c for c in EnrollmentInfo.Kind.choices if c[0] != EnrollmentInfo.Kind.OLD]
 LRN = r"^[0-9]{12}$"
 LRN_HELP = "The LRN has 12 digits. It is on the report card."
+
+
+def check_kind(kind, grade, on_record=False):
+    allowed = kinds_for(grade, on_record)
+    if kind and grade and kind not in allowed:
+        raise serializers.ValidationError({"kind": f"A student in {grade} is registered as {' or '.join(allowed)}."})
 
 
 def age_on(born, today):
@@ -52,7 +59,7 @@ class _Documents(serializers.Serializer):
 
 
 class ApplicationFields(InfoFields):
-    kind = serializers.ChoiceField(choices=EnrollmentInfo.Kind.choices)
+    kind = serializers.ChoiceField(choices=NEW_KINDS, error_messages={"invalid_choice": "Old students log in first, then register from their own dashboard."})
     last_name = serializers.CharField(max_length=70)
     first_name = serializers.CharField(max_length=70)
     middle_name = serializers.CharField(max_length=70, required=False, allow_blank=True)
@@ -74,6 +81,8 @@ class ApplicationFields(InfoFields):
             data["strand"] = ""
         if not now("lrn") and now("grade") not in NO_LRN_GRADES:  # it becomes the student number
             raise serializers.ValidationError({"lrn": LRN_HELP})
+        if now("kind") != EnrollmentInfo.Kind.OLD:  # an old student may enter any grade level
+            check_kind(now("kind"), now("grade"))
         if now("kind") == EnrollmentInfo.Kind.TRANSFEREE and not now("previous_school"):
             raise serializers.ValidationError({"previous_school": "Enter the school the student comes from."})
         return data
@@ -97,20 +106,52 @@ class ApplicationSubmitSerializer(ApplicationFields):
         return data
 
 
+class ReturningSubmitSerializer(ApplicationSubmitSerializer):
+    """An old student registering for a higher grade level, signed in. context["student"] is their own record:
+    the name and the other fields the school keeps come from it, whatever was sent."""
+
+    kind = last_name = first_name = middle_name = name_extension = None
+
+    def validate_grade(self, value):
+        if value not in selectors.grades_open_to(self.context["student"].grade):
+            raise serializers.ValidationError("Choose the next grade level, or the one after it.")
+        return value
+
+    def validate(self, data):
+        student = self.context["student"]
+        record = selectors.returning_record(student)
+        data.update({k: record[k] for k in selectors.SCHOOL_KEEPS if record[k]})
+        data = super().validate(data)
+        return {**data, **{k: record[k] for k in ("name", "first_name", "middle_name", "last_name", "name_extension", "documents")},
+                "kind": EnrollmentInfo.Kind.OLD, "student": student}
+
+
 class ApplicationUpdateSerializer(_Documents, ApplicationFields):
     """Staff corrections before the decision."""
 
+    kind = serializers.ChoiceField(choices=EnrollmentInfo.Kind.choices)
+
+    def validate_kind(self, value):
+        if (value == EnrollmentInfo.Kind.OLD) != bool(self.instance.student_id):
+            raise serializers.ValidationError("Only a student who registered from their own dashboard is an old student.")
+        return value
+
 
 class DetailsUpdateSerializer(_Documents, InfoFields):
-    pass
+    """context["grade"] is the grade level the student is in now."""
+
+    def validate(self, data):
+        check_kind(data.get("kind"), self.context["grade"], on_record=True)
+        return data
 
 
 class ApplicationSerializer(serializers.ModelSerializer):
     decided_by = serializers.CharField(source="decided_by.name", read_only=True, default="")
+    current_grade = serializers.CharField(source="student.grade", read_only=True, default="")  # old students only
 
     class Meta:
         model = Application
-        fields = ["id", "transaction_no", "status", "reason", "decided_by", "decided_at", "created_at", "name", "first_name", "middle_name", "last_name", "grade",
+        fields = ["id", "current_grade", "transaction_no", "status", "reason", "decided_by", "decided_at", "created_at", "name", "first_name", "middle_name", "last_name", "grade",
                   "contact_number", "guardian_name", "guardian_phone", *SHARED_FIELDS]
 
 

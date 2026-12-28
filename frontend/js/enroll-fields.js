@@ -1,12 +1,14 @@
-// The registration fields, in one place: the public form, the staff review and the student details all build from this list.
+// The registration fields, in one place: the public form, the staff review and the Edit student window all build from this list.
 import { GRADES } from "./grades.js";
 import { el } from "./portal-kit.js";
+import { today } from "./time.js";
 
 const PHONE = { type: "tel", max: 40, autocomplete: "off" };
-// core: true = stored on the student record itself, so the details form leaves it out.
+export const OLD = "Old student"; // already on record: registers signed in, from the student dashboard
+// core: true = stored on the student record itself, not with the registration details.
 export const GROUPS = [
   ["Student", [
-    { name: "kind", label: "Registering as", options: ["New student", "Transferee"], required: true },
+    { name: "kind", label: "Registering as", options: ["New student", "Transferee", OLD], required: true, hint: "New student: K-1, K-2, Grade 1, Grade 7 or Grade 11. Transferee: any other grade level." },
     { name: "last_name", label: "Last name", max: 70, required: true, core: true },
     { name: "first_name", label: "First name", max: 70, required: true, core: true },
     { name: "middle_name", label: "Middle name", max: 70, core: true },
@@ -38,14 +40,16 @@ export const GROUPS = [
   ]],
 ];
 export const DOCUMENTS = ["PSA birth certificate", "Report card (Form 138)", "Certificate of good moral character", "ID photo"];
+const NEW_STUDENT_GRADES = ["K-1", "K-2", "Grade 1", "Grade 7", "Grade 11"]; // the first year of a school level; the server checks the same list
 const NO_LRN_GRADES = ["K-1", "K-2"]; // new kindergarten pupils may not have one yet
 export const isSenior = (grade) => grade === "Grade 11" || grade === "Grade 12";
 
-/** Build the fields. prefix keeps ids apart when two forms share a page; details: true leaves out what the student record already has. */
-export function buildFields(prefix, { details = false } = {}) {
+/** Build the fields. prefix keeps ids apart when two forms share a page.
+ * onRecord: the student is already in the school, so they may also be an old student. */
+export function buildFields(prefix, { onRecord = false } = {}) {
   const inputs = {}, labels = {};
   const make = (f) => {
-    const id = `${prefix}-${f.name}`, required = !!f.required && !details;
+    const id = `${prefix}-${f.name}`, required = !!f.required;
     const input = f.options
       ? el("select", { id, required }, el("option", { value: "" }, "Choose"), ...f.options.map((o) => el("option", { value: o }, o)))
       : el("input", { id, type: f.type ?? "text", maxlength: f.max, inputmode: f.inputmode, autocomplete: "off", required });
@@ -53,36 +57,48 @@ export function buildFields(prefix, { details = false } = {}) {
     if (f.hint) input.setAttribute("aria-describedby", `${id}-hint`);
     inputs[f.name] = input;
     // "optional" is written out, so nobody has to guess what an asterisk means
-    return (labels[f.name] = el("label", { for: id, class: f.wide ? "wide" : null }, el("span", {}, f.label, required || details ? "" : el("small", {}, " (optional)")), input, f.hint ? el("small", { class: "hint", id: `${id}-hint` }, f.hint) : ""));
+    return (labels[f.name] = el("label", { for: id, class: f.wide ? "wide" : null }, el("span", {}, f.label, required ? "" : el("small", {}, " (optional)")), input, f.hint ? el("small", { class: "hint", id: `${id}-hint` }, f.hint) : ""));
   };
-  const groups = GROUPS.map(([title, fields]) => [title, fields.filter((f) => !details || !f.core)])
-    .map(([title, fields]) => el("fieldset", { class: "ef-group" }, el("legend", {}, title), el("div", { class: "ef-grid" }, ...fields.map(make))));
-  const sync = (grade = inputs.grade?.value) => {
+  const groups = GROUPS.map(([title, fields]) => el("fieldset", { class: "ef-group" }, el("legend", {}, title), el("div", { class: "ef-grid" }, ...fields.map(make))));
+  let returning = false; // an old student's own registration: they stay an old student whatever the grade level
+  // Only the choices that fit the grade level stay in the list. When one is left, it is chosen.
+  const syncKind = (grade, changed) => {
+    const fresh = !grade ? ["New student", "Transferee"] : [NEW_STUDENT_GRADES.includes(grade) ? "New student" : "Transferee"];
+    const allowed = returning ? [OLD] : onRecord ? [...fresh, OLD] : fresh;
+    for (const o of inputs.kind.options) if (o.value) o.hidden = o.disabled = !allowed.includes(o.value);
+    if (allowed.length === 1) inputs.kind.value = allowed[0];
+    else if (!allowed.includes(inputs.kind.value)) inputs.kind.value = onRecord && changed ? OLD : ""; // moved to another grade level, or a record that needs a second look
+  };
+  const sync = (grade = inputs.grade?.value, changed = false) => {
+    syncKind(grade, changed);
     labels.strand.hidden = !isSenior(grade);
-    if (labels.strand.hidden && !details) inputs.strand.value = "";
-    if (!details) {
-      const moved = inputs.kind.value === "Transferee";
-      inputs.previous_school.required = moved;
-      labels.previous_school.querySelector("small").hidden = moved;
-      inputs.lrn.required = !NO_LRN_GRADES.includes(grade);
-      labels.lrn.querySelector("small").hidden = inputs.lrn.required;
-    }
+    if (labels.strand.hidden) inputs.strand.value = "";
+    const moved = inputs.kind.value === "Transferee";
+    inputs.previous_school.required = moved;
+    labels.previous_school.querySelector("small").hidden = moved;
+    inputs.lrn.required = !NO_LRN_GRADES.includes(grade);
+    labels.lrn.querySelector("small").hidden = inputs.lrn.required;
   };
-  inputs.grade?.addEventListener("change", () => sync());
+  inputs.grade?.addEventListener("change", () => sync(undefined, true));
   inputs.kind.addEventListener("change", () => sync());
   sync();
   return {
     groups, inputs, sync,
-    set(data, grade) { for (const [k, i] of Object.entries(inputs)) i.value = data?.[k] ?? ""; sync(grade); },
+    set(data, grade) {
+      returning = !onRecord && data?.kind === OLD;
+      for (const o of inputs.kind.options) o.disabled = false; // a disabled choice cannot be set
+      for (const [k, i] of Object.entries(inputs)) i.value = data?.[k] ?? "";
+      sync(grade);
+    },
     get() {
       const out = {};
       for (const [k, i] of Object.entries(inputs)) out[k] = i.value.trim();
       if (!out.birth_date) out.birth_date = null;
       return out;
     },
-    /** The first problem, or null. Marks the field and moves the cursor to it. */
-    check() {
-      const bad = Object.entries(inputs).find(([k, i]) => (i.required && !i.value.trim()) || !i.validity.valid || (k === "lrn" && i.value.trim() && !/^\d{12}$/.test(i.value.trim())));
+    /** The first problem, or null. Marks the field and moves the cursor to it. number: a school number that is not an LRN but may stay. */
+    check(number = null) {
+      const bad = Object.entries(inputs).find(([k, i]) => (i.required && !i.value.trim()) || !i.validity.valid || (k === "lrn" && i.value.trim() && i.value.trim() !== number && !/^\d{12}$/.test(i.value.trim())));
       if (!bad) return null;
       const [name, input] = bad, label = labels[name].querySelector("span").firstChild.textContent;
       this.point(name);
@@ -97,6 +113,15 @@ export function buildFields(prefix, { details = false } = {}) {
       input.focus();
     },
   };
+}
+
+/** The words of the privacy agreement. A minor's parent or guardian agrees for them. */
+export function consentWords(born, school) {
+  const [y, m, d] = born.split("-").map(Number), now = new Date(`${today()}T00:00`);
+  const minor = !born || now.getFullYear() - y - (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d) ? 1 : 0) < 18;
+  return minor
+    ? { label: "Full name of the parent or guardian who agrees", text: `I am the student's parent or guardian. I agree that ${school} may collect and use the information in this form to process this registration.` }
+    : { label: "Your full name", text: `I agree that ${school} may collect and use the information in this form to process my registration.` };
 }
 
 export const documentBoxes = (prefix) => {

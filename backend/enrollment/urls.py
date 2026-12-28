@@ -4,6 +4,7 @@ from . import views
 
 urlpatterns = [
     path("enroll/<slug:slug>/", views.EnrollView.as_view(), name="enroll"),
+    path("portal/student/enrollment/", views.ReturningEnrollView.as_view(), name="portal-student-enrollment"),
     path("applications/", views.ApplicationListView.as_view(), name="applications"),
     path("applications/pending/", views.ApplicationPendingView.as_view(), name="applications-pending"),
     path("applications/link/", views.RegistrationLinkView.as_view(), name="registration-link"),

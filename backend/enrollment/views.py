@@ -1,14 +1,17 @@
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from accounts.permissions import IsSchoolAdmin
+from accounts.permissions import IsSchoolAdmin, IsStudent
+from cashier.selectors import student_of_user
 
 from . import selectors, services
+from .models import EnrollmentInfo
 from .permissions import IsEnrollmentStaff, ReadInSchoolWriteByEnrollmentStaff
 from .serializers import (
     AdminApproveSerializer,
@@ -18,6 +21,7 @@ from .serializers import (
     ApplicationUpdateSerializer,
     DetailsUpdateSerializer,
     RejectSerializer,
+    ReturningSubmitSerializer,
     StudentDetailsSerializer,
 )
 
@@ -27,6 +31,8 @@ def _refuse(detail, code=status.HTTP_400_BAD_REQUEST):
 
 
 ALREADY_REJECTED = "This application was already rejected."
+CLOSED = "Online registration is closed. Contact the school."
+FULL = "The school cannot take more online registrations right now. Contact the school."
 
 
 class EnrollView(APIView):
@@ -55,10 +61,49 @@ class EnrollView(APIView):
         try:
             application = services.submit_application(school=school, data=serializer.validated_data)
         except services.RegistrationClosed:
-            return _refuse("Online registration is closed. Contact the school.", status.HTTP_403_FORBIDDEN)
+            return _refuse(CLOSED, status.HTTP_403_FORBIDDEN)
         except services.TooManyPending:
-            return _refuse("The school cannot take more online registrations right now. Contact the school.")
+            return _refuse(FULL)
         return sent(application.transaction_no)
+
+
+class ReturningEnrollView(APIView):
+    """An old student registers for a higher grade level. It is always their own record, found from who is signed in."""
+
+    permission_classes = [IsStudent]
+
+    def _student(self, request):
+        student = student_of_user(request.user.school_id, request.user.pk)
+        if student is None:
+            raise NotFound("Your school has not linked a student record to this account yet.")
+        return student
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        student = self._student(request)
+        last = selectors.last_application_of(student)
+        record = selectors.returning_record(student)
+        return Response({
+            "open": selectors.is_open(student.school), "grade": student.grade, "grades": selectors.grades_open_to(student.grade),
+            "record": {**{k: v for k, v in record.items() if not k.startswith("consent") and k != "documents"}, "kind": EnrollmentInfo.Kind.OLD},
+            "locked": [k for k in selectors.SCHOOL_KEEPS if record[k]],
+            "last": last and {"status": last.status, "transaction_no": last.transaction_no, "grade": last.grade, "created_at": last.created_at},
+        })
+
+    @extend_schema(request=ReturningSubmitSerializer, responses={201: OpenApiTypes.OBJECT, 400: None, 403: None, 404: None})
+    def post(self, request):
+        student = self._student(request)
+        serializer = ReturningSubmitSerializer(data=request.data, context={"student": student})
+        serializer.is_valid(raise_exception=True)
+        try:
+            application = services.submit_application(school=student.school, data=serializer.validated_data)
+        except services.RegistrationClosed:
+            return _refuse(CLOSED, status.HTTP_403_FORBIDDEN)
+        except services.TooManyPending:
+            return _refuse(FULL)
+        except services.AlreadyApplied:
+            return _refuse("You already sent a registration. Wait for the school to review it.")
+        return Response({"detail": "Registration sent.", "transaction_no": application.transaction_no}, status=status.HTTP_201_CREATED)
 
 
 LRN_TAKEN = {"lrn": ["Another student in this school already has this LRN."]}
@@ -142,7 +187,7 @@ class ApplicationApproveView(APIView):
             return Response(LRN_TAKEN, status=status.HTTP_400_BAD_REQUEST)
         except services.SectionGradeMismatch:
             return Response({"section": ["Choose a section of the student's grade level."]}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"id": student.pk, "name": student.name, "student_no": student.student_no, "login": student.user.email, "temporary_password": temporary}, status=status.HTTP_201_CREATED)
+        return Response({"id": student.pk, "name": student.name, "student_no": student.student_no, "login": student.user.email if student.user else "", "temporary_password": temporary}, status=status.HTTP_201_CREATED)
 
 
 class ApplicationRejectView(APIView):
@@ -170,7 +215,7 @@ class StudentDetailsView(APIView):
     @extend_schema(request=DetailsUpdateSerializer, responses=StudentDetailsSerializer)
     def patch(self, request, pk):
         student = selectors.visible_student_or_404(request.user, pk)
-        serializer = DetailsUpdateSerializer(data=request.data, partial=True)
+        serializer = DetailsUpdateSerializer(data=request.data, partial=True, context={"grade": student.grade})
         serializer.is_valid(raise_exception=True)
         try:
             details = services.save_details(student=student, data=serializer.validated_data)

@@ -3,7 +3,7 @@ import { ZONE } from "./time.js";
 import { api, ApiError } from "./api.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
-import { GRADES, nameParts, setGrade } from "./grades.js";
+import { GRADES, nameParts } from "./grades.js";
 import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
@@ -444,43 +444,20 @@ $("add-section").addEventListener("click", () => academics.addSection());
 $("add-subject").addEventListener("click", () => academics.addSubject());
 $("add-year").addEventListener("click", () => academics.addYear());
 $("add-parent").addEventListener("click", () => openUserDialog(null, "Parent"));
-let editingStudent = null;
-// The student record part of the Edit dialog. The rest of the dialog is the registration details.
+const sectionSelect = el("select", { id: "st-section" });
+// Only the school admin may choose the section.
 const studentRecord = {
-  node: $("st-record"),
-  grade: $("st-grade"),
-  fill() {
-    const s = editingStudent;
-    [$("st-last").value, $("st-first").value, $("st-middle").value] = nameParts(s); $("st-contact").value = s.contact_number ?? ""; $("st-no").value = s.student_no ?? "";
-    $("st-guardian").value = s.guardian_name ?? ""; $("st-phone").value = s.guardian_phone ?? "";
-    setGrade($("st-grade"), s.grade ?? "");
+  extra: el("label", { for: "st-section" }, el("span", {}, "Section"), sectionSelect),
+  fill(s, grade) {
     const yr = new Map((state.academics?.years ?? []).map((y) => [y.id, y.name]));
-    setSection($("st-grade"), $("st-section"), state.academics?.sections ?? [], s.section, (x) => yr.get(x.school_year));
+    setSection(grade, sectionSelect, state.academics?.sections ?? [], s.section, (x) => yr.get(x.school_year));
   },
-  check() {
-    for (const [id, message] of [["st-no", "Enter the LRN."], ["st-last", "Enter the student’s last name."], ["st-first", "Enter the student’s first name."]]) {
-      if (!$(id).value.trim()) { $(id).focus(); return message; }
-    }
-    return null;
-  },
-  async save(details, fail) {
-    const v = (id) => $(id).value.trim();
-    const no = v("st-no"), name = `${v("st-first")} ${v("st-last")}`;
-    const body = { student_no: no, last_name: v("st-last"), first_name: v("st-first"), middle_name: v("st-middle"), contact_number: v("st-contact"), grade: v("st-grade"), guardian_name: v("st-guardian"), guardian_phone: v("st-phone"), section: v("st-section") ? Number(v("st-section")) : null };
-    // The details keep the same LRN as the record. A number that is not an LRN leaves them as they were.
-    if (/^\d{12}$/.test(no)) details.lrn = no; else delete details.lrn;
-    const saved = await commit(async () => {
-      await api("PATCH", `/school/students/${editingStudent.id}/`, body);
-      await api("PATCH", `/students/${editingStudent.id}/details/`, details);
-    }, fail);
-    if (saved) toast(`Saved changes to ${name}`);
-    return saved;
-  },
+  save: (s, core, details, fail) => commit(async () => {
+    await api("PATCH", `/school/students/${s.id}/`, { ...core, section: sectionSelect.value ? Number(sectionSelect.value) : null });
+    await api("PATCH", `/students/${s.id}/details/`, details);
+  }, fail),
 };
-function editStudent(s) {
-  editingStudent = s;
-  openDetails(s, { say: toast, canEdit: true, record: studentRecord });
-}
+const editStudent = (s) => openDetails(s, { say: toast, record: studentRecord });
 
 /* ---------- actions ---------- */
 const actionFailed = (m) => toast(m);

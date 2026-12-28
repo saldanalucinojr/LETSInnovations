@@ -2,10 +2,15 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404
 
 from accounts import roles
-from cashier.models import Student
+from cashier.models import GRADE_LEVELS, Student
 from schools.models import School
 
-from .models import Application, StudentDetails
+from .models import SHARED_FIELDS, Application, StudentDetails
+
+LRN_DIGITS = 12
+MAX_GRADES_UP = 2  # the next grade level, or one more for an accelerated student
+CORE_FIELDS = ("name", "first_name", "middle_name", "last_name", "contact_number", "guardian_name", "guardian_phone")  # kept on the student record
+SCHOOL_KEEPS = ("lrn", "birth_date", "sex")  # once on record, an old student cannot change these in the form
 
 # Except for the public form, every function takes the school id (or the signed-in user) and filters by it.
 
@@ -19,7 +24,7 @@ def is_open(school):
 
 
 def applications_of(school_id):
-    return Application.objects.filter(school_id=school_id).select_related("decided_by")
+    return Application.objects.filter(school_id=school_id).select_related("decided_by", "student")
 
 
 def pending_summary(school_id, limit=5):
@@ -44,9 +49,30 @@ def duplicates_of(application):
     if application.lrn:
         match |= Q(details__lrn=application.lrn)
         other_match |= Q(lrn=application.lrn)
-    students = Student.objects.filter(match, school_id=sid)
+    students = Student.objects.filter(match, school_id=sid).exclude(pk=application.student_id)  # an old student is not their own duplicate
     others = applications_of(sid).filter(other_match, status=Application.Status.PENDING).exclude(pk=application.pk)
     return [f"{s.name} is already a student, no. {s.student_no}." for s in students] + [f"{a.name} has another pending application." for a in others]
+
+
+def grades_open_to(grade):
+    """The grade levels an old student may register for: above the current one, by at most two."""
+    if grade not in GRADE_LEVELS:
+        return []
+    at = GRADE_LEVELS.index(grade) + 1
+    return GRADE_LEVELS[at:at + MAX_GRADES_UP]
+
+
+def returning_record(student):
+    """What the school has on file for an old student, under the names the registration form uses."""
+    details = details_of(student)
+    record = {**{k: getattr(details, k) for k in SHARED_FIELDS}, **{k: getattr(student, k) for k in CORE_FIELDS}}
+    if not record["lrn"] and student.student_no.isdigit() and len(student.student_no) == LRN_DIGITS:
+        record["lrn"] = student.student_no
+    return record
+
+
+def last_application_of(student):
+    return applications_of(student.school_id).filter(student=student).order_by("-id").first()
 
 
 def visible_student_or_404(user, pk):

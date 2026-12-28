@@ -1,7 +1,7 @@
 // Registrar dashboard. Registrars keep student profiles; the API never gives them payment details.
 import { api, ApiError } from "./api.js";
 import { lockDialog } from "./dialogs.js";
-import { GRADES, setGrade, nameParts } from "./grades.js";
+import { GRADES } from "./grades.js";
 import { bars, icon, statCards } from "./charts.js";
 import { $, el, plural, drawNav, soonCard, setHead, kv, announce } from "./portal-kit.js";
 import { startBell } from "./notifications.js";
@@ -11,7 +11,7 @@ import { staffChat } from "./chat.js";
 import { makeFiles } from "./files.js";
 import { showCredentials } from "./credentials.js";
 import { makeApplications } from "./applications.js";
-import { detailsButton } from "./student-details.js";
+import { openDetails } from "./student-details.js";
 import { registrationLink } from "./registration-link.js";
 
 const VIEWS = {
@@ -25,7 +25,7 @@ const VIEWS = {
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
 
-let me, students = [], current = "dashboard", editing = null;
+let me, students = [], current = "dashboard";
 const gradeOf = (s) => s.grade || "No grade";
 const byNumber = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 
@@ -106,7 +106,7 @@ function studentsView() {
       el("td", { "data-label": "Grade" }, s.grade || "None", s.grade ? el("span", { class: s.section_name ? "u-email" : "u-email no-section" }, s.section_name || "No section yet") : ""),
       el("td", { "data-label": "Guardian" }, s.guardian_name ? `${s.guardian_name}${s.guardian_phone ? `, ${s.guardian_phone}` : ""}` : "None"),
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
-      el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => openDialog(s) }, "Edit"), detailsButton(s, { say: announce, canEdit: true }))))));
+      el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => editStudent(s) }, "Edit"))))));
     empty.hidden = rows.length > 0;
     empty.firstChild.textContent = idle ? (students.length ? "Search for a student, or choose a grade level or status, to see students." : "No students yet. They appear here when a registration is approved in Enrollment.") : "No students match these filters.";
   };
@@ -123,46 +123,20 @@ const profile = () => [el("section", { class: "panel" }, el("div", { class: "pan
 
 /* ---------- edit dialog ---------- */
 const field = (id, label, extra = {}) => el("label", {}, label, el("input", { id, autocomplete: "off", ...extra }));
-const dialog = el("dialog", { class: "student", "aria-labelledby": "rg-title" },
-  el("form", { id: "rg-form", novalidate: true },
-    el("h2", { id: "rg-title" }, "Edit student"),
-    el("div", { class: "st-cols" },
-      el("fieldset", {}, el("legend", {}, "Student"),
-        field("rg-no", "LRN", { required: true, maxlength: 32 }),
-        el("div", { class: "st-names" }, field("rg-last", "Last name", { required: true, maxlength: 70 }), field("rg-first", "First name", { required: true, maxlength: 70 }), field("rg-middle", "Middle name", { maxlength: 70 })),
-        field("rg-contact", "Contact number", { type: "tel", maxlength: 40 })),
-      el("fieldset", {}, el("legend", {}, "Class and guardian"),
-        el("label", {}, "Grade", el("select", { id: "rg-grade" })),
-        field("rg-guardian", "Guardian name"), field("rg-phone", "Guardian phone", { inputmode: "tel" }),
-        el("label", { id: "rg-status-label" }, "Status", el("select", { id: "rg-status" }, el("option", {}, "Active"), el("option", {}, "Inactive"))))),
-    el("p", { class: "form-error", id: "rg-error", role: "alert" }),
-    el("div", { class: "dlg-actions" }, el("button", { class: "btn btn-outline", type: "button", "data-close": true }, "Cancel"), el("button", { class: "btn", type: "submit", id: "rg-submit" }, "Save changes"))));
-document.body.append(dialog);
-lockDialog(dialog);
-
-async function openDialog(s) {
-  editing = s;
-  [$("rg-last").value, $("rg-first").value, $("rg-middle").value] = nameParts(s); $("rg-contact").value = s?.contact_number ?? ""; $("rg-no").value = s?.student_no ?? ""; setGrade($("rg-grade"), s?.grade ?? "");
-  $("rg-guardian").value = s?.guardian_name ?? ""; $("rg-phone").value = s?.guardian_phone ?? ""; $("rg-status").value = s?.status ?? "Active";
-  $("rg-error").textContent = "";
-  dialog.showModal();
-  $("rg-no").focus();
-}
-$("rg-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const err = $("rg-error");
-  const body = { last_name: $("rg-last").value.trim(), first_name: $("rg-first").value.trim(), middle_name: $("rg-middle").value.trim(), contact_number: $("rg-contact").value.trim(), student_no: $("rg-no").value.trim(), grade: $("rg-grade").value.trim(), guardian_name: $("rg-guardian").value.trim(), guardian_phone: $("rg-phone").value.trim() };
-  body.status = $("rg-status").value;
-  if (!body.student_no) { err.textContent = "Enter the LRN."; $("rg-no").focus(); return; }
-  if (!body.last_name) { err.textContent = "Enter the student’s last name."; $("rg-last").focus(); return; }
-  if (!body.first_name) { err.textContent = "Enter the student’s first name."; $("rg-first").focus(); return; }
-  try {
-    await api("PATCH", `/portal/registrar/students/${editing.id}/`, body);
-  } catch (x) { err.textContent = x instanceof ApiError ? x.message : "Could not reach the server. Check your connection and try again."; return; }
-  dialog.close();
-  await show();
-  announce(`Saved changes to ${body.first_name} ${body.last_name}`);
-});
+const statusSelect = el("select", { id: "rg-status" }, el("option", {}, "Active"), el("option", {}, "Inactive"));
+const studentRecord = {
+  extra: el("label", { for: "rg-status" }, el("span", {}, "Status"), statusSelect),
+  fill(s) { statusSelect.value = s.status; },
+  async save(s, core, details, fail) {
+    try {
+      await api("PATCH", `/portal/registrar/students/${s.id}/`, { ...core, status: statusSelect.value });
+      await api("PATCH", `/students/${s.id}/details/`, details);
+    } catch (x) { fail(x instanceof ApiError ? x.message : "Could not reach the server. Check your connection and try again."); return false; }
+    await show();
+    return true;
+  },
+};
+const editStudent = (s) => openDetails(s, { say: announce, record: studentRecord });
 
 /* ---------- add parent: the same form as the school admin's ---------- */
 const kidsSearch = el("input", { id: "u-kids-q", type: "search", autocomplete: "off", placeholder: "For example: Santos or 123456789012" });

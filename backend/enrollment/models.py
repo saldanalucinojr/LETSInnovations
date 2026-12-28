@@ -5,6 +5,7 @@ from schools.models import School
 
 DOCUMENTS = ["PSA birth certificate", "Report card (Form 138)", "Certificate of good moral character", "ID photo"]
 NO_LRN_GRADES = ("K-1", "K-2")  # new kindergarten pupils may not have an LRN yet
+NEW_STUDENT_GRADES = ("K-1", "K-2", "Grade 1", "Grade 7", "Grade 11")  # the first year of a school level; same list as frontend/js/enroll-fields.js
 STRAND_GRADES = ("Grade 11", "Grade 12")
 
 
@@ -14,6 +15,7 @@ class EnrollmentInfo(models.Model):
     class Kind(models.TextChoices):
         NEW = "New student"
         TRANSFEREE = "Transferee"
+        OLD = "Old student"  # already on record; only the student can choose it, signed in
 
     class Sex(models.TextChoices):
         MALE = "Male"
@@ -45,6 +47,13 @@ class EnrollmentInfo(models.Model):
         abstract = True
 
 
+def kinds_for(grade, on_record=False):
+    """How a student of this grade level can be registered. Someone new to the school is a new student in the first year
+    of a level and a transferee in any other. Someone already on record may also be an old student."""
+    kind = EnrollmentInfo.Kind
+    return [kind.NEW if grade in NEW_STUDENT_GRADES else kind.TRANSFEREE, *([kind.OLD] if on_record else [])]
+
+
 SHARED_FIELDS = [f.name for f in EnrollmentInfo._meta.local_fields]
 
 
@@ -56,6 +65,8 @@ class Application(EnrollmentInfo):
         REJECTED = "Rejected"
 
     school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="applications")
+    # Set when an old student registers for a higher grade level. Approval then updates this record and adds no new one.
+    student = models.ForeignKey("cashier.Student", null=True, blank=True, on_delete=models.CASCADE, related_name="applications")
     transaction_no = models.CharField(max_length=6, editable=False)  # six random digits the family quotes to the school
     name = models.CharField(max_length=150)
     first_name = models.CharField(max_length=70)
