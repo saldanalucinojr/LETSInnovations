@@ -14,7 +14,10 @@ from .models import Payment, PaymentLine, Student
 
 
 def students_of(school_id, q=""):
+    closed = SchoolYear.objects.filter(school_id=OuterRef("school_id"), closed_at__isnull=False).order_by("-closed_at")
     qs = Student.objects.filter(school_id=school_id).select_related("user", "section", "details").annotate(
+        closed_year=Subquery(closed.values("name")[:1]),
+        closed_at=Subquery(closed.values("closed_at")[:1]),
         current_year=Subquery(SchoolYear.objects.filter(school_id=OuterRef("school_id"), is_current=True).values("name")[:1]),
         total_paid=Coalesce(
             Sum("payments__amount", filter=Q(payments__status=Payment.Status.POSTED)),
@@ -29,14 +32,29 @@ def students_of(school_id, q=""):
 
 
 def student_type(student):
-    """New student or Transferee for the school year they were approved in, Old student from the next one on.
-    "" when the school never recorded it. student must come from students_of."""
+    """New student or Transferee until a school year is closed on them, Old student from then on. Whoever is approved after
+    the close, or for a later year, keeps their type until the next one. "" when the school never recorded it.
+    student must come from students_of."""
+    details = getattr(student, "details", None)
+    kind, year = (details.kind, details.enrolled_year) if details else ("", "")
+    if student.closed_at:
+        if (details and details.enrolled_at or student.created_at) >= student.closed_at:
+            return kind
+        if not year or year <= student.closed_year:
+            return "Old student"
+    if year and student.current_year and year < student.current_year:  # years added before closing existed
+        return "Old student"
+    return kind
+
+
+def transferred_from(student):
+    """The school a transferee came from, "" for everyone else. It stays after they become an old student."""
     details = getattr(student, "details", None)
     if details is None:
         return ""
-    if details.enrolled_year and student.current_year and details.enrolled_year < student.current_year:
-        return "Old student"
-    return details.kind
+    if details.kind == "Transferee":
+        return details.previous_school or "another school"
+    return details.transferred_from
 
 
 def student_of_user(school_id, user_id):

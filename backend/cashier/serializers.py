@@ -40,6 +40,11 @@ class StudentTypeField(serializers.Serializer):
     """New student, Old student or Transferee in the current school year."""
 
     student_type = serializers.SerializerMethodField()
+    transferred_from = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.CharField())
+    def get_transferred_from(self, student):
+        return selectors.transferred_from(student)
 
     @extend_schema_field(serializers.CharField())
     def get_student_type(self, student):
@@ -48,7 +53,7 @@ class StudentTypeField(serializers.Serializer):
 
 class SchoolStudentSerializer(StudentTypeField, StudentPresence, StudentSerializer):
     class Meta(StudentSerializer.Meta):
-        fields = [*StudentSerializer.Meta.fields, "online", "last_active", "student_type"]
+        fields = [*StudentSerializer.Meta.fields, "online", "last_active", "student_type", "transferred_from"]
 
 
 class StudentWriteSerializer(NamePartsFields):
@@ -92,7 +97,7 @@ class RegistrarStudentSerializer(StudentTypeField, StudentPresence, TeacherStude
     parent = serializers.IntegerField(source="parent_id", read_only=True, default=None)
 
     class Meta(TeacherStudentSerializer.Meta):
-        fields = [*TeacherStudentSerializer.Meta.fields, "parent", "online", "last_active", "student_type"]
+        fields = [*TeacherStudentSerializer.Meta.fields, "parent", "online", "last_active", "student_type", "transferred_from"]
 
 
 class StaffStudentWriteSerializer(StudentWriteSerializer):

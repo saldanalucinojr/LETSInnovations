@@ -168,5 +168,7 @@ def save_details(*, student, data):
                 student.save(update_fields=["student_no"])
         except IntegrityError:
             raise LrnTaken
+    if old and old.kind == StudentDetails.Kind.TRANSFEREE and data.get("kind") == StudentDetails.Kind.OLD:
+        data = {**data, "transferred_from": old.previous_school or "another school"}
     details, _ = StudentDetails.objects.update_or_create(student=student, defaults=data)
     return details

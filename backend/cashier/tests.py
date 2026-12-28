@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts import tests as base
@@ -7,6 +8,7 @@ from academics.models import SchoolYear
 from cashier import selectors
 from cashier.models import Payment, PaymentLine, Student
 from enrollment.models import StudentDetails
+from enrollment.services import save_details
 
 
 
@@ -575,3 +577,33 @@ class AlphabeticalTests(CashierTestCase):
             Student.objects.create(school=self.school_a, student_no=f"Z-{i}", name=name)
         names = [s.name for s in selectors.students_of(self.school_a.pk)]
         self.assertEqual(names, sorted(names))
+
+
+class ClosedYearTypeTests(CashierTestCase):
+    def seen(self):
+        student = selectors.get_student_or_404(self.school_a.pk, self.stu_a.pk)
+        return selectors.student_type(student), selectors.transferred_from(student)
+
+    def test_closing_the_year_turns_earlier_students_into_old_students(self):
+        year = SchoolYear.objects.create(school=self.school_a, name="2026-2027", is_current=True)
+        SchoolYear.objects.create(school=self.school_b, name="2026-2027", is_current=True, closed_at=timezone.now())
+        self.assertEqual(self.seen(), ("", ""))  # another school's close changes nothing
+        close = lambda at: SchoolYear.objects.filter(pk=year.pk).update(closed_at=at)
+        close(timezone.now())
+        self.assertEqual(self.seen(), ("Old student", ""))  # no record at all
+        close(None)
+        details = StudentDetails.objects.create(student=self.stu_a, kind="Transferee", previous_school="San Jose Academy",
+                                                enrolled_year="2026-2027", enrolled_at=timezone.now())
+        self.assertEqual(self.seen(), ("Transferee", "San Jose Academy"))
+        close(timezone.now())
+        self.assertEqual(self.seen(), ("Old student", "San Jose Academy"))
+        StudentDetails.objects.filter(pk=details.pk).update(enrolled_at=timezone.now())  # approved after the close
+        self.assertEqual(self.seen()[0], "Transferee")
+        StudentDetails.objects.filter(pk=details.pk).update(enrolled_year="2027-2028", enrolled_at=details.enrolled_at)
+        self.assertEqual(self.seen()[0], "Transferee")  # approved before the close, for the coming year
+
+    def test_the_transferee_tag_survives_being_recorded_as_old(self):
+        StudentDetails.objects.create(student=self.stu_a, kind="Transferee", previous_school="San Jose Academy")
+        save_details(student=self.stu_a, data={"kind": "Old student"})
+        self.stu_a.refresh_from_db()
+        self.assertEqual(self.seen()[1], "San Jose Academy")

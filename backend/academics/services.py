@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.utils import timezone
 
 from accounts.models import User
 from accounts.services import record_event
@@ -54,8 +55,8 @@ def close_year(*, actor, year):
     current = _current_year(year.school_id)
     if not current or current.pk != year.pk:
         raise InUse("Only the current school year can be closed.")
-    current.is_closed = True
-    current.save(update_fields=["is_closed"])
+    current.is_closed, current.closed_at = True, timezone.now()
+    current.save(update_fields=["is_closed", "closed_at"])
     record_event(actor, f"School year {current.name} was closed at {actor.school.name}", actor.school)
     later = SchoolYear.objects.filter(school_id=year.school_id, name__gt=current.name).order_by("name").first()
     if later:
@@ -69,8 +70,8 @@ def reopen_year(*, actor, year):
     current = _current_year(year.school_id)
     if not current or current.pk != year.pk or not current.is_closed:
         raise InUse("This school year can no longer be reopened.")
-    current.is_closed = False
-    current.save(update_fields=["is_closed"])
+    current.is_closed, current.closed_at = False, None
+    current.save(update_fields=["is_closed", "closed_at"])
     record_event(actor, f"School year {current.name} was reopened at {actor.school.name}", actor.school)
     return current
 

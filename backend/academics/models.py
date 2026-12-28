@@ -10,6 +10,7 @@ class SchoolYear(models.Model):
     name = models.CharField(max_length=20)  # for example 2026-2027
     is_current = models.BooleanField(default=False)
     is_closed = models.BooleanField(default=False, db_default=False)  # closing the current year is what allows the next one
+    closed_at = models.DateTimeField(null=True, blank=True)  # students on record before this count as old students
 
     class Meta:
         ordering = ["-name"]

@@ -101,3 +101,5 @@ class StudentDetails(EnrollmentInfo):
     enrolled_year = models.CharField(max_length=9, blank=True, default="")
     enrolled_grade = models.CharField(max_length=50, blank=True, default="")
     enrolled_transaction_no = models.CharField(max_length=6, blank=True, default="")
+    # The school a transferee came from, kept once they are recorded as an old student.
+    transferred_from = models.CharField(max_length=150, blank=True, default="", db_default="")
