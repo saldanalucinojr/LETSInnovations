@@ -110,7 +110,7 @@ class ReturningSubmitSerializer(ApplicationSubmitSerializer):
     """An old student registering for a higher grade level, signed in. context["student"] is their own record:
     the name and the other fields the school keeps come from it, whatever was sent."""
 
-    kind = last_name = first_name = middle_name = name_extension = None
+    kind = last_name = first_name = middle_name = name_extension = consent_name = None
 
     def validate_grade(self, value):
         if value not in selectors.grades_open_to(self.context["student"].grade):
@@ -123,7 +123,8 @@ class ReturningSubmitSerializer(ApplicationSubmitSerializer):
         data.update({k: record[k] for k in selectors.SCHOOL_KEEPS if record[k]})
         data = super().validate(data)
         return {**data, **{k: record[k] for k in ("name", "first_name", "middle_name", "last_name", "name_extension", "documents")},
-                "kind": EnrollmentInfo.Kind.OLD, "student": student}
+                "kind": EnrollmentInfo.Kind.OLD, "student": student,
+                "consent_name": record["name"], "consent_role": "Student"}  # they tick the box themselves
 
 
 class ApplicationUpdateSerializer(_Documents, ApplicationFields):

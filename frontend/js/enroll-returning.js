@@ -1,7 +1,7 @@
 // An old student registers for a higher grade level from their own dashboard. The API finds the student from who is signed in,
 // and keeps the name and the other locked fields as the school has them, whatever this page sends.
 import { api, ApiError } from "./api.js";
-import { buildFields, consentWords, DOCUMENTS } from "./enroll-fields.js";
+import { buildFields, DOCUMENTS } from "./enroll-fields.js";
 import { el, when } from "./portal-kit.js";
 
 const NAME = ["last_name", "first_name", "middle_name", "name_extension"];
@@ -32,21 +32,17 @@ export async function returningView(school, redraw) {
     if (input.tagName === "SELECT") input.disabled = true; else input.readOnly = true;
     if (!input.value) input.closest("label").hidden = true; // the school has none on record
   }
-  const consentLabel = el("span"), consentText = el("span"), consentName = el("input", { id: "er-consent-name", required: true, maxlength: 150, autocomplete: "off" }), agree = el("input", { type: "checkbox", id: "er-agree", required: true });
-  const drawConsent = () => { const w = consentWords(inputs.birth_date.value, school); consentLabel.textContent = w.label; consentText.textContent = w.text; };
-  inputs.birth_date.addEventListener("input", drawConsent);
-  drawConsent();
+  const agree = el("input", { type: "checkbox", id: "er-agree", required: true });
   const error = el("p", { class: "form-error", role: "alert" }), send = el("button", { class: "btn", type: "submit" }, "Send registration");
 
   const form = el("form", { class: "er-form", novalidate: true, onsubmit: async (e) => {
     e.preventDefault();
     error.textContent = fields.check() ?? "";
     if (error.textContent) return;
-    if (!consentName.value.trim()) { error.textContent = "Enter the full name of the person who agrees to the privacy notice."; consentName.focus(); return; }
     if (!agree.checked) { error.textContent = "Tick the box to agree to the privacy notice."; agree.focus(); return; }
     send.disabled = true;
     send.textContent = "Sending";
-    try { await api("POST", "/portal/student/enrollment/", { ...fields.get(), consent: true, consent_name: consentName.value.trim() }); }
+    try { await api("POST", "/portal/student/enrollment/", { ...fields.get(), consent: true }); }
     catch (x) {
       send.disabled = false;
       send.textContent = "Send registration";
@@ -59,8 +55,7 @@ export async function returningView(school, redraw) {
   } }, ...fields.groups,
     el("fieldset", { class: "ef-group" }, el("legend", {}, "Privacy"),
       el("p", {}, "Read the ", el("a", { href: "terms.html#privacy", target: "_blank", rel: "noopener" }, "privacy notice"), " (opens in a new tab) before you agree."),
-      el("div", { class: "ef-grid" }, el("label", { class: "wide", for: "er-consent-name" }, consentLabel, consentName)),
-      el("label", { class: "en-agree" }, agree, consentText)),
+      el("label", { class: "en-agree" }, agree, `I agree that ${school} may collect and use the information in this form to process my registration.`)),
     error, send);
   return [
     last?.status === "Rejected" ? el("p", { class: "notice er-notice", role: "status" }, `The school did not accept your registration for ${last.grade}. Ask the school office why. You can send a new one.`) : "",

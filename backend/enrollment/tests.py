@@ -379,6 +379,7 @@ class OldStudentTests(EnrollmentTestCase):
     def register(self, client=None, **kw):
         body = {**form(grade="Grade 4", address="2 New St", contact_number="0999 111 2222"), **kw}
         body.pop("kind")
+        body.pop("consent_name")  # the student only ticks the box
         return (client or self.me).post(self.url, body, format="json")
 
     def test_they_see_their_own_details_and_the_grades_open_to_them(self):
@@ -405,6 +406,14 @@ class OldStudentTests(EnrollmentTestCase):
         a = Application.objects.get()
         self.assertEqual((a.student_id, a.school_id, a.name, a.lrn, str(a.birth_date), a.sex, a.kind, a.documents),
                          (self.old.pk, self.school_a.pk, "Reyes, Lia Cruz", "123456789012", "2018-03-04", "Female", "Old student", []))
+        self.assertEqual((a.consent_name, a.consent_role), ("Reyes, Lia Cruz", "Student"))
+
+    def test_the_box_must_be_ticked_and_the_first_agreement_stays_on_file(self):
+        self.assertEqual(list(self.register(consent=False).json()), ["consent"])
+        self.register()
+        self.reg_a.post(f"{APPS}{Application.objects.get().pk}/approve/", {}, format="json")
+        details = StudentDetails.objects.get(student=self.old)
+        self.assertEqual((details.consent_name, details.consent_role), ("Rosa Reyes", "Parent or guardian"))
 
     def test_approval_updates_the_same_student_and_keeps_the_login(self):
         section = Section.objects.create(school=self.school_a, school_year=SchoolYear.objects.create(

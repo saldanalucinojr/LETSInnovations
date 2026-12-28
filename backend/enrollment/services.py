@@ -125,7 +125,9 @@ def _promote(actor, a, section):
     old = student.grade
     cashier_services.update_student(student=student, data={
         "grade": a.grade, "section": section, **{k: getattr(a, k) for k in CORE_FIELDS}})
-    save_details(student=student, data={k: getattr(a, k) for k in SHARED_FIELDS})
+    # The agreement first given, often by a parent, stays on file: a later one by the student does not replace it.
+    first = StudentDetails.objects.filter(student=student, consent_at__isnull=False).exists()
+    save_details(student=student, data={k: getattr(a, k) for k in SHARED_FIELDS if not (first and k.startswith("consent"))})
     a.delete()
     record_event(actor, f"{student.name} moved from {old or 'no grade'} to {student.grade} at {actor.school.name}", actor.school)
     return student
