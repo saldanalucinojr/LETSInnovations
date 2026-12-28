@@ -375,3 +375,38 @@ class GradeReportTests(AcademicsTestCase):
         self.assertEqual(self.client_b.get(self.url).status_code, 404)
         base.sign_in_as(self.client, self.teacher_a)
         self.assertEqual(self.client.get(self.url).status_code, 403)
+
+
+class CopyYearTests(AcademicsTestCase):
+    def setUp(self):
+        super().setUp()
+        self.old, self.new = self.year("2025-2026"), self.year("2026-2027")
+        self.math = self.post("subjects/", {"name": "Math"}).json()["id"]
+        self.rose = self.post("sections/", {"school_year": self.old, "grade_level": "Grade 2", "name": "Rose", "adviser": self.teacher_a.pk}).json()["id"]
+        self.post("section-subjects/", {"section": self.rose, "subject": self.math, "teacher": self.teacher_a.pk})
+
+    def copy(self, year, client=None):
+        return self.post(f"years/{year}/copy/", {}, client)
+
+    def test_sections_subjects_and_teachers_are_copied_once(self):
+        r = self.copy(self.new)
+        self.assertEqual((r.status_code, r.json()), (201, {"from": "2025-2026", "sections": 1, "subjects": 1}))
+        s = Section.objects.get(school_year=self.new)
+        link = s.subjects.get()
+        self.assertEqual((s.grade_level, s.name, s.adviser, link.subject_id, link.teacher), ("Grade 2", "Rose", self.teacher_a, self.math, self.teacher_a))
+        self.assertEqual(self.copy(self.new).status_code, 400)
+        self.assertEqual(Section.objects.count(), 2)
+
+    def test_a_suspended_teacher_is_left_out(self):
+        self.teacher_a.status = "Suspended"
+        self.teacher_a.save()
+        self.copy(self.new)
+        s = Section.objects.get(school_year=self.new)
+        self.assertEqual((s.adviser, s.subjects.get().teacher), (None, None))
+
+    def test_nothing_earlier_to_copy_and_other_schools(self):
+        self.assertEqual(self.copy(self.old).status_code, 400)
+        self.assertEqual(self.copy(self.new, self.client_b).status_code, 404)
+        theirs = self.year("2027-2028", self.client_b)
+        self.assertEqual(self.copy(theirs, self.client_b).status_code, 400)
+        self.assertEqual(Section.objects.count(), 1)

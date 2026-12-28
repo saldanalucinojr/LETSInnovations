@@ -81,6 +81,7 @@ class Application(EnrollmentInfo):
     decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     decided_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    school_year = models.CharField(max_length=9, blank=True, default="")  # the year registration was for when this was sent
 
     class Meta:
         ordering = ["created_at", "id"]
@@ -95,3 +96,8 @@ class StudentDetails(EnrollmentInfo):
     """The extra details of an enrolled student. The school is the student's school."""
 
     student = models.OneToOneField("cashier.Student", on_delete=models.CASCADE, related_name="details")
+    # The latest approved registration. The application itself is removed on approval.
+    enrolled_at = models.DateTimeField(null=True, blank=True)
+    enrolled_year = models.CharField(max_length=9, blank=True, default="")
+    enrolled_grade = models.CharField(max_length=50, blank=True, default="")
+    enrolled_transaction_no = models.CharField(max_length=6, blank=True, default="")

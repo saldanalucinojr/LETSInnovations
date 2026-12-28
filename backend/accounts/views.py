@@ -198,7 +198,11 @@ class OwnSchoolView(APIView):
         serializer = OwnSchoolUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         school = school_selectors.find_school(request.user.school_id)
-        school_services.set_registration_open(actor=request.user, school=school, is_open=serializer.validated_data["registration_open"])
+        data = serializer.validated_data
+        if "enrollment_year" in data:
+            school_services.set_enrollment_year(actor=request.user, school=school, year=data["enrollment_year"])
+        if "registration_open" in data:
+            school_services.set_registration_open(actor=request.user, school=school, is_open=data["registration_open"])
         return Response(SchoolSerializer(school).data)
 
 

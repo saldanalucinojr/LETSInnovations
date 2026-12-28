@@ -43,6 +43,15 @@ def set_registration_open(*, actor, school, is_open):
 
 
 @transaction.atomic
+def set_enrollment_year(*, actor, school, year):
+    if school.enrollment_year != year:
+        school.enrollment_year = year
+        school.save(update_fields=["enrollment_year"])
+        account_services.record_event(actor, f"Registration was set to {year or 'the current school year'} at {school.name}", school)
+    return school
+
+
+@transaction.atomic
 def set_school_status(*, actor, school, status):
     if school.status != status:
         school.status = status

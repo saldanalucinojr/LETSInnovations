@@ -1,5 +1,5 @@
 // School admin > Academics: school years, sections (with an adviser) and subjects (with a teacher in each section).
-import { api } from "./api.js";
+import { api, ApiError } from "./api.js";
 import { GRADES } from "./grades.js";
 import { DAYS, span, weekGrid } from "./timetable.js";
 import { today } from "./time.js";
@@ -27,7 +27,9 @@ export function makeAcademics(h) {
   }
 
   /* ---------- one small form dialog for years, sections and subjects ---------- */
-  function openForm({ title, submit, fields, save, remove }) {
+  // again(values): for adding, the dialog stays open and is filled afresh, until the admin cancels it. added: what was just added.
+  function openForm({ title, submit, fields, save, remove, again, added = "" }) {
+    $("ac-added").textContent = added;
     $("ac-title").textContent = title;
     $("ac-submit").textContent = submit;
     $("ac-error").textContent = "";
@@ -58,17 +60,18 @@ export function makeAcademics(h) {
         (missing.f.type === "days" ? missing.input.querySelector("input") : missing.input).focus();
         return;
       }
-      if (await commit(() => save(values), (m) => { $("ac-error").textContent = m; })) $("ac-dialog").close();
+      if (!(await commit(() => save(values), (m) => { $("ac-error").textContent = m; $("ac-added").textContent = ""; }))) return;
+      if (again) again(values); else $("ac-dialog").close();
     };
-    $("ac-dialog").showModal();
-    inputs[0].input.focus();
+    if (!$("ac-dialog").open) $("ac-dialog").showModal();
+    (added ? inputs.find(({ f }) => f.key === "name") : inputs[0]).input.focus(); // the grade level stays, so the name is next
   }
 
   // The school years to pick from: this year's and the five after it, minus those already added. The server refuses past ones.
-  const yearOptions = (own) => {
+  const yearOptions = () => {
     const first = Number(today().slice(0, 4)), taken = new Set(data.years.map((y) => y.name));
     const names = Array.from({ length: 6 }, (_, i) => `${first + i}-${first + i + 1}`).filter((n) => !taken.has(n));
-    return [...new Set(own ? [own, ...names] : names)].sort().map((n) => [n, n]);
+    return names.map((n) => [n, n]);
   };
 
   const addYear = () => openForm({
@@ -77,15 +80,22 @@ export function makeAcademics(h) {
       { key: "is_current", label: "Make this the current school year", type: "check", value: !data.years.length }],
     save: async (v) => { const y = await api("POST", "/school/academics/years/", v); yearId = y.id; toast(`School year ${y.name} added`); },
   });
-  const editYear = (y) => openForm({
-    title: "Edit school year", submit: "Save changes",
-    fields: [{ key: "name", label: "School year", what: "the school year", type: "select", options: yearOptions(y.name), value: y.name, required: true },
-      { key: "is_current", label: "Make this the current school year", type: "check", value: y.is_current }],
-    save: async (v) => { await api("PATCH", `/school/academics/years/${y.id}/`, v); toast("School year saved"); },
-  });
   const removeYear = async (y) => {
     if (!(await ask(`Remove school year ${y.name}?`, "A school year with sections cannot be removed. Remove its sections first.", "Remove school year"))) return;
     if (await commit(() => api("DELETE", `/school/academics/years/${y.id}/`), failToast)) toast(`School year ${y.name} removed`);
+  };
+
+  // The latest earlier year with sections, when it has one that the chosen year does not have yet.
+  const copySource = (y) => {
+    const of = (id) => data.sections.filter((s) => s.school_year === id);
+    const from = data.years.filter((x) => x.name < y.name && of(x.id).length).sort((a, b) => b.name.localeCompare(a.name))[0];
+    const have = new Set(of(y.id).map(secLabel));
+    return from && of(from.id).some((s) => !have.has(secLabel(s))) ? from : null;
+  };
+  const copyYear = async (from, y) => {
+    if (!(await ask(`Copy ${from.name} to ${y.name}?`, `The sections of ${from.name} are added to ${y.name}, with their advisers, subjects and subject teachers. Sections already in ${y.name} stay as they are. The timetable and students are not copied.`, "Copy sections and subjects", true))) return;
+    let done;
+    if (await commit(async () => { done = await api("POST", `/school/academics/years/${y.id}/copy/`); }, failToast)) toast(`Copied ${plural(done.sections, "section")} and ${plural(done.subjects, "subject")} from ${from.name}`);
   };
 
   // A teacher advises one section per school year, so teachers already advising another section are shown but cannot be picked.
@@ -93,10 +103,10 @@ export function makeAcademics(h) {
     const busy = new Map(yearSections().filter((x) => x.adviser && x.id !== s?.id).map((x) => [x.adviser, secLabel(x)]));
     return [["", "No adviser yet"], ...h.teachers().map((t) => [String(t.id), busy.has(t.id) ? `${t.name} (adviser of ${busy.get(t.id)})` : t.name, busy.has(t.id)])];
   };
-  const sectionForm = (s) => openForm({
+  const sectionForm = (s, { grade, added } = {}) => openForm({
     title: s ? "Edit section" : "Add section", submit: s ? "Save changes" : "Add section",
     fields: [
-      { key: "grade_level", label: "Grade level", what: "the grade level", type: "select", options: [["", "Select grade"], ...GRADES.map((g) => [g, g])], value: s?.grade_level, required: true },
+      { key: "grade_level", label: "Grade level", what: "the grade level", type: "select", options: [["", "Select grade"], ...GRADES.map((g) => [g, g])], value: s?.grade_level ?? grade, required: true },
       { key: "name", label: "Section name", what: "the section name, for example Rose", placeholder: "Rose", value: s?.name, required: true },
       { key: "adviser", label: "Adviser", type: "select", options: adviserOptions(s), value: s?.adviser ? String(s.adviser) : "" },
     ],
@@ -106,21 +116,76 @@ export function makeAcademics(h) {
       else await api("POST", "/school/academics/sections/", { ...body, school_year: yearId });
       toast(s ? "Section saved" : `Section ${v.grade_level} ${v.name} added`);
     },
+    added, again: s ? null : (v) => sectionForm(null, { grade: v.grade_level, added: `${v.grade_level} ${v.name} added. Add another, or select Cancel to finish.` }),
   });
   const removeSection = async (s) => {
     if (!(await ask(`Remove ${s.grade_level} ${s.name}?`, "The section, its subject teachers and its timetable periods are removed. Students and subjects stay. A section with recorded grades cannot be removed.", "Remove section"))) return;
     if (await commit(() => api("DELETE", `/school/academics/sections/${s.id}/`), failToast)) toast("Section removed");
   };
 
-  const subjectForm = (s) => openForm({
+  const subjectForm = (s, added) => openForm({
     title: s ? "Edit subject" : "Add subject", submit: s ? "Save changes" : "Add subject",
     fields: [{ key: "name", label: "Subject name", what: "the subject name, for example Mathematics", placeholder: "Mathematics", value: s?.name, required: true }],
     save: async (v) => { await api(s ? "PATCH" : "POST", `/school/academics/subjects/${s ? s.id + "/" : ""}`, v); toast(s ? "Subject saved" : `${v.name} added`); },
+    added, again: s ? null : (v) => subjectForm(null, `${v.name} added. Add another, or select Cancel to finish.`),
   });
   const removeSubject = async (s) => {
     if (!(await ask(`Remove ${s.name}?`, "It is removed from every section that has it. A subject with recorded grades cannot be removed.", "Remove subject"))) return;
     if (await commit(() => api("DELETE", `/school/academics/subjects/${s.id}/`), failToast)) toast(`${s.name} removed`);
   };
+
+  /* ---------- ticking several sections or subjects and removing them together ---------- */
+  const picked = { sections: new Set(), subjects: new Set(), links: new Set() };
+  const problems = { sections: "", subjects: "", links: "" }; // what the last removal could not remove, and why
+  const bars = {}; // redraws a bar's count and "Select all" after a tick
+
+  const tick = (kind, id, name, ...kids) => {
+    const box = el("input", { type: "checkbox", value: String(id), "aria-label": `Select ${name}` });
+    box.checked = picked[kind].has(id);
+    box.addEventListener("change", () => { picked[kind][box.checked ? "add" : "delete"](id); bars[kind](); });
+    return el("label", { class: "pick" }, box, ...kids);
+  };
+
+  /** items: [{ id, name }] on screen. list: the node holding their tick boxes. path(id): what to DELETE. */
+  function pickBar(kind, bar, list, items, { one, warning, path, after }) {
+    const set = picked[kind], ids = new Set(items.map((i) => i.id));
+    for (const id of set) if (!ids.has(id)) set.delete(id);
+    const all = el("input", { type: "checkbox" });
+    const go = el("button", { class: "btn btn-danger btn-sm", type: "button" });
+    bars[kind] = () => {
+      all.checked = set.size > 0 && set.size === items.length;
+      all.indeterminate = set.size > 0 && set.size < items.length;
+      go.disabled = !set.size;
+      go.textContent = set.size ? `Remove selected (${set.size})` : "Remove selected";
+    };
+    all.addEventListener("change", () => {
+      for (const i of items) set[all.checked ? "add" : "delete"](i.id);
+      for (const box of list.querySelectorAll(".pick input")) box.checked = all.checked;
+      bars[kind]();
+    });
+    go.addEventListener("click", async () => {
+      const chosen = items.filter((i) => set.has(i.id));
+      if (!(await ask(`Remove ${plural(chosen.length, one)}?`, `${chosen.map((i) => i.name).join(", ")}. ${warning}`, `Remove ${plural(chosen.length, one)}`))) return;
+      go.disabled = true;
+      const failed = [];
+      problems[kind] = "";
+      await commit(async () => {
+        for (const i of chosen) {
+          try { await api("DELETE", path(i.id)); set.delete(i.id); }
+          catch (e) {
+            if (!(e instanceof ApiError) || e.status === 401 || e.status === 403) throw e;
+            failed.push(`${i.name}: ${e.message}`);
+          }
+        }
+        problems[kind] = failed.join(" ");
+      }, failToast);
+      if (chosen.length > failed.length) toast(`${plural(chosen.length - failed.length, one)} removed`);
+      after?.();
+    });
+    bar.hidden = !items.length;
+    bar.replaceChildren(el("label", { class: "pick" }, all, "Select all"), go, el("p", { class: "form-error", role: "alert" }, problems[kind]));
+    bars[kind]();
+  }
 
   /* ---------- the master timetable ---------- */
   const secLabel = (s) => `${s.grade_level} ${s.name}`;
@@ -181,9 +246,13 @@ export function makeAcademics(h) {
       const sel = el("select", { "aria-label": `Teacher for ${l.subject_name}` }, ...teacherOptions("No teacher yet").map(([v, t]) => el("option", { value: v }, t)));
       sel.value = l.teacher ? String(l.teacher) : "";
       sel.addEventListener("change", act(() => api("PATCH", `/school/academics/section-subjects/${l.id}/`, { teacher: toId(sel.value) })));
-      return el("li", {}, el("strong", {}, l.subject_name), sel,
+      return el("li", {}, tick("links", l.id, l.subject_name, el("strong", {}, l.subject_name)), sel,
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Remove ${l.subject_name}`, onclick: act(() => api("DELETE", `/school/academics/section-subjects/${l.id}/`)) }, "Remove"));
     }) : [el("li", { class: "none" }, "No subjects in this section yet.")]));
+    pickBar("links", $("ac-link-bar"), $("ac-sub-list"), s.subjects.map((l) => ({ id: l.id, name: l.subject_name })), {
+      one: "subject", warning: `They are removed from ${s.grade_level} ${s.name}, with their timetable periods. The school's subject list keeps them. A subject with recorded grades stays.`,
+      path: (id) => `/school/academics/section-subjects/${id}/`, after: () => { if ($("ac-sub-dialog").open) renderSectionSubjects(); },
+    });
     const pick = el("select", { "aria-label": "Subject to add" }, ...[["", free.length ? "Choose a subject" : "No subjects left to add"], ...free.map((x) => [String(x.id), x.name])].map(([v, t]) => el("option", { value: v }, t)));
     const teacher = el("select", { "aria-label": "Teacher for the new subject" }, ...teacherOptions("No teacher yet").map(([v, t]) => el("option", { value: v }, t)));
     $("ac-sub-add").replaceChildren(pick, teacher, el("button", { class: "btn", type: "button", disabled: !free.length, onclick: () => {
@@ -192,7 +261,7 @@ export function makeAcademics(h) {
       act(() => api("POST", "/school/academics/section-subjects/", { section: s.id, subject: Number(pick.value), teacher: toId(teacher.value) }))();
     } }, "Add subject"));
   }
-  const manageSubjects = (s) => { openSection = s.id; $("ac-sub-error").textContent = ""; renderSectionSubjects(); $("ac-sub-dialog").showModal(); };
+  const manageSubjects = (s) => { openSection = s.id; $("ac-sub-error").textContent = ""; problems.links = ""; picked.links.clear(); renderSectionSubjects(); $("ac-sub-dialog").showModal(); };
 
   /* ---------- the screen ---------- */
   const actions = (...btns) => el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, ...btns));
@@ -202,15 +271,17 @@ export function makeAcademics(h) {
     const y = year();
     $("ac-year").replaceChildren(...(data.years.length ? data.years.map((x) => el("option", { value: x.id }, x.is_current ? `${x.name} (current)` : x.name)) : [el("option", { value: "" }, "No school year yet")]));
     $("ac-year").value = y ? String(y.id) : "";
+    const from = y && copySource(y);
     $("ac-year-actions").replaceChildren(...(y ? [
+      ...(from ? [el("button", { class: "btn btn-sm", type: "button", onclick: () => copyYear(from, y) }, `Copy from ${from.name}`)] : []),
       ...(y.is_current ? [] : [el("button", { class: "btn btn-outline btn-sm", type: "button", onclick: async () => { if (await commit(() => api("PATCH", `/school/academics/years/${y.id}/`, { is_current: true }), failToast)) toast(`${y.name} is now the current school year`); } }, "Make current")]),
-      btn("Edit", `Edit school year ${y.name}`, () => editYear(y)), btn("Remove", `Remove school year ${y.name}`, () => removeYear(y))] : []));
+      btn("Remove", `Remove school year ${y.name}`, () => removeYear(y))] : []));
     $("ac-empty-year").hidden = !!y;
     $("ac-main").hidden = !y;
     if (!y) return;
     const rows = data.sections.filter((s) => s.school_year === y.id);
     $("ac-sections").replaceChildren(...rows.map((s) => el("tr", {},
-      el("td", { "data-label": "Grade level" }, s.grade_level),
+      el("td", { "data-label": "Grade level" }, tick("sections", s.id, secLabel(s), s.grade_level)),
       el("td", { "data-label": "Section" }, el("strong", {}, s.name)),
       el("td", { "data-label": "Adviser" }, s.adviser_name ?? el("span", { class: "muted" }, "No adviser yet")),
       el("td", { "data-label": "Subjects" }, s.subjects.length
@@ -219,19 +290,27 @@ export function makeAcademics(h) {
       actions(el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Subjects and teachers of ${s.grade_level} ${s.name}`, onclick: () => manageSubjects(s) }, "Subjects"),
         btn("Edit", `Edit ${s.grade_level} ${s.name}`, () => sectionForm(s)), btn("Remove", `Remove ${s.grade_level} ${s.name}`, () => removeSection(s))))));
     $("ac-sections-empty").hidden = rows.length > 0;
+    pickBar("sections", $("ac-sec-bar"), $("ac-sections"), rows.map((s) => ({ id: s.id, name: secLabel(s) })), {
+      one: "section", warning: "Their subject teachers and timetable periods are removed too. Students and subjects stay. A section with recorded grades stays.",
+      path: (id) => `/school/academics/sections/${id}/`,
+    });
     $("ac-sections-note").textContent = plural(rows.length, "section");
     const used = new Map();
     data.sections.forEach((s) => s.subjects.forEach((l) => used.set(l.subject, (used.get(l.subject) ?? 0) + 1)));
     $("ac-subjects").replaceChildren(...data.subjects.map((s) => el("tr", {},
-      el("td", { "data-label": "Subject" }, el("strong", {}, s.name)),
+      el("td", { "data-label": "Subject" }, tick("subjects", s.id, s.name, el("strong", {}, s.name))),
       el("td", { "data-label": "Taught in" }, plural(used.get(s.id) ?? 0, "section")),
       actions(btn("Edit", `Edit ${s.name}`, () => subjectForm(s)), btn("Remove", `Remove ${s.name}`, () => removeSubject(s))))));
     $("ac-subjects-empty").hidden = data.subjects.length > 0;
+    pickBar("subjects", $("ac-subj-bar"), $("ac-subjects"), data.subjects.map((s) => ({ id: s.id, name: s.name })), {
+      one: "subject", warning: "They are removed from every section that has them. A subject with recorded grades stays.",
+      path: (id) => `/school/academics/subjects/${id}/`,
+    });
     renderTimetable();
     if ($("ac-sub-dialog").open) renderSectionSubjects();
   }
 
-  $("ac-year").addEventListener("change", () => { yearId = Number($("ac-year").value); render(); });
+  $("ac-year").addEventListener("change", () => { yearId = Number($("ac-year").value); problems.sections = ""; render(); });
   $("ac-empty-add").addEventListener("click", addYear);
   $("ac-add-period").addEventListener("click", () => periodForm(null));
   $("ac-tt-filter").addEventListener("change", () => { ttFilter = $("ac-tt-filter").value; renderTimetable(); });

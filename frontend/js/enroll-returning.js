@@ -13,15 +13,26 @@ export async function returningView(school, redraw) {
   try { info = await api("GET", "/portal/student/enrollment/"); }
   catch (e) { return [card("Enrollment could not load", e instanceof ApiError ? e.message : "Check your connection, then reload this page.")]; }
   const { last } = info;
+  // The latest registration, with the number the family quotes and where it stands.
+  const slip = (...text) => el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your registration")),
+    el("dl", { class: "en-slip" },
+      el("dt", {}, "Enrollment Transaction No."), el("dd", { class: "en-number" }, last.transaction_no),
+      el("dt", {}, "Status"), el("dd", { class: `en-status en-${last.status.toLowerCase()}` }, last.status),
+      el("dt", {}, "Grade level"), el("dd", {}, last.grade),
+      ...(last.school_year ? [el("dt", {}, "School year"), el("dd", {}, last.school_year)] : []),
+      el("dt", {}, last.status === "Approved" ? "Approved" : "Sent"), el("dd", {}, when(last.date))),
+    ...text);
   if (last?.status === "Pending") {
-    return [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Registration sent")),
-      el("dl", { class: "en-slip" }, el("dt", {}, "Enrollment Transaction No."), el("dd", { class: "en-number" }, last.transaction_no), el("dt", {}, "Grade level to enter"), el("dd", {}, last.grade), el("dt", {}, "Sent"), el("dd", {}, when(last.created_at))),
-      el("p", {}, `${school} is checking it. When it is approved, your grade level changes here and your log in stays the same.`),
+    return [slip(el("p", {}, `${school} is checking it. When it is approved, your grade level changes here and your log in stays the same.`),
       el("p", {}, "Bring these documents when the school asks for them:"), el("ul", {}, ...DOCUMENTS.map((d) => el("li", {}, d))))];
   }
-  if (!info.grade) return [card("You have no grade level on record", "Ask your school office to set your current grade level. Then you can register here.")];
-  if (!info.grades.length) return [card(`${info.grade} is the last grade level`, "There is no higher grade level to register for.")];
-  if (!info.open) return [card("Enrollment is closed", `${school} is not taking registrations now. This page opens when the school does.`)];
+  if (info.enrolled) {
+    return [slip(el("p", {}, `You are approved for ${info.year ? `school year ${info.year}` : "this school year"}. You can register again when ${school} opens the next one.`))];
+  }
+  const shown = !last ? "" : slip(last.status === "Rejected" ? el("p", {}, "The school did not accept this registration. Ask the school office why. You can send a new one.") : "");
+  if (!info.grade) return [shown, card("You have no grade level on record", "Ask your school office to set your current grade level. Then you can register here.")];
+  if (!info.grades.length) return [shown, card(`${info.grade} is the last grade level`, "There is no higher grade level to register for.")];
+  if (!info.open) return [shown, card("Enrollment is closed", `${school} is not taking registrations now. This page opens when the school does.`)];
 
   const fields = buildFields("er"), { inputs } = fields;
   inputs.grade.replaceChildren(el("option", { value: "" }, "Choose"), ...info.grades.map((g) => el("option", { value: g }, g)));
@@ -58,7 +69,7 @@ export async function returningView(school, redraw) {
       el("label", { class: "en-agree" }, agree, `I agree that ${school} may collect and use the information in this form to process my registration.`)),
     error, send);
   return [
-    last?.status === "Rejected" ? el("p", { class: "notice er-notice", role: "status" }, `The school did not accept your registration for ${last.grade}. Ask the school office why. You can send a new one.`) : "",
+    shown,
     el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, `Register for the next grade level`), el("span", { class: "panel-note" }, `Now in ${info.grade}`)),
       el("p", {}, `Choose your new grade level, check your details, then send. If your name, LRN or birth date is wrong, tell the school office.`), form)];
 }

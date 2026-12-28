@@ -1,3 +1,5 @@
+import re
+
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
@@ -13,13 +15,24 @@ from .models import School
 class SchoolSerializer(serializers.ModelSerializer):
     class Meta:
         model = School
-        fields = ["id", "name", "email", "phone", "plan", "status", "slug", "registration_open", "created_at"]
+        fields = ["id", "name", "email", "phone", "plan", "status", "slug", "registration_open", "enrollment_year", "created_at"]
 
 
 class OwnSchoolUpdateSerializer(serializers.Serializer):
-    """The only thing a school admin may change about the school."""
+    """The only things a school admin may change about the school."""
 
-    registration_open = serializers.BooleanField()
+    registration_open = serializers.BooleanField(required=False)
+    enrollment_year = serializers.CharField(max_length=9, required=False, allow_blank=True)
+
+    def validate_enrollment_year(self, value):
+        if value and not (re.fullmatch(r"20[0-9]{2}-20[0-9]{2}", value) and int(value[5:]) == int(value[:4]) + 1):
+            raise serializers.ValidationError("Choose a school year, such as 2027-2028.")
+        return value
+
+    def validate(self, data):
+        if not data:
+            raise serializers.ValidationError("Send registration_open or enrollment_year to change.")
+        return data
 
 
 class SchoolCreateSerializer(serializers.Serializer):

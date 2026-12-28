@@ -1,7 +1,9 @@
 from django.db import transaction
 
+from accounts.models import User
 from accounts.services import record_event
 
+from . import selectors
 from .models import Grade, Section, SectionSubject, SchoolYear, Subject, TimetableSlot
 
 
@@ -37,6 +39,36 @@ def update_year(*, actor, year, data):
     if data.get("is_current"):
         _make_only_current(year)
     return year
+
+
+@transaction.atomic
+def copy_year(*, actor, year):
+    """Bring the sections of the previous school year into this one, with their advisers, subjects and subject teachers.
+    Sections this year already has are left alone. Timetable periods, students and grades are not copied.
+    A suspended teacher is left out. Returns (the year copied from, sections added, subjects added)."""
+    SchoolYear.objects.select_for_update().get(pk=year.pk)  # a double click copies once
+    source = selectors.previous_year_with_sections(year.school_id, year)
+    if source is None:
+        raise InUse("There is no earlier school year with sections to copy.")
+    teachers = set(selectors.teachers_of(year.school_id).exclude(status=User.Status.SUSPENDED).values_list("pk", flat=True))
+    mine = Section.objects.filter(school_id=year.school_id, school_year=year)
+    have = set(mine.values_list("grade_level", "name"))
+    advising = set(mine.values_list("adviser_id", flat=True))
+    sections = subjects = 0
+    for old in selectors.sections_of(year.school_id).filter(school_year=source):
+        if (old.grade_level, old.name) in have:
+            continue
+        adviser = old.adviser_id if old.adviser_id in teachers - advising else None
+        new = Section.objects.create(school=actor.school, school_year=year, grade_level=old.grade_level, name=old.name, adviser_id=adviser)
+        links = SectionSubject.objects.bulk_create(
+            SectionSubject(school=actor.school, section=new, subject_id=link.subject_id,
+                           teacher_id=link.teacher_id if link.teacher_id in teachers else None)
+            for link in old.subjects.all())
+        sections, subjects = sections + 1, subjects + len(links)
+    if not sections:
+        raise InUse(f"This school year already has every section of {source.name}.")
+    record_event(actor, f"{sections} sections were copied from {source.name} to {year.name} at {actor.school.name}", actor.school)
+    return source, sections, subjects
 
 
 @transaction.atomic

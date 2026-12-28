@@ -36,8 +36,9 @@ async function poster(school, url) {
   return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error("No picture"))), "image/png"));
 }
 
-/** say: shows a short message. onToggle(open): only for the school admin, who alone may open or close the form. */
-export function registrationLink({ say, onToggle = null }) {
+/** say: shows a short message. onToggle(open) and onYear(year): only for the school admin, who alone may open or close
+ * the form and choose the school year it is for. */
+export function registrationLink({ say, onToggle = null, onYear = null }) {
   let now = null;
   const state = el("span", { class: "panel-note" }), text = el("p"), code = el("div", { class: "reg-qr" });
   const input = el("input", { readonly: true, "aria-label": "Your school's registration link" });
@@ -50,11 +51,16 @@ export function registrationLink({ say, onToggle = null }) {
     catch { say("The QR code could not be downloaded. Try again."); }
   } }, "Download QR code");
   const toggle = onToggle && el("button", { class: "btn", type: "button", onclick: () => onToggle(!now.open) });
+  const thisYear = new Date().getFullYear();
+  const year = onYear && el("select", { onchange: () => onYear(year.value) }, el("option", { value: "" }, "The current school year"),
+    ...Array.from({ length: 5 }, (_, i) => `${thisYear - 1 + i}-${thisYear + i}`).map((y) => el("option", { value: y }, y)));
   const root = el("section", { class: "panel", "aria-labelledby": "or-h" }, el("div", { class: "panel-head" }, el("h2", { id: "or-h" }, "Online registration"), state),
-    el("div", { class: "reg-share" }, code, el("div", {}, text, el("div", { class: "reg-link" }, input, copy, download, toggle || ""))));
+    el("div", { class: "reg-share" }, code, el("div", {}, text, el("div", { class: "reg-link" }, input, copy, download, toggle || ""),
+      year ? el("label", { class: "reg-year" }, "Registration is for school year", year) : "",
+      year ? el("p", { class: "panel-note" }, "A student approved for this year cannot register again until you change it.") : "")));
   return {
     root,
-    /** link: { school, slug, open } */
+    /** link: { school, slug, open, year } */
     set(link) {
       const url = new URL(`enroll.html?school=${link.slug}`, location.href).href;
       if (url !== input.value) {
@@ -64,6 +70,7 @@ export function registrationLink({ say, onToggle = null }) {
         code.replaceChildren(picture);
       }
       now = link;
+      if (year) year.value = link.year ?? "";
       input.value = url;
       state.textContent = link.open ? "Open" : "Closed";
       text.textContent = link.open

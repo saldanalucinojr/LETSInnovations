@@ -1,6 +1,7 @@
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 
+from academics.selectors import years_of
 from accounts import roles
 from cashier.models import GRADE_LEVELS, Student
 from schools.models import School
@@ -69,6 +70,22 @@ def returning_record(student):
     if not record["lrn"] and student.student_no.isdigit() and len(student.student_no) == LRN_DIGITS:
         record["lrn"] = student.student_no
     return record
+
+
+def enrollment_year(school):
+    """What the school admin chose, or else the current school year."""
+    return school.enrollment_year or years_of(school.pk).filter(is_current=True).values_list("name", flat=True).first() or ""
+
+
+def approval_of(student):
+    """The latest approved registration of a student, or None."""
+    return StudentDetails.objects.filter(student=student, enrolled_at__isnull=False).first()
+
+
+def enrolled_for(student, year):
+    """An approved student sends no other registration for the same school year."""
+    approval = approval_of(student)
+    return bool(approval) and approval.enrolled_year == year
 
 
 def last_application_of(student):

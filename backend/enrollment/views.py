@@ -81,13 +81,23 @@ class ReturningEnrollView(APIView):
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request):
         student = self._student(request)
-        last = selectors.last_application_of(student)
+        year = selectors.enrollment_year(student.school)
+        application = selectors.last_application_of(student)
+        approval = selectors.approval_of(student)
+        enrolled = bool(approval) and approval.enrolled_year == year
+        # What the page shows: a waiting registration first, then this year's approval, then a rejection, then an older approval.
+        if approval and (application is None or (application.status != "Pending" and enrolled)):
+            last = {"status": "Approved", "transaction_no": approval.enrolled_transaction_no, "grade": approval.enrolled_grade,
+                    "school_year": approval.enrolled_year, "date": approval.enrolled_at}
+        else:
+            last = application and {"status": application.status, "transaction_no": application.transaction_no, "grade": application.grade,
+                                    "school_year": application.school_year, "date": application.created_at}
         record = selectors.returning_record(student)
         return Response({
-            "open": selectors.is_open(student.school), "grade": student.grade, "grades": selectors.grades_open_to(student.grade),
+            "open": selectors.is_open(student.school), "year": year, "enrolled": enrolled, "grade": student.grade, "grades": selectors.grades_open_to(student.grade),
             "record": {**{k: v for k, v in record.items() if not k.startswith("consent") and k != "documents"}, "kind": EnrollmentInfo.Kind.OLD},
             "locked": [k for k in selectors.SCHOOL_KEEPS if record[k]],
-            "last": last and {"status": last.status, "transaction_no": last.transaction_no, "grade": last.grade, "created_at": last.created_at},
+            "last": last,
         })
 
     @extend_schema(request=ReturningSubmitSerializer, responses={201: OpenApiTypes.OBJECT, 400: None, 403: None, 404: None})
@@ -103,6 +113,8 @@ class ReturningEnrollView(APIView):
             return _refuse(FULL)
         except services.AlreadyApplied:
             return _refuse("You already sent a registration. Wait for the school to review it.")
+        except services.AlreadyEnrolled:
+            return _refuse("Your registration for this school year was approved. You cannot send another.")
         return Response({"detail": "Registration sent.", "transaction_no": application.transaction_no}, status=status.HTTP_201_CREATED)
 
 

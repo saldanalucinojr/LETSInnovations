@@ -62,6 +62,15 @@ dialog.enroll [hidden] { display: none; }
 .en-slip dd { margin: 0 0 .75rem; font-weight: 500; overflow-wrap: anywhere; }
 .en-slip dd:last-child { margin-bottom: 0; }
 .en-slip .en-number { font-size: clamp(3rem, 14vw, 4.5rem); line-height: 1.1; font-weight: 600; font-variant-numeric: tabular-nums; user-select: all; }
+.en-slip .en-status { font-size: 1.35rem; font-weight: 600; }
+.en-slip .en-status::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: .45em; border-radius: 50%; background: currentColor; }
+.en-pending { color: #b7791f; }
+.en-approved { color: #1f8a5b; }
+.en-rejected { color: #c53030; }
+:root[data-theme="dark"] .en-pending { color: #f2c35b; }
+:root[data-theme="dark"] .en-approved { color: #5fd3a0; }
+:root[data-theme="dark"] .en-rejected { color: #ff8f8f; }
+.reg-year { display: grid; gap: .35rem; max-width: 22rem; margin: .75rem 0; }
 .en-copy { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 .en-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
 dialog.en-leave .dlg-actions { flex-wrap: wrap; }
@@ -74,5 +83,4 @@ a.btn { text-decoration: none; }
 .er-form .btn { justify-self: start; min-height: 50px; padding-inline: 2rem; }
 .er-form .form-error { margin: 0; }
 .er-form .en-agree { margin-top: 1rem; }
-.er-notice { margin: 0 0 1rem; padding: .7rem .9rem; border: 1px solid var(--gold); border-radius: 10px; }
 @media (max-width: 520px) { .er-form .btn { justify-self: stretch; } }

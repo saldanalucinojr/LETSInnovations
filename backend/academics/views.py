@@ -68,6 +68,21 @@ class YearDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class YearCopyView(APIView):
+    """Copy the previous school year's sections and subjects into this one."""
+
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(request=None, responses={201: None, 400: None, 404: None})
+    def post(self, request, pk):
+        year = selectors.get_year_or_404(request.user.school_id, pk)
+        try:
+            source, sections, subjects = services.copy_year(actor=request.user, year=year)
+        except services.InUse as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"from": source.name, "sections": sections, "subjects": subjects}, status=status.HTTP_201_CREATED)
+
+
 class SectionsView(APIView):
     permission_classes = [IsSchoolAdmin]
 

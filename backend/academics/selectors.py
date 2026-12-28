@@ -14,6 +14,11 @@ def years_of(school_id):
     return SchoolYear.objects.filter(school_id=school_id)
 
 
+def previous_year_with_sections(school_id, year):
+    """The latest school year before this one that has sections, or None."""
+    return years_of(school_id).filter(name__lt=year.name, sections__isnull=False).order_by("-name").first()
+
+
 def sections_of(school_id):
     return (Section.objects.filter(school_id=school_id).select_related("adviser")
             .prefetch_related("subjects__subject", "subjects__teacher"))

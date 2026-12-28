@@ -299,13 +299,16 @@ function renderSettings() {
     ["Plan", s.plan], ["Status", s.status], ["Registered", new Date(s.created_at).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: ZONE })],
   ].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
   $("accounts-note").textContent = `${plural(state.users.length, "staff account")}. Add people, suspend them or reset what they can do on the Teachers & Staff screen.`;
-  registration.set({ school: state.school.name, slug: state.school.slug, open: state.school.registration_open });
+  registration.set({ school: state.school.name, slug: state.school.slug, open: state.school.registration_open, year: state.school.enrollment_year });
   $("role-rows").replaceChildren(...ROLE_INFO.map(([r, what, dash]) => el("tr", {}, el("td", {}, el("span", { class: "u-name" }, r)), el("td", { "data-label": "What they can do" }, what), el("td", { "data-label": "Dashboard" }, dash))));
 }
 const registration = registrationLink({
   say: (m) => toast(m),
   onToggle: async (open) => {
     if (await commit(() => api("PATCH", "/school/", { registration_open: open }), actionFailed)) toast(`Online registration ${open ? "opened" : "closed"}`);
+  },
+  onYear: async (year) => {
+    if (await commit(() => api("PATCH", "/school/", { enrollment_year: year }), actionFailed)) toast(`Registration is now for ${year || "the current school year"}`);
   },
 });
 $("reg-panel").replaceWith(registration.root);
@@ -329,11 +332,12 @@ const RENDERS = {
 /* ---------- dialogs ---------- */
 ["user-dialog", "download-dialog", "confirm-dialog", "ac-dialog", "ac-sub-dialog"].forEach((id) => lockDialog($(id)));
 
-function ask(title, text, ok) {
+function ask(title, text, ok, safe = false) { // safe: it removes nothing, so the button is not red
   return new Promise((resolve) => {
     $("confirm-title").textContent = title;
     $("confirm-text").textContent = text;
     $("confirm-ok").textContent = ok;
+    $("confirm-ok").classList.toggle("btn-danger", !safe);
     let yes = false;
     const onSubmit = () => { yes = true; };
     $("confirm-form").addEventListener("submit", onSubmit, { once: true });

@@ -7,8 +7,10 @@ from rest_framework.test import APIClient
 
 from academics.models import SchoolYear, Section
 from accounts.models import AuditEvent
+from accounts.tests import make_user
 from cashier.models import Student
 from cashier.tests import CashierTestCase, base
+from schools.models import School
 
 from . import services
 from .models import NEW_STUDENT_GRADES, Application, StudentDetails
@@ -369,6 +371,7 @@ class OldStudentTests(EnrollmentTestCase):
     def setUp(self):
         super().setUp()
         self.old = self.enrolled(self.reg_a, self.apply())
+        StudentDetails.objects.filter(student=self.old).update(enrolled_at=None)  # on record from before, not approved for this year
         self.old.user.must_change_password = False  # they already chose their own
         self.old.user.save()
         self.me = self.admin_client(self.old.user)
@@ -480,3 +483,34 @@ class OldStudentTests(EnrollmentTestCase):
         self.assertEqual([save(k) for k in ("Transferee", "Old student", "New student")], [400, 200, 200])
         self.reg_a.patch(f"/api/v1/portal/registrar/students/{self.old.pk}/grade/", {"grade": "Grade 8"}, format="json")
         self.assertEqual(self.reg_a.get(url).json()["kind"], "Old student")  # moved up from the registrar's list
+
+    def test_an_approved_student_cannot_send_again_until_the_next_school_year(self):
+        School.objects.filter(pk=self.school_a.pk).update(enrollment_year="2027-2028")
+        number = self.register().json()["transaction_no"]
+        self.reg_a.post(f"{APPS}{Application.objects.get().pk}/approve/", {}, format="json")
+        r = self.me.get(self.url).json()
+        self.assertEqual((r["enrolled"], r["last"]["status"], r["last"]["transaction_no"], r["last"]["grade"], r["last"]["school_year"]),
+                         (True, "Approved", number, "Grade 4", "2027-2028"))
+        again = self.register(grade="Grade 5")
+        self.assertEqual((again.status_code, Application.objects.count()), (400, 0))
+        School.objects.filter(pk=self.school_a.pk).update(enrollment_year="2028-2029")
+        r = self.me.get(self.url).json()
+        self.assertEqual((r["enrolled"], r["last"]["status"]), (False, "Approved"))
+        self.assertEqual(self.register(grade="Grade 5").status_code, 201)
+
+    def test_a_rejected_student_may_send_again(self):
+        self.register()
+        self.reg_a.post(f"{APPS}{Application.objects.get().pk}/reject/", {"reason": "Balance"}, format="json")
+        r = self.me.get(self.url).json()
+        self.assertEqual(r["last"]["status"], "Rejected")
+        self.assertEqual(self.register().status_code, 201)
+
+    def test_only_the_school_admin_sets_the_registration_year(self):
+        admin = self.admin_client(make_user("boss@a.com", self.school_a, "School admin"))
+        patch = lambda client, year: client.patch("/api/v1/school/", {"enrollment_year": year}, format="json").status_code
+        self.assertEqual([patch(admin, y) for y in ("2027", "2027-2029", "2027-2028")], [400, 400, 200])
+        self.assertEqual(patch(self.reg_a, "2028-2029"), 403)
+        self.school_a.refresh_from_db()
+        self.school_b.refresh_from_db()
+        self.assertEqual((self.school_a.enrollment_year, self.school_b.enrollment_year), ("2027-2028", ""))
+
