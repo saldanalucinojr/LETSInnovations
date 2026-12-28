@@ -95,15 +95,15 @@ function enrollmentView() {
 
 function studentsView() {
   const q = el("input", { type: "search", placeholder: "Name, LRN or guardian", autocomplete: "off" });
-  const grade = el("select", {}, el("option", { value: "" }, "All grades"), ...[...new Set(students.map(gradeOf))].sort(byNumber).map((g) => el("option", {}, g)));
-  const status = el("select", {}, el("option", { value: "" }, "All statuses"), el("option", {}, "Active"), el("option", {}, "Inactive"));
-  const type = el("select", {}, el("option", { value: "" }, "All types"), ...["New student", "Old student", "Transferee"].map((t) => el("option", {}, t)));
+  const grade = el("select", {}, el("option", { value: "" }), el("option", { value: "all" }, "All grades"), ...[...new Set(students.map(gradeOf))].sort(byNumber).map((g) => el("option", {}, g)));
+  const status = el("select", {}, el("option", { value: "" }), el("option", { value: "all" }, "All statuses"), el("option", {}, "Active"), el("option", {}, "Inactive"));
+  const type = el("select", {}, el("option", { value: "" }), el("option", { value: "all" }, "All types"), ...["New student", "Old student", "Transferee"].map((t) => el("option", {}, t)));
   const body = el("tbody");
   const empty = el("div", { class: "empty" }, el("p"));
   const draw = () => {
     const n = q.value.trim().toLowerCase();
     const idle = !n && !grade.value && !status.value && !type.value;
-    const rows = idle ? [] : students.filter((s) => (!n || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(n))) && (!grade.value || gradeOf(s) === grade.value) && (!status.value || s.status === status.value) && (!type.value || s.student_type === type.value));
+    const rows = idle ? [] : students.filter((s) => (!n || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(n))) && (["", "all"].includes(grade.value) || gradeOf(s) === grade.value) && (["", "all"].includes(status.value) || s.status === status.value) && (["", "all"].includes(type.value) || s.student_type === type.value));
     body.replaceChildren(...rows.map((s) => el("tr", {},
       el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.student_no)),
       el("td", { "data-label": "Type" }, s.student_type || "Not set", s.transferred_from ? el("span", { class: "u-email" }, `Transferee from ${s.transferred_from}`) : ""),
