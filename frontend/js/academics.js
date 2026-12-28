@@ -296,6 +296,7 @@ export function makeAcademics(h) {
       path: (id) => `/school/academics/sections/${id}/`,
     });
     $("ac-sections-note").textContent = plural(rows.length, "section");
+    $("ac-subjects-note").textContent = plural(data.subjects.length, "subject");
     const used = new Map();
     data.sections.forEach((s) => s.subjects.forEach((l) => used.set(l.subject, (used.get(l.subject) ?? 0) + 1)));
     $("ac-subjects").replaceChildren(...data.subjects.map((s) => el("tr", {},
