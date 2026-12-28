@@ -26,14 +26,14 @@ const VIEWS = {
   profile: { title: "My Profile", sub: "Personal information and student details", icon: "user" },
   enrollment: { title: "Enrollment", sub: "Register for your next grade level", icon: "clipboard" },
   subjects: { title: "My Subjects", sub: "Enrolled subjects and teachers", icon: "book" },
-  grades: { title: "My Grades", sub: "Subject grades and report cards", icon: "cap", soon: "My Grades is not built yet. Your subject grades and report cards will appear here." },
+  grades: { title: "My Grades", sub: "Subject grades and report cards", icon: "cap" },
   attendance: { title: "My Attendance", sub: "Attendance and absence records", icon: "check", soon: "My Attendance is not built yet. It will show the days you were present or absent." },
   schedule: { title: "Class Schedule", sub: "Daily and weekly class schedules", icon: "calendar" },
   payments: { title: "My Payments", sub: "Tuition fees, balances and payment history", icon: "wallet" },
   announcements: { title: "Announcements", sub: "School news and announcements", icon: "bell", soon: "Announcements are not built yet. News from your school will appear here." },
 };
 
-let me, rec, tt = null, mine = null, current = "dashboard";
+let me, rec, tt = null, mine = null, marks = [], current = "dashboard";
 
 function renderNav() {
   $("nav-list").replaceChildren(...Object.entries(VIEWS).map(([name, v]) => el("li", {}, el("a", { class: "nav-item", href: `#${name}`, "aria-current": current === name ? "page" : null },
@@ -112,6 +112,26 @@ function subjects() {
       el("thead", {}, el("tr", {}, ...["Subject", "Teacher", "Time"].map((h) => el("th", { scope: "col" }, h)))), el("tbody", {}, ...rows))))];
 }
 
+function grades() {
+  if (!marks.length) return [el("section", { class: "panel soon-card" }, el("h2", {}, "No grades yet"),
+    el("p", {}, "Your subjects and grades appear here once your school puts you in a section."))];
+  const cols = ["Subject", "Quarter 1", "Quarter 2", "Quarter 3", "Quarter 4", "Average"];
+  const cell = (label, value, cls = "num") => el("td", { class: cls, "data-label": label }, value ?? el("span", { class: "muted", title: "Not graded yet" }, "—"));
+  return [...marks.map((m) => {
+    const rows = m.subjects.map((s) => {
+      const scores = [1, 2, 3, 4].map((q) => s.grades[q]);
+      const given = scores.filter((x) => x != null).map(Number);
+      return el("tr", {},
+        el("td", {}, el("span", { class: "u-name" }, s.subject_name), el("span", { class: "u-email" }, s.teacher_name ?? "No teacher yet")),
+        ...scores.map((x, i) => cell(cols[i + 1], x == null ? null : String(Number(x)))),
+        cell("Average", given.length ? el("strong", {}, (given.reduce((a, b) => a + b, 0) / given.length).toFixed(2)) : null));
+    });
+    return el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, `Section ${m.section}`), el("span", { class: "panel-note" }, `School year ${m.school_year}`)),
+      el("div", { class: "table-wrap" }, el("table", { class: "single" }, el("caption", { class: "sr" }, `Grades in ${m.section}, ${m.school_year}`),
+        el("thead", {}, el("tr", {}, ...cols.map((h, i) => el("th", { scope: "col", class: i ? "num" : null }, h)))), el("tbody", {}, ...rows))));
+  }), el("p", { class: "read-note" }, "The average counts only the quarters graded so far.")];
+}
+
 const soon = (v) => [el("section", { class: "panel soon-card" }, el("h2", {}, `${v.title} is coming`), el("p", {}, v.soon), el("a", { class: "btn btn-outline", href: "#dashboard" }, "Back to the dashboard"))];
 
 async function show() {
@@ -123,9 +143,10 @@ async function show() {
   document.title = `${v.title} — Student`;
   if (current === "schedule") tt = await api("GET", "/portal/student/timetable/");
   if (current === "subjects") mine = await api("GET", "/portal/student/subjects/");
+  if (current === "grades") marks = await api("GET", "/portal/student/grades/");
   const enrollment = current === "enrollment" ? await returningView(me.school_name, show) : null;
   if (current !== (VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard")) return; // moved on while loading
-  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, enrollment: () => enrollment, profile, subjects, payments, schedule }[current]()));
+  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, enrollment: () => enrollment, profile, subjects, grades, payments, schedule }[current]()));
 }
 
 export async function startStudent(user) {
@@ -141,6 +162,6 @@ export async function startStudent(user) {
     throw e;
   }
   addEventListener("hashchange", show);
-  keepFresh(() => current === "schedule" || current === "subjects", show);
+  keepFresh(() => ["schedule", "subjects", "grades"].includes(current), show);
   show();
 }

@@ -10,6 +10,7 @@ urlpatterns = [
     path("portal/teacher/classes/", views.TeacherClassesView.as_view(), name="portal-teacher-classes"),
     path("portal/teacher/grades/", views.TeacherGradesView.as_view(), name="portal-teacher-grades"),
     path("portal/student/subjects/", views.StudentSubjectsView.as_view(), name="portal-student-subjects"),
+    path("portal/student/grades/", views.StudentGradesView.as_view(), name="portal-student-grades"),
     path("portal/student/timetable/", views.StudentTimetableView.as_view(), name="portal-student-timetable"),
     path("portal/children/timetable/", views.ChildrenTimetableView.as_view(), name="portal-children-timetable"),
     path("school/reports/grades/", views.GradeReportView.as_view(), name="school-grade-report"),

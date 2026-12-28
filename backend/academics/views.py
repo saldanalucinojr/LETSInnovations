@@ -254,6 +254,24 @@ class StudentSubjectsView(APIView):
                          "subjects": [{"subject_name": l.subject.name, "teacher_name": l.teacher.name if l.teacher else None, "periods": periods.get(l.pk, [])} for l in links]})
 
 
+class StudentGradesView(APIView):
+    """The student's own grades, latest school year first. No id is taken from the request."""
+
+    permission_classes = [IsStudent]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        student = cashier_selectors.student_of_user(request.user.school_id, request.user.pk)
+        if student is None:
+            return Response({"detail": "Your school has not linked a student record to this account yet."}, status=status.HTTP_404_NOT_FOUND)
+        sections = {}
+        for link, grades in selectors.student_grades(student):
+            section = link.section
+            sections.setdefault(section.pk, {"section": f"{section.grade_level} {section.name}", "school_year": section.school_year.name, "subjects": []})["subjects"].append(
+                {"subject_name": link.subject.name, "teacher_name": link.teacher.name if link.teacher else None, "grades": grades})
+        return Response(list(sections.values()))
+
+
 class StudentTimetableView(APIView):
     permission_classes = [IsStudent]
 

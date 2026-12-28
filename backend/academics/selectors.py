@@ -7,6 +7,8 @@ from accounts.models import User
 from accounts.roles import TEACHER
 from cashier.models import GRADE_LEVELS, Student
 
+from django.db.models import Q
+
 from .models import Grade, Section, SectionSubject, SchoolYear, Subject, TimetableSlot
 
 
@@ -26,6 +28,17 @@ def sections_of(school_id):
 
 def section_subjects(school_id, section_id):
     return SectionSubject.objects.filter(school_id=school_id, section_id=section_id).select_related("subject", "teacher")
+
+
+def student_grades(student):
+    """One (subject link, {quarter: score}) per subject of the student's section, and per subject they have grades in from earlier."""
+    related = ("section__school_year", "subject", "teacher")
+    links = SectionSubject.objects.filter(school_id=student.school_id).select_related(*related)
+    scores = {}
+    for g in Grade.objects.filter(school_id=student.school_id, student=student):
+        scores.setdefault(g.section_subject_id, {})[g.quarter] = str(g.score)
+    mine = links.filter(Q(pk__in=scores) | Q(section_id=student.section_id)) if student.section_id else links.filter(pk__in=scores)
+    return [(link, scores.get(link.pk, {})) for link in mine.order_by("-section__school_year__name", "section_id", "subject__name")]
 
 
 def subjects_of(school_id):

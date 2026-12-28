@@ -161,6 +161,26 @@ class TimetableTests(AcademicsTestCase):
         self.assertEqual(signed_in("kid@b.example", self.school_b, None).json(), {"section": None, "adviser": None, "subjects": []})
         self.assertEqual(self.client.get("/api/v1/portal/student/subjects/").status_code, 403)
 
+    def test_student_sees_only_their_own_grades(self):
+        def make(email, school, section):
+            user = base.make_user(email, school, "Student")
+            student = self.Student.objects.create(school=school, user=user, student_no=email, name=email, grade="Grade 1", section_id=section)
+            client = APIClient()
+            base.sign_in_as(client, user)
+            return student, client
+
+        kid, client = make("kid@a.example", self.school_a, self.s1)
+        other, _ = make("other@a.example", self.school_a, self.s1)
+        _, client_b = make("kid@b.example", self.school_b, None)
+        for student, link, quarter, score in ((kid, self.l1, 1, 90), (kid, self.l2, 4, 80), (other, self.l1, 2, 70)):
+            Grade.objects.create(school=self.school_a, student=student, section_subject_id=link, quarter=quarter, score=score)
+        url = "/api/v1/portal/student/grades/"
+        rows = {s["section"]: {x["subject_name"]: x["grades"] for x in s["subjects"]} for s in client.get(url).json()}
+        # every subject of their section, plus the one graded before they moved; nobody else's scores
+        self.assertEqual(rows, {"Grade 1 Rose": {"Math": {"1": "90.00"}, "Science": {}}, "Grade 1 Lily": {"Math": {"4": "80.00"}}})
+        self.assertEqual(client_b.get(url).json(), [])
+        self.assertEqual(self.client.get(url).status_code, 403)
+
     def slot(self, link, day=0, start="08:00", end="09:00", client=None, **kw):
         return self.post("slots/", {"section_subject": link, "day": day, "start_time": start, "end_time": end, **kw}, client)
 
