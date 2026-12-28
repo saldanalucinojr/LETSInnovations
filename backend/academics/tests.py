@@ -145,6 +145,22 @@ class TimetableTests(AcademicsTestCase):
         self.l1b = self.post("section-subjects/", {"section": self.s1, "subject": self.sci}).json()["id"]
         self.l2 = self.post("section-subjects/", {"section": self.s2, "subject": self.math, "teacher": self.teacher_a.pk}).json()["id"]
 
+    def test_student_sees_only_their_own_section_subjects(self):
+        def signed_in(email, school, section):
+            user = base.make_user(email, school, "Student")
+            self.Student.objects.create(school=school, user=user, student_no=email, name=email, grade="Grade 1", section_id=section)
+            client = APIClient()
+            base.sign_in_as(client, user)
+            return client.get("/api/v1/portal/student/subjects/")
+
+        self.slot(self.l1, day=2, start="08:00", end="09:00")
+        r = signed_in("kid@a.example", self.school_a, self.s1)
+        self.assertEqual((r.status_code, r.json()["section"]), (200, "Grade 1 Rose"))
+        self.assertEqual(r.json()["subjects"], [{"subject_name": "Math", "teacher_name": self.teacher_a.name, "periods": [{"day": 2, "start_time": "08:00", "end_time": "09:00"}]},
+                                                {"subject_name": "Science", "teacher_name": None, "periods": []}])
+        self.assertEqual(signed_in("kid@b.example", self.school_b, None).json(), {"section": None, "adviser": None, "subjects": []})
+        self.assertEqual(self.client.get("/api/v1/portal/student/subjects/").status_code, 403)
+
     def slot(self, link, day=0, start="08:00", end="09:00", client=None, **kw):
         return self.post("slots/", {"section_subject": link, "day": day, "start_time": start, "end_time": end, **kw}, client)
 

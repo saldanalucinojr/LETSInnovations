@@ -2,7 +2,7 @@
 import { ZONE } from "./time.js";
 import { api, ApiError } from "./api.js";
 import { icon, statCards } from "./charts.js";
-import { keepFresh, weekGrid } from "./timetable.js";
+import { DAYS, keepFresh, span, weekGrid } from "./timetable.js";
 import { inOrder } from "./names.js";
 import { detailsPanel } from "./student-details.js";
 import { returningView } from "./enroll-returning.js";
@@ -25,7 +25,7 @@ const VIEWS = {
   dashboard: { title: "Dashboard", sub: "Overview of academic activities", icon: "grid" },
   profile: { title: "My Profile", sub: "Personal information and student details", icon: "user" },
   enrollment: { title: "Enrollment", sub: "Register for your next grade level", icon: "clipboard" },
-  subjects: { title: "My Subjects", sub: "Enrolled subjects and teachers", icon: "book", soon: "My Subjects is not built yet. It will list the subjects you are enrolled in and who teaches them." },
+  subjects: { title: "My Subjects", sub: "Enrolled subjects and teachers", icon: "book" },
   grades: { title: "My Grades", sub: "Subject grades and report cards", icon: "cap", soon: "My Grades is not built yet. Your subject grades and report cards will appear here." },
   attendance: { title: "My Attendance", sub: "Attendance and absence records", icon: "check", soon: "My Attendance is not built yet. It will show the days you were present or absent." },
   schedule: { title: "Class Schedule", sub: "Daily and weekly class schedules", icon: "calendar" },
@@ -33,7 +33,7 @@ const VIEWS = {
   announcements: { title: "Announcements", sub: "School news and announcements", icon: "bell", soon: "Announcements are not built yet. News from your school will appear here." },
 };
 
-let me, rec, tt = null, current = "dashboard";
+let me, rec, tt = null, mine = null, current = "dashboard";
 
 function renderNav() {
   $("nav-list").replaceChildren(...Object.entries(VIEWS).map(([name, v]) => el("li", {}, el("a", { class: "nav-item", href: `#${name}`, "aria-current": current === name ? "page" : null },
@@ -90,6 +90,28 @@ const schedule = () => [tt?.slots.length
   : el("section", { class: "panel soon-card" }, el("h2", {}, tt?.section ? "No classes on the timetable yet" : "You are not in a section yet"),
       el("p", {}, tt?.section ? "Your school has not added classes for your section. They appear here as soon as it does." : "Your school office puts each student in a section. Your timetable appears here once it does."))];
 
+// One line per time, with the days that share it: "Mon, Wed: 8:00 AM to 9:00 AM".
+function classTimes(periods) {
+  if (!periods.length) return el("span", { class: "muted" }, "No time set yet");
+  const days = new Map();
+  [...periods].sort((a, b) => a.day - b.day || a.start_time.localeCompare(b.start_time))
+    .forEach((p) => days.set(span(p), [...(days.get(span(p)) ?? []), DAYS[p.day].slice(0, 3)]));
+  return el("div", {}, ...[...days].map(([time, on]) => el("div", {}, `${on.join(", ")}: ${time}`)));
+}
+
+function subjects() {
+  if (!mine?.subjects.length) return [el("section", { class: "panel soon-card" }, el("h2", {}, mine?.section ? "No subjects yet" : "You are not in a section yet"),
+    el("p", {}, mine?.section ? "Your school has not added subjects to your section. They appear here as soon as it does." : "Your school office puts each student in a section. Your subjects appear here once it does."))];
+  const rows = mine.subjects.map((s) => el("tr", {},
+    el("td", { "data-label": "Subject" }, el("strong", {}, s.subject_name)),
+    el("td", { "data-label": "Teacher" }, s.teacher_name ?? el("span", { class: "muted" }, "No teacher yet")),
+    el("td", { "data-label": "Time" }, classTimes(s.periods))));
+  return [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, `Section ${mine.section}`), el("span", { class: "panel-note" }, plural(rows.length, "subject"))),
+    mine.adviser ? el("p", {}, `Adviser: ${mine.adviser}`) : "",
+    el("div", { class: "table-wrap" }, el("table", { class: "single" }, el("caption", { class: "sr" }, "My subjects"),
+      el("thead", {}, el("tr", {}, ...["Subject", "Teacher", "Time"].map((h) => el("th", { scope: "col" }, h)))), el("tbody", {}, ...rows))))];
+}
+
 const soon = (v) => [el("section", { class: "panel soon-card" }, el("h2", {}, `${v.title} is coming`), el("p", {}, v.soon), el("a", { class: "btn btn-outline", href: "#dashboard" }, "Back to the dashboard"))];
 
 async function show() {
@@ -100,9 +122,10 @@ async function show() {
   $("subtitle").textContent = v.sub;
   document.title = `${v.title} — Student`;
   if (current === "schedule") tt = await api("GET", "/portal/student/timetable/");
+  if (current === "subjects") mine = await api("GET", "/portal/student/subjects/");
   const enrollment = current === "enrollment" ? await returningView(me.school_name, show) : null;
   if (current !== (VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard")) return; // moved on while loading
-  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, enrollment: () => enrollment, profile, payments, schedule }[current]()));
+  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, enrollment: () => enrollment, profile, subjects, payments, schedule }[current]()));
 }
 
 export async function startStudent(user) {
@@ -118,6 +141,6 @@ export async function startStudent(user) {
     throw e;
   }
   addEventListener("hashchange", show);
-  keepFresh(() => current === "schedule", show);
+  keepFresh(() => current === "schedule" || current === "subjects", show);
   show();
 }

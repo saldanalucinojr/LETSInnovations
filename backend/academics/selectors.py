@@ -24,6 +24,10 @@ def sections_of(school_id):
             .prefetch_related("subjects__subject", "subjects__teacher"))
 
 
+def section_subjects(school_id, section_id):
+    return SectionSubject.objects.filter(school_id=school_id, section_id=section_id).select_related("subject", "teacher")
+
+
 def subjects_of(school_id):
     return Subject.objects.filter(school_id=school_id)
 

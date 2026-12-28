@@ -234,6 +234,26 @@ def _child_timetable(student):
             "slots": SlotSerializer(slots, many=True).data}
 
 
+class StudentSubjectsView(APIView):
+    """The subjects of the student's own section and who teaches each. No id is taken from the request."""
+
+    permission_classes = [IsStudent]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        student = cashier_selectors.student_of_user(request.user.school_id, request.user.pk)
+        if student is None:
+            return Response({"detail": "Your school has not linked a student record to this account yet."}, status=status.HTTP_404_NOT_FOUND)
+        section = student.section
+        links = selectors.section_subjects(student.school_id, section.pk) if section else []
+        periods = {}
+        for slot in selectors.section_slots(student.school_id, section.pk) if section else []:
+            periods.setdefault(slot.section_subject_id, []).append({"day": slot.day, "start_time": f"{slot.start_time:%H:%M}", "end_time": f"{slot.end_time:%H:%M}"})
+        return Response({"section": f"{section.grade_level} {section.name}" if section else None,
+                         "adviser": section.adviser.name if section and section.adviser else None,
+                         "subjects": [{"subject_name": l.subject.name, "teacher_name": l.teacher.name if l.teacher else None, "periods": periods.get(l.pk, [])} for l in links]})
+
+
 class StudentTimetableView(APIView):
     permission_classes = [IsStudent]
 
