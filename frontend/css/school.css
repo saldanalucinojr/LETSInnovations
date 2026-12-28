@@ -159,7 +159,7 @@ button.period:hover { box-shadow: 0 0 0 2px var(--navy) inset; }
 
 .toolbar.four { grid-template-columns: minmax(0, 1fr) 160px 160px 160px; }
 @media (max-width: 760px) { .toolbar.four { grid-template-columns: 1fr; } }
-.grade-in { width: 6.5rem; border: 0; background: rgba(0,0,0,.05); border-radius: 8px; padding: .4rem .5rem; font: inherit; }
+.grade-in { width: 6.5rem; border: 1.5px solid color-mix(in srgb, var(--ink-soft) 70%, transparent); background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); border-radius: 8px; padding: .4rem .5rem; font: inherit; }
 .grade-in[aria-invalid="true"] { outline: 2px solid var(--bad); }
 .grades td, .grades th { vertical-align: middle; }
 
@@ -175,7 +175,7 @@ button.period:hover { box-shadow: 0 0 0 2px var(--navy) inset; }
 /* a student with a grade but no section yet */
 .no-section { color: var(--bad); font-weight: 500; }
 
-.grade-in.changed { background: #fff3c4; outline: 2px solid #e2b93b; }
+.grade-in.changed { background: color-mix(in srgb, #e2b93b 28%, transparent); outline: 2px solid #e2b93b; }
 .tt-bar .btn { display: inline-flex; align-items: center; gap: .4rem; align-self: flex-end; }
 
 /* add / edit student: landscape, two columns */
