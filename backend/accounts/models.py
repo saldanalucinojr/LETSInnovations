@@ -130,7 +130,9 @@ class SignupRequest(models.Model):
     last_name = models.CharField(max_length=70, blank=True, default="")
     school_name = models.CharField(max_length=150)
     school_email = models.EmailField(max_length=254, blank=True, default="")
-    school_phone = models.CharField(max_length=30, blank=True, default="")
+    school_phone = models.CharField(max_length=30, blank=True, default="")  # the telephone number
+    school_tin = models.CharField(max_length=20, blank=True, default="")
+    school_address = models.CharField(max_length=255, blank=True, default="")
     email = models.CharField(max_length=254)  # the log in name, lower-case
     password = models.CharField(max_length=128)  # already hashed
     created_at = models.DateTimeField(auto_now_add=True)

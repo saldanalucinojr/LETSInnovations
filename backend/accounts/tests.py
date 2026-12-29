@@ -9,6 +9,7 @@ from rest_framework.test import APIClient, APITestCase
 from accounts import services
 from accounts.models import AuditEvent, SignupRequest, User
 from accounts.roles import ROLE_NAMES
+from accounts.serializers import is_ph_landline
 from schools.models import School
 
 PASSWORD = "correct-horse-battery-9"
@@ -468,7 +469,7 @@ class AddSchoolWithAdminTests(ApiTestCase):
 
 class SignupTests(ApiTestCase):
     signup = "/api/v1/auth/signup/"
-    body = {"first_name": "Pat", "middle_name": "cruz", "last_name": "Lim", "school_name": "Lakeside School", "school_email": "Office@Lakeside.example", "school_phone": "+63 912 345 6789", "email": "pat@lakeside.example", "password": "Tr1cky-Bridge-77"}
+    body = {"first_name": "Pat", "middle_name": "cruz", "last_name": "Lim", "school_name": "Lakeside School", "school_email": "Office@Lakeside.example", "school_phone": "(02) 8123 4567", "school_tin": "123-456-789-000", "school_address": "12 Mabini St., Quezon City", "email": "pat@lakeside.example", "password": "Tr1cky-Bridge-77"}
 
     def ask(self, **change):
         return self.client.post(self.signup, {**self.body, **change}, format="json")
@@ -491,12 +492,18 @@ class SignupTests(ApiTestCase):
         # a few bad fields per request, because the sign-up throttle counts every attempt
         r = self.ask(email="admin@a.example", password="short").json()  # already a user, too short
         self.assertEqual(sorted(r), ["email", "password"])
-        r = self.ask(email="no spaces!", school_email="nope", school_phone="call me").json()
-        self.assertEqual(sorted(r), ["email", "school_email", "school_phone"])
+        r = self.ask(email="no spaces!", school_email="nope", school_phone="call me", school_tin="12-34", school_address="").json()
+        self.assertEqual(sorted(r), ["email", "school_address", "school_email", "school_phone", "school_tin"])
         self.assertEqual(self.ask().status_code, 201)
         self.assertIn("email", self.ask(first_name="Again").json())  # login name already waiting
         self.assertIn("school_name", self.ask(email="other@lakeside.example").json())  # school already waiting
         self.assertEqual(SignupRequest.objects.count(), 1)
+
+    def test_telephone_number_must_be_a_philippine_landline(self):
+        for good in ("(02) 8123 4567", "02-7123-4567", "+63 2 8123 4567", "(032) 234 5678", "+63 82 234 5678"):
+            self.assertTrue(is_ph_landline(good), good)
+        for bad in ("+63 912 345 6789", "0912 345 6789", "8123 4567", "(02) 123 4567", "(032) 2345 67890", "call me"):
+            self.assertFalse(is_ph_landline(bad), bad)
 
     def test_first_and_last_name_are_required_middle_is_not(self):
         r = self.ask(first_name="", last_name="").json()
@@ -531,7 +538,8 @@ class SignupTests(ApiTestCase):
         user = User.objects.get(email=self.body["email"])
         self.assertEqual((user.role, user.status, user.must_change_password), ("School admin", "Active", False))
         self.assertEqual((user.name, user.first_name, user.middle_name, user.last_name), ("Lim, Pat cruz", "Pat", "cruz", "Lim"))
-        self.assertEqual((user.school.name, user.school.plan, user.school.email, user.school.phone), ("Lakeside School", "Trial", "office@lakeside.example", "+63 912 345 6789"))
+        self.assertEqual((user.school.name, user.school.plan, user.school.email, user.school.phone), ("Lakeside School", "Trial", "office@lakeside.example", "(02) 8123 4567"))
+        self.assertEqual((user.school.tin, user.school.address), ("123-456-789-000", "12 Mabini St., Quezon City"))
         self.client.cookies.clear()
         login = self.client.post("/api/v1/auth/login/", {"email": self.body["email"], "password": self.body["password"]}, format="json")
         self.assertEqual(login.status_code, 200)

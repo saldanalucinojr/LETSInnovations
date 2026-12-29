@@ -73,6 +73,9 @@ const status = $("login-status");
 const tabs = { login: $("tab-login"), signup: $("tab-signup") };
 const NO_SERVER = "Could not reach the server. Check your connection and try again.";
 function showTab(name) {
+  const registering = name === "signup";
+  $("auth-headline").textContent = registering ? "Watch your school take shape" : "Your whole school, on one record";
+  $("auth-lead").textContent = registering ? "What you type appears on your dashboard." : "Staff, students and parents each log in to their own dashboard.";
   for (const [key, tab] of Object.entries(tabs)) {
     const on = key === name;
     tab.setAttribute("aria-selected", String(on));
@@ -91,9 +94,57 @@ document.querySelectorAll("[data-open-login]").forEach((b) => b.addEventListener
 dialog.querySelector("[data-close-login]").addEventListener("click", () => dialog.close());
 // The form stays open until the close button is used: no Escape key, no click outside.
 dialog.addEventListener("cancel", (e) => e.preventDefault());
+// Registering is three steps of one form: the school, the account, then a last look before sending.
+const steps = [...$("signup-form").querySelectorAll("[data-step]")];
+let step = 0;
+const adminName = () => [$("su-first").value.trim(), $("su-last").value.trim()].filter(Boolean).join(" ");
+function paintCard() {
+  $("mini-school").textContent = $("su-school").value.trim() || "Your school";
+  $("mini-admin").textContent = adminName() || "Your name appears here";
+}
+function goStep(n) {
+  step = n;
+  steps.forEach((s, i) => { s.hidden = i !== n; });
+  [...$("su-steps").children].forEach((li, i) => {
+    li.className = i < n ? "done" : "";
+    if (i === n) li.setAttribute("aria-current", "step");
+    else li.removeAttribute("aria-current");
+  });
+  if (n === 2) {
+    $("su-review").replaceChildren(...[["School", $("su-school").value], ["TIN No.", $("su-tin").value], ["Address", $("su-address").value], ["School email", $("su-school-email").value], ["Telephone number", $("su-phone").value], ["School admin", adminName()], ["Log in with", $("su-email").value]].flatMap(([label, value]) => {
+      const dt = document.createElement("dt"), dd = document.createElement("dd");
+      dt.textContent = label;
+      dd.textContent = value.trim();
+      return [dt, dd];
+    }));
+  }
+}
+/** Show the step and put the cursor in it. */
+function openStep(n) {
+  $("signup-status").textContent = "";
+  goStep(n);
+  (steps[n].querySelector("input") ?? steps[n]).focus();
+}
+$("signup-form").addEventListener("input", paintCard);
+
+// A Philippine landline: 02 and 8 digits in Metro Manila, the first naming the carrier; elsewhere a 3-digit area code and 7 digits.
+const CARRIERS = { 3: "Bayantel", 5: "Eastern", 6: "ABS-CBN Convergence", 7: "Globe", 8: "PLDT" };
+const PHONE_HELP = "Landline with area code: (02) 8 digits in Metro Manila, or (0XX) 7 digits in the provinces.";
+function checkPhone() {
+  const typed = $("su-phone").value.trim();
+  const digits = typed.replace(/[ ()-]/g, "").replace(/^\+63/, "0");
+  const ok = /^0(2\d{8}|[3-8]\d{8})$/.test(digits);
+  $("su-phone").setCustomValidity(!typed || ok ? "" : PHONE_HELP);
+  const carrier = digits.startsWith("02") && CARRIERS[digits[2]];
+  $("su-phone-hint").textContent = !ok ? PHONE_HELP : carrier ? `Metro Manila, ${carrier}` : digits.startsWith("02") ? "Metro Manila" : `Provincial, area code ${digits.slice(0, 3)}`;
+}
+$("su-phone").addEventListener("input", checkPhone);
+checkPhone();
+$("signup-form").querySelectorAll("[data-back]").forEach((b) => b.addEventListener("click", () => openStep(Number(b.dataset.back))));
 function resetSignup() {
   $("signup-status").textContent = "";
   $("signup-form").reset();
+  goStep(0);
   $("signup-form").hidden = $("signup-intro").hidden = false;
   $("signup-done").hidden = true;
 }
@@ -124,21 +175,24 @@ function showStrength() {
   $("su-health").dataset.level = $("su-pw-level").value = level;
 }
 $("su-password").addEventListener("input", showStrength);
-$("signup-form").addEventListener("reset", () => setTimeout(showStrength)); // values clear after the event
+$("signup-form").addEventListener("reset", () => setTimeout(() => { showStrength(); paintCard(); checkPhone(); })); // values clear after the event
 
 $("signup-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const say = $("signup-status");
-  if ($("su-password").value !== $("su-password2").value) {
+  // Only the step on screen is checked; the earlier ones passed to get here.
+  if (![...steps[step].querySelectorAll("input")].every((i) => i.reportValidity())) return;
+  if (step === 1 && $("su-password").value !== $("su-password2").value) {
     say.className = "status";
     say.textContent = "The two passwords do not match. Type the same password in both boxes.";
     $("su-password2").focus();
     return;
   }
+  if (step < 2) return openStep(step + 1);
   say.className = "status ok";
   say.textContent = "Sending your application…";
   try {
-    await api("POST", "/auth/signup/", { first_name: $("su-first").value.trim(), middle_name: $("su-middle").value.trim(), last_name: $("su-last").value.trim(), school_name: $("su-school").value.trim(), school_email: $("su-school-email").value.trim(), school_phone: $("su-phone").value.trim(), email: $("su-email").value.trim(), password: $("su-password").value });
+    await api("POST", "/auth/signup/", { first_name: $("su-first").value.trim(), middle_name: $("su-middle").value.trim(), last_name: $("su-last").value.trim(), school_name: $("su-school").value.trim(), school_email: $("su-school-email").value.trim(), school_phone: $("su-phone").value.trim(), school_tin: $("su-tin").value.trim(), school_address: $("su-address").value.trim(), email: $("su-email").value.trim(), password: $("su-password").value });
     $("signup-form").hidden = $("signup-intro").hidden = true;
     $("signup-done").hidden = false;
     $("signup-form").reset();

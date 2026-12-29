@@ -306,7 +306,7 @@ const ROLE_INFO = [
 function renderSettings() {
   const s = state.school;
   $("school-profile").replaceChildren(...[
-    ["School name", s.name], ["School email", s.email || "Not set"], ["Contact number", s.phone || "Not set"],
+    ["School name", s.name], ["School email", s.email || "Not set"], ["Telephone number", s.phone || "Not set"], ["TIN No.", s.tin || "Not set"], ["Address", s.address || "Not set"],
     ["Plan", s.plan], ["Status", s.status], ["Registered", new Date(s.created_at).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: ZONE })],
   ].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
   $("accounts-note").textContent = `${plural(state.users.length, "staff account")}. Add people, suspend them or reset what they can do on the Teachers & Staff screen.`;

@@ -166,11 +166,11 @@ def purge_stale_signups():
     SignupRequest.objects.filter(created_at__lt=timezone.now() - timedelta(days=SIGNUP_DAYS)).delete()
 
 
-def request_signup(*, name, first_name, middle_name, last_name, school_name, school_email, school_phone, email, password):
+def request_signup(*, name, first_name, middle_name, last_name, school_name, school_email, school_phone, school_tin, school_address, email, password):
     """Keep the request apart from the users. Only the hash of the password is stored."""
     purge_stale_signups()
     return SignupRequest.objects.create(
-        name=name, first_name=first_name, middle_name=middle_name, last_name=last_name, school_name=school_name, school_email=school_email, school_phone=school_phone, email=email, password=make_password(password)
+        name=name, first_name=first_name, middle_name=middle_name, last_name=last_name, school_name=school_name, school_email=school_email, school_phone=school_phone, school_tin=school_tin, school_address=school_address, email=email, password=make_password(password)
     )
 
 
@@ -191,7 +191,8 @@ def approve_signup(*, actor, signup):
     if School.objects.filter(name__iexact=signup.school_name).exists():
         raise SchoolTaken
     school = school_services.create_school(
-        actor=actor, name=signup.school_name, plan=School.Plan.TRIAL, email=signup.school_email, phone=signup.school_phone
+        actor=actor, name=signup.school_name, plan=School.Plan.TRIAL, email=signup.school_email, phone=signup.school_phone,
+        tin=signup.school_tin, address=signup.school_address,
     )
     user = User(email=signup.email, name=signup.name, first_name=signup.first_name, middle_name=signup.middle_name,
                 last_name=signup.last_name, school=school, status=User.Status.ACTIVE, password=signup.password)

@@ -51,6 +51,14 @@ def phone_field(required=False):
                                   error_messages={"invalid": "Enter a phone number, like +63 912 345 6789."})
 
 
+def is_ph_landline(value):
+    """Metro Manila is 02 and 8 digits, the first naming the carrier; elsewhere a 3-digit area code and 7 digits. +63 replaces the 0."""
+    if not re.fullmatch(r"[0-9 ()+-]+", value):
+        return False
+    digits = re.sub(r"[ ()-]", "", value)
+    return bool(re.fullmatch(r"(0|\+63)(2[0-9]{8}|[3-8][0-9]{8})", digits))
+
+
 def compose_name(attrs, *, creating):
     """When the name parts are sent, build `name` from them. A new record needs either the parts or a full name."""
     if {"first_name", "middle_name", "last_name"} & attrs.keys():
@@ -77,10 +85,12 @@ class SignupSerializer(serializers.Serializer):
     last_name = serializers.CharField(max_length=70)
     school_name = serializers.CharField(max_length=150)
     school_email = serializers.EmailField(max_length=254)
-    school_phone = serializers.RegexField(
-        r"^\+?[0-9][0-9 ()-]{5,22}[0-9]$", max_length=30,
-        error_messages={"invalid": "Enter the school's phone number, like +63 912 345 6789."},
+    school_phone = serializers.CharField(max_length=30)
+    school_tin = serializers.RegexField(
+        r"^[0-9]{3}-?[0-9]{3}-?[0-9]{3}(-?[0-9]{3,5})?$", max_length=20,
+        error_messages={"invalid": "Enter the school's TIN, like 123-456-789-000."},
     )
+    school_address = serializers.CharField(max_length=255)
     email = LoginIdField()
     password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
 
@@ -93,6 +103,11 @@ class SignupSerializer(serializers.Serializer):
             raise serializers.ValidationError("This school already has an account. Ask its school admin to add you.")
         if selectors.signup_school_taken(value):
             raise serializers.ValidationError("An application for this school is already waiting for approval.")
+        return value
+
+    def validate_school_phone(self, value):
+        if not is_ph_landline(value):
+            raise serializers.ValidationError("Enter a Philippine telephone number with its area code, like (02) 8123 4567 or (032) 234 5678.")
         return value
 
     def validate_school_email(self, value):
@@ -116,7 +131,7 @@ class SignupRequestSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = SignupRequest
-        fields = ["id", "name", "first_name", "middle_name", "last_name", "school_name", "school_email", "school_phone", "similar_school", "email", "created_at"]
+        fields = ["id", "name", "first_name", "middle_name", "last_name", "school_name", "school_email", "school_phone", "school_tin", "school_address", "similar_school", "email", "created_at"]
 
 
 class LoginSerializer(serializers.Serializer):

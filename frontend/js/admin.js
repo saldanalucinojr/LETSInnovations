@@ -130,7 +130,7 @@ function renderRequests() {
   $("req-note").textContent = `${plural(list.length, "application")} waiting`;
   $("req-list").replaceChildren(...list.map((r) =>
     el("li", { class: "req" },
-      el("div", { class: "req-who" }, el("strong", {}, r.school_name), el("span", {}, r.school_email), el("span", {}, r.school_phone)),
+      el("div", { class: "req-who" }, el("strong", {}, r.school_name), el("span", {}, r.school_email), el("span", {}, r.school_phone), r.school_tin ? el("span", {}, `TIN ${r.school_tin}`) : "", r.school_address ? el("span", {}, r.school_address) : ""),
       el("div", { class: "req-school" }, r.name, el("span", {}, r.email), r.similar_school ? el("span", { class: "tag" }, `Looks like ${r.similar_school}`) : ""),
       el("time", {}, ago(r.t)),
       el("div", { class: "row-actions" },
@@ -328,7 +328,7 @@ $("school-form").addEventListener("submit", async (e) => {
   const fail = (id, message) => { err.textContent = message; $(id).focus(); };
   if (!val("s-name")) return fail("s-name", "Enter the school’s name.");
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val("s-email"))) return fail("s-email", "Enter the school’s email address, like office@school.example.");
-  if (!val("s-phone")) return fail("s-phone", "Enter the school’s contact number.");
+  if (!val("s-phone")) return fail("s-phone", "Enter the school’s telephone number.");
   if (!val("s-last")) return fail("s-last", "Enter the school admin’s last name.");
   if (!val("s-first")) return fail("s-first", "Enter the school admin’s first name.");
   if (!val("s-login")) return fail("s-login", "Enter the school admin’s email or username.");

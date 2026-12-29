@@ -299,88 +299,118 @@
   </div>
 </footer>
 
-<dialog id="login" class="glass" aria-label="Log in or register your school">
+<dialog id="login" aria-label="Log in or register your school">
   <button class="close" type="button" aria-label="Close" data-close-login>&times;</button>
-  <div class="auth-tabs" id="tabs" role="tablist" aria-label="Log in or register your school">
-    <button type="button" role="tab" id="tab-login" aria-selected="true" aria-controls="panel-login">Log in</button>
-    <button type="button" role="tab" id="tab-signup" aria-selected="false" aria-controls="panel-signup" tabindex="-1">Register school</button>
+  <aside class="auth-side">
+    <p class="auth-brand">LETS Innovations</p>
+    <p class="auth-headline" id="auth-headline">Your whole school, on one record</p>
+    <p class="auth-lead" id="auth-lead">Staff, students and parents each log in to their own dashboard.</p>
+    <div class="auth-mini" aria-hidden="true">
+      <b id="mini-school">Your school</b>
+      <span class="auth-badge">School admin</span>
+      <ul><li>Students</li><li>Teachers &amp; Staff</li><li>Academics</li><li>Enrollment</li><li>Reports</li></ul>
+      <p id="mini-admin">Your name appears here</p>
+    </div>
+  </aside>
+
+  <div class="auth-main">
+    <div class="auth-tabs" id="tabs" role="tablist" aria-label="Log in or register your school">
+      <button type="button" role="tab" id="tab-login" aria-selected="true" aria-controls="panel-login">Log in</button>
+      <button type="button" role="tab" id="tab-signup" aria-selected="false" aria-controls="panel-signup" tabindex="-1">Register school</button>
+    </div>
+
+    <section class="auth-panel" id="panel-login" role="tabpanel" aria-labelledby="tab-login">
+      <h2>Welcome back</h2>
+      <p class="auth-sub">Log in to manage your school.</p>
+      <form id="login-form">
+        <label>Email or username
+          <input id="email" type="text" name="email" placeholder="you@school.example" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </label>
+        <label>Password
+          <input id="password" type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <p class="status" id="login-status" role="status"></p>
+        <button class="btn" type="submit">Log in</button>
+      </form>
+      <button class="auth-link" type="button" id="forgot" aria-expanded="false" aria-controls="forgot-note">Forgot your password?</button>
+      <p class="auth-hint" id="forgot-note" hidden>Ask your school admin to reset it. School admins ask the super admin.</p>
+    </section>
+
+    <section class="auth-panel" id="panel-signup" role="tabpanel" aria-labelledby="tab-signup" hidden>
+      <div id="signup-intro">
+        <ol class="su-steps" id="su-steps" aria-label="Steps"><li aria-current="step">Your school</li><li>Your account</li><li>Check and send</li></ol>
+      </div>
+      <form id="signup-form" novalidate>
+        <fieldset data-step="0">
+          <legend>Tell us about your school</legend>
+          <p class="auth-hint">For schools new to LETS Innovations. Staff of a school already here are added by its school admin.</p>
+          <label>School name
+            <input id="su-school" type="text" name="school" placeholder="Lakeside School" autocomplete="organization" maxlength="150" required>
+          </label>
+          <label>TIN No.
+            <input id="su-tin" type="text" name="tin" placeholder="123-456-789-000" autocomplete="off" inputmode="numeric" maxlength="20" required>
+          </label>
+          <label>Address
+            <input id="su-address" type="text" name="address" placeholder="Street, barangay, city, province" autocomplete="street-address" maxlength="255" required>
+          </label>
+          <label>School email
+            <input id="su-school-email" type="email" name="school-email" placeholder="office@lakeside.example" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" required>
+          </label>
+          <label>Telephone number
+            <input id="su-phone" type="tel" name="phone" placeholder="(02) 8123 4567" autocomplete="tel" inputmode="tel" maxlength="30" aria-describedby="su-phone-hint" required>
+          </label>
+          <p class="auth-hint" id="su-phone-hint" aria-live="polite"></p>
+          <div class="su-actions"><button class="btn" type="submit">Next: your account</button></div>
+        </fieldset>
+
+        <fieldset data-step="1" hidden>
+          <legend>Create your account</legend>
+          <p class="auth-hint">You become the school admin.</p>
+          <div class="su-names">
+            <label>Last name
+              <input id="su-last" type="text" name="last" placeholder="Santos" autocomplete="family-name" maxlength="70" required>
+            </label>
+            <label>First name
+              <input id="su-first" type="text" name="first" placeholder="Maria" autocomplete="given-name" maxlength="70" required>
+            </label>
+            <label><span>Middle name <small>(optional)</small></span>
+              <input id="su-middle" type="text" name="middle" placeholder="Dizon" autocomplete="additional-name" maxlength="70">
+            </label>
+          </div>
+          <label>Your email or username
+            <input id="su-email" type="text" name="email" placeholder="you@school.example" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+          </label>
+          <div class="su-pair">
+            <label>Password
+              <input id="su-password" type="password" name="password" autocomplete="new-password" minlength="10" aria-describedby="su-pw-help su-pw-level" required>
+            </label>
+            <label>Re-type password
+              <input id="su-password2" type="password" name="password2" autocomplete="new-password" minlength="10" required>
+            </label>
+          </div>
+          <div class="pw-health" id="su-health" data-level="">
+            <span class="pw-bar" aria-hidden="true"><i></i><i></i><i></i></span>
+            <output id="su-pw-level" for="su-password"></output>
+          </div>
+          <p class="auth-hint" id="su-pw-help">Use at least 10 characters with letters (a-z, A-Z), numbers (0-9) and symbols (! @ # ?). 12 or more with all three is best.</p>
+          <div class="su-actions"><button class="btn plain" type="button" data-back="0">Back</button><button class="btn" type="submit">Next: check and send</button></div>
+        </fieldset>
+
+        <fieldset data-step="2" tabindex="-1" hidden>
+          <legend>Check and send</legend>
+          <dl id="su-review"></dl>
+          <p class="auth-hint">Read our <a href="terms.html#terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="terms.html#privacy" target="_blank" rel="noopener">Privacy Notice</a> before sending.</p>
+          <div class="su-actions"><button class="btn plain" type="button" data-back="1">Back</button><button class="btn" type="submit">Send application</button></div>
+        </fieldset>
+        <p class="status" id="signup-status" role="status"></p>
+      </form>
+      <div id="signup-done" hidden>
+        <h2>Application sent</h2>
+        <p class="auth-sub">The super admin will review it. Log in once it is approved. An application nobody answers is deleted after 7 days.</p>
+        <button class="btn" type="button" id="back-to-login">Back to log in</button>
+      </div>
+    </section>
   </div>
-
-  <section class="auth-panel" id="panel-login" role="tabpanel" aria-labelledby="tab-login">
-    <h2>Welcome back</h2>
-    <p class="auth-sub">Log in to manage your school.</p>
-    <form id="login-form">
-      <label>Email or username
-        <input id="email" type="text" name="email" placeholder="you@school.example" autocomplete="username" autocapitalize="none" spellcheck="false" required>
-      </label>
-      <label>Password
-        <input id="password" type="password" name="password" autocomplete="current-password" required>
-      </label>
-      <p class="status" id="login-status" role="status"></p>
-      <button class="btn" type="submit">Log in</button>
-    </form>
-    <button class="auth-link" type="button" id="forgot" aria-expanded="false" aria-controls="forgot-note">Forgot your password?</button>
-    <p class="auth-note" id="forgot-note" hidden>Ask your school admin to reset it. School admins ask the super admin.</p>
-  </section>
-
-  <section class="auth-panel" id="panel-signup" role="tabpanel" aria-labelledby="tab-signup" hidden>
-    <div id="signup-intro">
-      <h2>Register your school</h2>
-      <p class="auth-sub">For schools that want to use LETS Innovations. Staff of a school already here are added by its school admin.</p>
-    </div>
-    <form id="signup-form">
-      <fieldset>
-        <legend>Your school</legend>
-        <label>School name
-          <input id="su-school" type="text" name="school" placeholder="Lakeside School" autocomplete="organization" maxlength="150" required>
-        </label>
-        <label>School email
-          <input id="su-school-email" type="email" name="school-email" placeholder="office@lakeside.example" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" required>
-        </label>
-        <label>School contact number
-          <input id="su-phone" type="tel" name="phone" placeholder="+63 912 345 6789" autocomplete="tel" inputmode="tel" maxlength="30" required>
-        </label>
-      </fieldset>
-      <fieldset>
-        <legend>Your account <small>You become the school admin.</small></legend>
-        <div class="su-names">
-          <label>Last name
-            <input id="su-last" type="text" name="last" placeholder="Santos" autocomplete="family-name" maxlength="70" required>
-          </label>
-          <label>First name
-            <input id="su-first" type="text" name="first" placeholder="Maria" autocomplete="given-name" maxlength="70" required>
-          </label>
-          <label>Middle name
-            <input id="su-middle" type="text" name="middle" placeholder="Dizon" autocomplete="additional-name" maxlength="70">
-          </label>
-        </div>
-        <label>Your email or username
-          <input id="su-email" type="text" name="email" placeholder="you@school.example" autocomplete="username" autocapitalize="none" spellcheck="false" required>
-        </label>
-        <div class="su-pair">
-          <label>Password
-            <input id="su-password" type="password" name="password" autocomplete="new-password" minlength="10" aria-describedby="su-pw-help su-pw-level" required>
-          </label>
-          <label>Re-type password
-            <input id="su-password2" type="password" name="password2" autocomplete="new-password" minlength="10" required>
-          </label>
-        </div>
-        <div class="pw-health" id="su-health" data-level="">
-          <span class="pw-bar" aria-hidden="true"><i></i><i></i><i></i></span>
-          <output id="su-pw-level" for="su-password"></output>
-        </div>
-        <p class="auth-hint" id="su-pw-help">Use at least 10 characters with letters (a-z, A-Z), numbers (0-9) and symbols (! @ # ?). 12 or more with all three is best.</p>
-      </fieldset>
-      <p class="status" id="signup-status" role="status"></p>
-      <p class="auth-hint">Read our <a href="terms.html#terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="terms.html#privacy" target="_blank" rel="noopener">Privacy Notice</a> before you send.</p>
-      <button class="btn" type="submit">Send application</button>
-    </form>
-    <div id="signup-done" hidden>
-      <h2>Application sent</h2>
-      <p class="auth-sub">The super admin will review it. Log in once it is approved. An application nobody answers is deleted after 7 days.</p>
-      <button class="btn" type="button" id="back-to-login">Back to log in</button>
-    </div>
-  </section>
 </dialog>
 
 <script type="module" src="js/cube.js"></script>
