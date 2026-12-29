@@ -238,7 +238,6 @@ footer a, #signup-form .auth-hint a { color: inherit; text-decoration: underline
 .contact ul { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; margin: 0; padding: 0; list-style: none; }
 .contact a { position: relative; display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid var(--line); border-radius: 50%; }
 .contact a:hover { border-color: var(--gold); }
-.contact a.avatar { border: 0; }
 .contact a::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 10px); left: 50%; translate: -50% 0; padding: .35rem .7rem; border-radius: 8px; background: var(--fg); color: var(--bg); font-size: .8rem; white-space: nowrap; pointer-events: none; visibility: hidden; }
 .contact a:hover::after, .contact a:focus-visible::after { visibility: visible; }
 .contact svg { flex: none; }
