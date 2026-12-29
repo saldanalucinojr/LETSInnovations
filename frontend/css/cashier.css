@@ -110,11 +110,11 @@ td.void-amt { text-decoration: line-through; color: var(--ink-soft); }
 }
 @media (max-width: 420px) { .add-row { grid-template-columns: minmax(0, 1fr); } }
 
-/* thermal receipt: 80mm paper strip, preview on screen and the same layout when printed */
+/* thermal receipt: 80mm paper rolls print 72mm wide. Preview on screen and the same layout when printed. */
 #receipt-dialog { width: min(420px, 100% - 1rem); background: #d9dedb; }
 #receipt-dialog .receipt-actions { padding: 1rem 1.25rem 1.25rem; }
 .thermal {
-  --paper: #fff; position: relative; width: 80mm; max-width: calc(100% - 1.5rem); margin: 1.25rem auto 0; padding: 5mm 4mm 7mm; gap: 0;
+  --paper: #fff; position: relative; width: 72mm; max-width: calc(100% - 1.5rem); margin: 1.25rem auto 0; padding: 5mm 2mm 7mm; gap: 0;
   background: var(--paper); color: #000; font: 12.5px/1.45 "Courier New", Courier, ui-monospace, monospace;
   box-shadow: 0 2px 10px rgba(0, 0, 0, .18); -webkit-mask: none;
 }
@@ -141,14 +141,16 @@ td.void-amt { text-decoration: line-through; color: var(--ink-soft); }
 .last-actions { display: flex; gap: .6rem; flex-wrap: wrap; justify-content: center; }
 .last-actions .btn { flex: 1 1 140px; }
 #print-root { display: none; }
+/* outside the print query, so the slip can be measured on screen at its printed size */
+#print-root { width: 72mm; }
+#print-root .thermal { width: 72mm; max-width: none; margin: 0; padding: 2mm 2mm 4mm; box-shadow: none; }
+#print-root .thermal::after { content: none; }
 
 @media print {
-  @page { size: 80mm auto; margin: 0; }
-  html, body { background: #fff !important; height: auto !important; }
+  @page { margin: 0; } /* printSlip() adds the page size: CSS has no "as long as the content" */
+  html, body { background: #fff !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
   body > *:not(#print-root) { display: none !important; }
-  #print-root { display: block; width: 80mm; }
-  #print-root .thermal { width: 80mm; max-width: none; margin: 0; box-shadow: none; }
-  #print-root .thermal::after { content: none; }
+  #print-root { display: block; }
 }
 
 /* the slip reads top to bottom: each real step wears its number */

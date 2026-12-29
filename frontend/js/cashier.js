@@ -303,8 +303,14 @@ function buildSlip(p) {
 }
 // Printing copies the slip into #print-root; the print stylesheet hides everything else.
 function printSlip(p) {
-  $("print-root").replaceChildren(buildSlip(p));
-  window.addEventListener("afterprint", () => $("print-root").replaceChildren(), { once: true });
+  const root = $("print-root");
+  root.replaceChildren(buildSlip(p));
+  root.style.cssText = "display: block; position: absolute; left: -9999px"; // laid out but unseen, to measure it
+  const height = Math.max(73, Math.ceil(root.offsetHeight * 25.4 / 96) + 3); // mm, never wider than long or it prints sideways
+  root.style.cssText = "";
+  const page = el("style", {}, `@page { size: 72mm ${height}mm; margin: 0; }`);
+  document.head.append(page);
+  window.addEventListener("afterprint", () => { page.remove(); root.replaceChildren(); }, { once: true });
   window.print();
 }
 let shown = null;
@@ -510,7 +516,7 @@ function printReport() {
   $("print-root").replaceChildren(el("article", { class: "report-print" }, el("h1", {}, d.title), ...d.lines.map((l) => el("p", {}, l)),
     el("p", { class: "report-sum" }, d.summary.map(([k, v]) => `${k}: ${v}`).join("   ")), ...d.tables.map(table)));
   document.body.classList.add("printing-report");
-  const page = el("style", {}, "@page { size: A4; margin: 12mm; }"); // the receipt strip's 80mm page size is global, so override it just for this print
+  const page = el("style", {}, "@page { size: A4; margin: 12mm; }"); // the receipt's page margin is global, so override it just for this print
   document.head.append(page);
   addEventListener("afterprint", () => { page.remove(); document.body.classList.remove("printing-report"); $("print-root").replaceChildren(); }, { once: true });
   window.print();
