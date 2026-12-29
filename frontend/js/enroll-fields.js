@@ -1,4 +1,5 @@
 // The registration fields, in one place: the public form, the staff review and the Edit student window all build from this list.
+import { addressSuggestions } from "./address.js";
 import { GRADES } from "./grades.js";
 import { el } from "./portal-kit.js";
 import { today } from "./time.js";
@@ -58,7 +59,8 @@ export function buildFields(prefix, { onRecord = false } = {}) {
     if (f.hint) input.setAttribute("aria-describedby", `${id}-hint`);
     inputs[f.name] = input;
     // "optional" is written out, so nobody has to guess what an asterisk means
-    return (labels[f.name] = el("label", { for: id, class: f.wide ? "wide" : null }, el("span", {}, f.label, required ? "" : el("small", {}, " (optional)")), input, f.hint ? el("small", { class: "hint", id: `${id}-hint` }, f.hint) : ""));
+    const label = (labels[f.name] = el("label", { for: id, class: f.wide ? "wide" : null }, el("span", {}, f.label, required ? "" : el("small", {}, " (optional)")), input, f.hint ? el("small", { class: "hint", id: `${id}-hint` }, f.hint) : ""));
+    return f.name === "address" ? addressSuggestions(input) : label;
   };
   const groups = GROUPS.map(([title, fields]) => el("fieldset", { class: "ef-group" }, el("legend", {}, title), el("div", { class: "ef-grid" }, ...fields.map(make))));
   let returning = false; // an old student's own registration: they stay an old student whatever the grade level

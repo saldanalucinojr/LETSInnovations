@@ -1,4 +1,5 @@
 // School admin dashboard. The API only ever returns this school's data; this page never sends a school id.
+import { addressSuggestions } from "./address.js";
 import { ZONE } from "./time.js";
 import { api, ApiError } from "./api.js";
 import "./guard.js";
@@ -374,6 +375,7 @@ async function commit(action, fail) {
 let editingId = null;
 let newRole = null; // Parent when adding a parent, or null when the role is picked in the dialog
 const empInputs = [...$("u-employee").querySelectorAll("[data-emp]")];
+addressSuggestions(empInputs.find((i) => i.dataset.emp === "address"));
 const isEmployee = (role) => role !== "Parent" && role !== "Student";
 function showEmployeeFields() {
   const role = newRole ?? $("u-role").value;

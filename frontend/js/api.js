@@ -41,7 +41,8 @@ const refresh = () => (refreshing ??= send("POST", "/auth/refresh/").finally(() 
 
 // Tokens live in HttpOnly cookies the browser attaches itself. On 401 the access token has expired: refresh once, retry once.
 export async function api(method, path, body) {
-  const done = method === "GET" && BACKGROUND.includes(path) ? () => {} : hold();
+  const background = BACKGROUND.includes(path) || path === "/address-suggestions/"; // typing must not lock the buttons
+  const done = background && (method === "GET" || path === "/address-suggestions/") ? () => {} : hold();
   try { return await request(method, path, body); }
   finally { done(); }
 }

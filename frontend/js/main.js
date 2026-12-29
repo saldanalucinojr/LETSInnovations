@@ -1,4 +1,5 @@
 import { api, ApiError } from "./api.js";
+import { addressSuggestions } from "./address.js";
 import "./password-eye.js";
 import "./dialogs.js"; // draggable windows
 import { strength } from "./strength.js";
@@ -138,6 +139,7 @@ function checkPhone() {
   const carrier = digits.startsWith("02") && CARRIERS[digits[2]];
   $("su-phone-hint").textContent = !ok ? PHONE_HELP : carrier ? `Metro Manila, ${carrier}` : digits.startsWith("02") ? "Metro Manila" : `Provincial, area code ${digits.slice(0, 3)}`;
 }
+addressSuggestions($("su-address"));
 $("su-phone").addEventListener("input", checkPhone);
 checkPhone();
 $("signup-form").querySelectorAll("[data-back]").forEach((b) => b.addEventListener("click", () => openStep(Number(b.dataset.back))));

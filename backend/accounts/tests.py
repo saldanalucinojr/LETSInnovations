@@ -591,7 +591,7 @@ def _api_paths():
 class UrlAccessTests(ApiTestCase):
     """Typing a URL by hand must never get anyone further than their log in allows."""
 
-    PUBLIC = {"/api/v1/auth/csrf/", "/api/v1/auth/login/", "/api/v1/auth/refresh/", "/api/v1/auth/logout/", "/api/v1/auth/signup/", "/api/v1/enroll/<slug:slug>/"}
+    PUBLIC = {"/api/v1/auth/csrf/", "/api/v1/auth/login/", "/api/v1/auth/refresh/", "/api/v1/auth/logout/", "/api/v1/auth/signup/", "/api/v1/enroll/<slug:slug>/", "/api/v1/address-suggestions/"}
     METHODS = ("get", "post", "patch", "delete")
 
     def csrf(self, client):
