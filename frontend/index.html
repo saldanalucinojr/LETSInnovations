@@ -223,14 +223,62 @@
   <section class="roles" aria-labelledby="roles-title">
     <div class="wrap">
       <h2 id="roles-title">A dashboard for each role</h2>
-      <ul class="role-list">
-        <li><h3>School admin</h3><p>Sets up school years, sections, subjects and the timetable, and manages students and staff.</p></li>
-        <li><h3>Registrar</h3><p>Adds students and keeps their profiles and grade levels up to date.</p></li>
-        <li><h3>School cashier</h3><p>Takes payments, prints receipts, and voids a receipt with a reason.</p></li>
-        <li><h3>Teacher</h3><p>Sees the classes and students assigned to them and enters grades.</p></li>
-        <li><h3>Student</h3><p>Sees their own class schedule and payments.</p></li>
-        <li><h3>Parent</h3><p>Follows each child's schedule and payments from one account.</p></li>
-      </ul>
+      <p class="role-intro">Pick a role to see what is on its menu.</p>
+      <div class="role-explorer">
+        <fieldset class="role-picker">
+          <legend class="sr-only">Choose a role</legend>
+          <label><input type="radio" name="role" id="role-admin" checked><span>School admin</span></label>
+          <label><input type="radio" name="role" id="role-registrar"><span>Registrar</span></label>
+          <label><input type="radio" name="role" id="role-cashier"><span>School cashier</span></label>
+          <label><input type="radio" name="role" id="role-teacher"><span>Teacher</span></label>
+          <label><input type="radio" name="role" id="role-student"><span>Student</span></label>
+          <label><input type="radio" name="role" id="role-parent"><span>Parent</span></label>
+        </fieldset>
+        <div class="role-screens">
+          <article class="role-screen" data-role="admin">
+            <div class="role-menu">
+              <p class="role-badge">School admin</p>
+              <ul aria-label="School admin menu"><li>Students</li><li>Teachers &amp; Staff</li><li>Academics</li><li>Accounting &amp; Finance</li><li>Enrollment</li><li>Reports</li><li>File Management</li><li>Settings</li></ul>
+            </div>
+            <p class="role-does">Runs the whole school, from opening the school year to the reports at the end of it.</p>
+          </article>
+          <article class="role-screen" data-role="registrar">
+            <div class="role-menu">
+              <p class="role-badge">Registrar</p>
+              <ul aria-label="Registrar menu"><li>Enrollment</li><li>Student Records</li><li>Teachers &amp; Staff</li><li>File Management</li></ul>
+            </div>
+            <p class="role-does">Reviews registrations, enrolls students and keeps their records up to date.</p>
+          </article>
+          <article class="role-screen" data-role="cashier">
+            <div class="role-menu">
+              <p class="role-badge">School cashier</p>
+              <ul aria-label="School cashier menu"><li>Payment Collection</li><li>Payment History</li><li>Receipts</li><li>Student Accounts</li><li>Reports</li><li>File Management</li></ul>
+            </div>
+            <p class="role-does">Takes payments, prints receipts, and voids a receipt with a reason.</p>
+          </article>
+          <article class="role-screen" data-role="teacher">
+            <div class="role-menu">
+              <p class="role-badge">Teacher</p>
+              <ul aria-label="Teacher menu"><li>My Classes</li><li>My Students</li><li>Grades</li><li>Class Schedule</li><li>File Management</li></ul>
+            </div>
+            <p class="role-does">Sees only the classes and students assigned to them, and enters their grades.</p>
+          </article>
+          <article class="role-screen" data-role="student">
+            <div class="role-menu">
+              <p class="role-badge">Student</p>
+              <ul aria-label="Student menu"><li>My Subjects</li><li>My Grades</li><li>Class Schedule</li><li>My Payments</li><li>Enrollment</li></ul>
+            </div>
+            <p class="role-does">Checks subjects, grades, schedule and payments, and enrolls for the next school year.</p>
+          </article>
+          <article class="role-screen" data-role="parent">
+            <div class="role-menu">
+              <p class="role-badge">Parent</p>
+              <ul aria-label="Parent menu"><li>My Children</li><li>Class Schedule</li><li>Payments &amp; Fees</li></ul>
+            </div>
+            <p class="role-does">Follows each child's schedule and payments from one account.</p>
+          </article>
+        </div>
+      </div>
     </div>
   </section>
 </main>
