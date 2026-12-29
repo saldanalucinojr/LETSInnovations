@@ -1,19 +1,18 @@
 from django.http import HttpResponse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
-from rest_framework import serializers, status
+from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import MultiPartParser
-from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts import roles
 from accounts.permissions import IsSuperAdmin
 
 from . import selectors, services
-from .serializers import AddressQuerySerializer, LogoSerializer, SchoolCreateSerializer, SchoolSerializer, SchoolUpdateSerializer
+from .serializers import LogoSerializer, SchoolCreateSerializer, SchoolSerializer, SchoolUpdateSerializer
 
 
 class SchoolListCreateView(APIView):
@@ -86,19 +85,3 @@ class LogoView(APIView):
         serializer.is_valid(raise_exception=True)
         services.set_logo(actor=request.user, upload=serializer.validated_data["file"])
         return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-class AddressSuggestionsView(APIView):
-    """Suggestions for the address box on school registration. The Geoapify key stays on the server."""
-
-    authentication_classes = []
-    permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "address"
-
-    # POST, so the typed address (often a student's home) is not written into server logs with the URL.
-    @extend_schema(request=AddressQuerySerializer, responses={200: serializers.ListSerializer(child=serializers.DictField(child=serializers.CharField())), 429: None})
-    def post(self, request):
-        serializer = AddressQuerySerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        return Response(selectors.address_suggestions(serializer.validated_data["text"][:100]))

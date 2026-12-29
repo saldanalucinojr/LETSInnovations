@@ -18,7 +18,5 @@ services:
         value: dbcache://django_cache
       - key: NUM_PROXIES
         value: "1"
-      - key: GEOAPIFY_API_KEY
-        sync: false # address suggestions on school registration
       - key: TIME_ZONE
         value: Asia/Manila

@@ -15,7 +15,7 @@ const CLASS_LIST = [["student_no", "LRN"], ["name", "Name"], ["grade", "Grade"],
   ["guardian_name", "Guardian"], ["guardian_phone", "Guardian phone"]];
 const PERSONAL = [["contact_number", "Contact number"], ["kind", "Registering as"], ["name_extension", "Name extension"], ["birth_date", "Birth date"],
   ["sex", "Sex"], ["birth_place", "Place of birth"], ["mother_tongue", "Mother tongue"], ["strand", "Strand or track"], ["previous_school", "Previous school"],
-  ["address", "Street"], ["barangay", "Barangay"], ["city", "City"], ["province", "Province"], ["email", "Email"], ["father_name", "Father's name"], ["father_phone", "Father's phone"], ["mother_name", "Mother's name"],
+  ["province", "Province"], ["city", "City/Town"], ["barangay", "Barangay"], ["address", "Purok/Street"], ["email", "Email"], ["father_name", "Father's name"], ["father_phone", "Father's phone"], ["mother_name", "Mother's name"],
   ["mother_phone", "Mother's phone"], ["guardian_relationship", "Guardian is their"], ["documents", "Documents received"]];
 
 let grades = null; // the grade report on screen

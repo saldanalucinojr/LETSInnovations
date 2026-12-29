@@ -87,5 +87,3 @@ class LogoSerializer(serializers.Serializer):
     file = serializers.FileField()
 
 
-class AddressQuerySerializer(serializers.Serializer):
-    text = serializers.CharField(max_length=300, required=False, allow_blank=True, default="")

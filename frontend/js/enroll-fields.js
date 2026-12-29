@@ -1,5 +1,4 @@
 // The registration fields, in one place: the public form, the staff review and the Edit student window all build from this list.
-import { addressSuggestions } from "./address.js";
 import { GRADES } from "./grades.js";
 import { el } from "./portal-kit.js";
 import { today } from "./time.js";
@@ -26,10 +25,10 @@ export const GROUPS = [
     { name: "previous_school", label: "Previous school", max: 150, wide: true },
   ]],
   ["Contact", [
-    { name: "address", label: "Street", max: 300, required: true, wide: true, hint: "House number and street" },
-    { name: "barangay", label: "Barangay", max: 100, required: true },
-    { name: "city", label: "City", max: 100, required: true },
     { name: "province", label: "Province", max: 100, required: true, hint: "Metro Manila if in NCR" },
+    { name: "city", label: "City/Town", max: 100, required: true },
+    { name: "barangay", label: "Barangay", max: 100, required: true },
+    { name: "address", label: "Purok/Street", max: 300, required: true, wide: true, hint: "Purok, house number and street" },
     { name: "contact_number", label: "Contact number", ...PHONE, required: true, core: true },
     { name: "email", label: "Email", type: "email", max: 254 },
   ]],
@@ -66,7 +65,6 @@ export function buildFields(prefix, { onRecord = false } = {}) {
     return label;
   };
   const groups = GROUPS.map(([title, fields]) => el("fieldset", { class: "ef-group" }, el("legend", {}, title), el("div", { class: "ef-grid" }, ...fields.map(make))));
-  addressSuggestions(inputs.address, inputs); // picking a street fills the barangay, city and province too
   let returning = false; // an old student's own registration: they stay an old student whatever the grade level
   // Registering: only the choices that fit the grade level stay in the list, and a single one is chosen. A student on record: all three.
   const syncKind = (grade, changed) => {
