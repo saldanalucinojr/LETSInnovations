@@ -288,7 +288,7 @@ function buildSlip(p) {
   return el("div", { class: "receipt thermal" },
     el("p", { class: "receipt-school" }, data.summary.school),
     el("p", { class: "receipt-sub" }, "Payment acknowledgment"),
-    el("p", { class: "receipt-sub" }, "Not a BIR invoice. Not valid for claim of input tax."),
+    el("p", { class: "receipt-sub receipt-fine" }, "Not a BIR invoice. Not valid for claim of input tax."),
     el("h2", {}, `LRN ${p.receipt}`),
     ...(p.status === "Voided" ? [el("p", { class: "receipt-status" }, `Voided: ${p.void_reason}`)] : []),
     rule(),
@@ -306,9 +306,9 @@ function printSlip(p) {
   const root = $("print-root");
   root.replaceChildren(buildSlip(p));
   root.style.cssText = "display: block; position: absolute; left: -9999px"; // laid out but unseen, to measure it
-  const height = Math.max(73, Math.ceil(root.offsetHeight * 25.4 / 96) + 3); // mm, never wider than long or it prints sideways
+  const height = Math.max(81, Math.ceil(root.offsetHeight * 25.4 / 96) + 3); // mm, never wider than long or it prints sideways
   root.style.cssText = "";
-  const page = el("style", {}, `@page { size: 72mm ${height}mm; margin: 0; }`);
+  const page = el("style", {}, `@page { size: 80mm ${height}mm; margin: 0; }`);
   document.head.append(page);
   window.addEventListener("afterprint", () => { page.remove(); root.replaceChildren(); }, { once: true });
   window.print();
