@@ -307,7 +307,7 @@ const ROLE_INFO = [
 function renderSettings() {
   const s = state.school;
   $("school-profile").replaceChildren(...[
-    ["School name", s.name], ["School email", s.email || "Not set"], ["Telephone number", s.phone || "Not set"], ["TIN No.", s.tin || "Not set"], ["Address", s.address || "Not set"],
+    ["School name", s.name], ["School email", s.email || "Not set"], ["Telephone number", s.phone || "Not set"], ["TIN No.", s.tin || "Not set"], ["Address", [s.address, s.barangay, s.city, s.province].filter(Boolean).join(", ") || "Not set"],
     ["Plan", s.plan], ["Status", s.status], ["Registered", new Date(s.created_at).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: ZONE })],
   ].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
   $("accounts-note").textContent = `${plural(state.users.length, "staff account")}. Add people, suspend them or reset what they can do on the Teachers & Staff screen.`;
@@ -375,7 +375,8 @@ async function commit(action, fail) {
 let editingId = null;
 let newRole = null; // Parent when adding a parent, or null when the role is picked in the dialog
 const empInputs = [...$("u-employee").querySelectorAll("[data-emp]")];
-addressSuggestions(empInputs.find((i) => i.dataset.emp === "address"));
+const empByName = Object.fromEntries(empInputs.map((i) => [i.dataset.emp, i]));
+addressSuggestions(empByName.address, empByName);
 const isEmployee = (role) => role !== "Parent" && role !== "Student";
 function showEmployeeFields() {
   const role = newRole ?? $("u-role").value;
@@ -410,6 +411,8 @@ async function openUserDialog(user, role = null) {
   $("u-role").value = user ? user.role : choices[0];
   $("u-role").disabled = !!user && user.id === me.id; // you cannot change your own role
   empInputs.forEach((i) => { i.value = employee[i.dataset.emp] ?? ""; });
+  // An address saved before it was split has no barangay, city or province: editing something else must not demand them.
+  for (const name of ["barangay", "city", "province"]) empByName[name].required = !user || !!empByName[name].value;
   showEmployeeFields();
   $("user-error").textContent = "";
   const kids = $("u-kids");
@@ -435,7 +438,7 @@ $("user-form").addEventListener("submit", async (e) => {
   if (!$("u-employee").hidden) {
     const missing = empInputs.find((i) => i.required && !i.value.trim());
     if (missing) {
-      err.textContent = missing.dataset.emp.startsWith("emergency_") ? "Enter the emergency contact: person, relationship and phone." : "Fill in the personal details: birth date, sex, civil status and home address.";
+      err.textContent = missing.dataset.emp.startsWith("emergency_") ? "Enter the emergency contact: person, relationship and phone." : "Fill in the personal details: birth date, sex, civil status, street, barangay, city and province.";
       missing.focus(); return;
     }
   }

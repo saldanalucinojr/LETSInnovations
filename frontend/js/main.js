@@ -112,7 +112,7 @@ function goStep(n) {
     else li.removeAttribute("aria-current");
   });
   if (n === 2) {
-    $("su-review").replaceChildren(...[["School", $("su-school").value], ["TIN No.", $("su-tin").value], ["Address", $("su-address").value], ["School email", $("su-school-email").value], ["Telephone number", $("su-phone").value], ["School admin", adminName()], ["Log in with", $("su-email").value]].flatMap(([label, value]) => {
+    $("su-review").replaceChildren(...[["School", $("su-school").value], ["TIN No.", $("su-tin").value], ["Address", ["su-address", "su-barangay", "su-city", "su-province"].map((id) => $(id).value.trim()).filter(Boolean).join(", ")], ["School email", $("su-school-email").value], ["Telephone number", $("su-phone").value], ["School admin", adminName()], ["Log in with", $("su-email").value]].flatMap(([label, value]) => {
       const dt = document.createElement("dt"), dd = document.createElement("dd");
       dt.textContent = label;
       dd.textContent = value.trim();
@@ -139,7 +139,7 @@ function checkPhone() {
   const carrier = digits.startsWith("02") && CARRIERS[digits[2]];
   $("su-phone-hint").textContent = !ok ? PHONE_HELP : carrier ? `Metro Manila, ${carrier}` : digits.startsWith("02") ? "Metro Manila" : `Provincial, area code ${digits.slice(0, 3)}`;
 }
-addressSuggestions($("su-address"));
+addressSuggestions($("su-address"), { barangay: $("su-barangay"), city: $("su-city"), province: $("su-province") });
 $("su-phone").addEventListener("input", checkPhone);
 checkPhone();
 $("signup-form").querySelectorAll("[data-back]").forEach((b) => b.addEventListener("click", () => openStep(Number(b.dataset.back))));
@@ -194,7 +194,7 @@ $("signup-form").addEventListener("submit", async (e) => {
   say.className = "status ok";
   say.textContent = "Sending your application…";
   try {
-    await api("POST", "/auth/signup/", { first_name: $("su-first").value.trim(), middle_name: $("su-middle").value.trim(), last_name: $("su-last").value.trim(), school_name: $("su-school").value.trim(), school_email: $("su-school-email").value.trim(), school_phone: $("su-phone").value.trim(), school_tin: $("su-tin").value.trim(), school_address: $("su-address").value.trim(), email: $("su-email").value.trim(), password: $("su-password").value });
+    await api("POST", "/auth/signup/", { first_name: $("su-first").value.trim(), middle_name: $("su-middle").value.trim(), last_name: $("su-last").value.trim(), school_name: $("su-school").value.trim(), school_email: $("su-school-email").value.trim(), school_phone: $("su-phone").value.trim(), school_tin: $("su-tin").value.trim(), school_address: $("su-address").value.trim(), school_barangay: $("su-barangay").value.trim(), school_city: $("su-city").value.trim(), school_province: $("su-province").value.trim(), email: $("su-email").value.trim(), password: $("su-password").value });
     $("signup-form").hidden = $("signup-intro").hidden = true;
     $("signup-done").hidden = false;
     $("signup-form").reset();

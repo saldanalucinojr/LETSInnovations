@@ -172,5 +172,5 @@ def student_export(school_id, *, details):
     return rows
 
 
-DETAIL_FIELDS = ["kind", "name_extension", "birth_date", "sex", "birth_place", "mother_tongue", "strand", "previous_school", "address", "email",
+DETAIL_FIELDS = ["kind", "name_extension", "birth_date", "sex", "birth_place", "mother_tongue", "strand", "previous_school", "address", "barangay", "city", "province", "email",
                  "father_name", "father_phone", "mother_name", "mother_phone", "guardian_relationship", "documents"]

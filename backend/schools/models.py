@@ -18,7 +18,10 @@ class School(models.Model):
     email = models.EmailField(max_length=254, blank=True, default="")  # the school's contact address; not a login
     phone = models.CharField(max_length=30, blank=True, default="")  # the school's telephone number
     tin = models.CharField(max_length=20, blank=True, default="")  # Tax Identification Number
-    address = models.CharField(max_length=255, blank=True, default="")
+    address = models.CharField(max_length=255, blank=True, default="")  # street
+    barangay = models.CharField(max_length=100, blank=True, default="")
+    city = models.CharField(max_length=100, blank=True, default="")
+    province = models.CharField(max_length=100, blank=True, default="")
     plan = models.CharField(max_length=20, choices=Plan.choices, default=Plan.TRIAL)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     last_receipt_no = models.PositiveIntegerField(default=0)  # per-school receipt counter, bumped under a row lock

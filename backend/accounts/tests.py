@@ -14,7 +14,7 @@ from schools.models import School
 
 PASSWORD = "correct-horse-battery-9"
 EMERGENCY = {"emergency_name": "Rosa Cruz", "emergency_relationship": "Mother", "emergency_phone": "0917 123 4567",
-             "birth_date": "1990-05-01", "sex": "Female", "civil_status": "Single", "address": "9 Pine St"}  # a new employee must have these
+             "birth_date": "1990-05-01", "sex": "Female", "civil_status": "Single", "address": "9 Pine St", "barangay": "Lahug", "city": "Cebu City", "province": "Cebu"}  # a new employee must have these
 
 
 def make_school(name, status=School.Status.ACTIVE):
@@ -469,7 +469,7 @@ class AddSchoolWithAdminTests(ApiTestCase):
 
 class SignupTests(ApiTestCase):
     signup = "/api/v1/auth/signup/"
-    body = {"first_name": "Pat", "middle_name": "cruz", "last_name": "Lim", "school_name": "Lakeside School", "school_email": "Office@Lakeside.example", "school_phone": "(02) 8123 4567", "school_tin": "123-456-789-000", "school_address": "12 Mabini St., Quezon City", "email": "pat@lakeside.example", "password": "Tr1cky-Bridge-77"}
+    body = {"first_name": "Pat", "middle_name": "cruz", "last_name": "Lim", "school_name": "Lakeside School", "school_email": "Office@Lakeside.example", "school_phone": "(02) 8123 4567", "school_tin": "123-456-789-000", "school_address": "12 Mabini St.", "school_barangay": "Lahug", "school_city": "Cebu City", "school_province": "Cebu", "email": "pat@lakeside.example", "password": "Tr1cky-Bridge-77"}
 
     def ask(self, **change):
         return self.client.post(self.signup, {**self.body, **change}, format="json")
@@ -539,7 +539,8 @@ class SignupTests(ApiTestCase):
         self.assertEqual((user.role, user.status, user.must_change_password), ("School admin", "Active", False))
         self.assertEqual((user.name, user.first_name, user.middle_name, user.last_name), ("Lim, Pat cruz", "Pat", "cruz", "Lim"))
         self.assertEqual((user.school.name, user.school.plan, user.school.email, user.school.phone), ("Lakeside School", "Trial", "office@lakeside.example", "(02) 8123 4567"))
-        self.assertEqual((user.school.tin, user.school.address), ("123-456-789-000", "12 Mabini St., Quezon City"))
+        self.assertEqual((user.school.tin, user.school.address), ("123-456-789-000", "12 Mabini St."))
+        self.assertEqual((user.school.barangay, user.school.city, user.school.province), ("Lahug", "Cebu City", "Cebu"))
         self.client.cookies.clear()
         login = self.client.post("/api/v1/auth/login/", {"email": self.body["email"], "password": self.body["password"]}, format="json")
         self.assertEqual(login.status_code, 200)

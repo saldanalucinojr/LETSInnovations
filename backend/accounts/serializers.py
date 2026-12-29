@@ -91,6 +91,9 @@ class SignupSerializer(serializers.Serializer):
         error_messages={"invalid": "Enter the school's TIN, like 123-456-789-000."},
     )
     school_address = serializers.CharField(max_length=255)
+    school_barangay = serializers.CharField(max_length=100)
+    school_city = serializers.CharField(max_length=100)
+    school_province = serializers.CharField(max_length=100)
     email = LoginIdField()
     password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
 
@@ -131,7 +134,7 @@ class SignupRequestSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = SignupRequest
-        fields = ["id", "name", "first_name", "middle_name", "last_name", "school_name", "school_email", "school_phone", "school_tin", "school_address", "similar_school", "email", "created_at"]
+        fields = ["id", "name", "first_name", "middle_name", "last_name", "school_name", "school_email", "school_phone", "school_tin", "school_address", "school_barangay", "school_city", "school_province", "similar_school", "email", "created_at"]
 
 
 class LoginSerializer(serializers.Serializer):
@@ -234,6 +237,9 @@ class EmployeeSerializer(serializers.ModelSerializer):
     sex = serializers.ChoiceField(choices=EmployeeDetails.Sex.choices, required=False)
     civil_status = serializers.ChoiceField(choices=EmployeeDetails.CivilStatus.choices, required=False)
     address = serializers.CharField(max_length=300, required=False)
+    barangay = serializers.CharField(max_length=100, required=False)
+    city = serializers.CharField(max_length=100, required=False)
+    province = serializers.CharField(max_length=100, required=False)
     emergency_name = serializers.CharField(max_length=150, required=False)
     emergency_relationship = serializers.CharField(max_length=40, required=False)
     emergency_phone = serializers.RegexField(r"^\+?[0-9][0-9 ()-]{5,22}[0-9]$", max_length=40, required=False,
@@ -262,7 +268,7 @@ class OwnSchoolUserWriteSerializer(NamePartsFields):
         compose_name(attrs, creating=self.context.get("creating"))
         if self.context.get("creating") and attrs.get("role") in EMPLOYEE_ROLES:
             given = attrs.get("employee") or {}
-            if not all(given.get(f) for f in ("birth_date", "sex", "civil_status", "address")):
+            if not all(given.get(f) for f in ("birth_date", "sex", "civil_status", "address", "barangay", "city", "province")):
                 raise serializers.ValidationError({"employee": "Fill in the personal details: birth date, sex, civil status and home address."})
             if not all(given.get(f) for f in ("emergency_name", "emergency_relationship", "emergency_phone")):
                 raise serializers.ValidationError({"employee": "Enter the emergency contact: person, relationship and phone."})

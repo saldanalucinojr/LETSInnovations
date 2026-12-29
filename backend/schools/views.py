@@ -97,7 +97,7 @@ class AddressSuggestionsView(APIView):
     throttle_scope = "address"
 
     # POST, so the typed address (often a student's home) is not written into server logs with the URL.
-    @extend_schema(request=AddressQuerySerializer, responses={200: serializers.ListSerializer(child=serializers.CharField()), 429: None})
+    @extend_schema(request=AddressQuerySerializer, responses={200: serializers.ListSerializer(child=serializers.DictField(child=serializers.CharField())), 429: None})
     def post(self, request):
         serializer = AddressQuerySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

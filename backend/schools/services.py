@@ -7,9 +7,9 @@ from .models import School, SchoolLogo
 
 
 @transaction.atomic
-def create_school(*, actor, name, plan, email, phone="", tin="", address=""):
+def create_school(*, actor, name, plan, email, phone="", tin="", address="", barangay="", city="", province=""):
     """Only the school. Its school admin is added afterwards by the super admin."""
-    school = School.objects.create(name=name, plan=plan, email=email.strip().lower(), phone=phone, tin=tin, address=address)
+    school = School.objects.create(name=name, plan=plan, email=email.strip().lower(), phone=phone, tin=tin, address=address, barangay=barangay, city=city, province=province)
     account_services.record_event(actor, f"{school.name} was added on the {plan} plan", school)
     return school
 

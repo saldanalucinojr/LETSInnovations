@@ -104,7 +104,10 @@ class EmployeeDetails(models.Model):
     birth_date = models.DateField(null=True, blank=True)
     sex = models.CharField(max_length=10, choices=Sex.choices, blank=True, default="")
     civil_status = models.CharField(max_length=20, choices=CivilStatus.choices, blank=True, default="")
-    address = models.CharField(max_length=300, blank=True, default="")
+    address = models.CharField(max_length=300, blank=True, default="")  # street
+    barangay = models.CharField(max_length=100, blank=True, default="")
+    city = models.CharField(max_length=100, blank=True, default="")
+    province = models.CharField(max_length=100, blank=True, default="")
     position = models.CharField(max_length=80, blank=True, default="")
     employment_status = models.CharField(max_length=20, choices=Employment.choices, blank=True, default="")
     date_hired = models.DateField(null=True, blank=True)
@@ -132,7 +135,10 @@ class SignupRequest(models.Model):
     school_email = models.EmailField(max_length=254, blank=True, default="")
     school_phone = models.CharField(max_length=30, blank=True, default="")  # the telephone number
     school_tin = models.CharField(max_length=20, blank=True, default="")
-    school_address = models.CharField(max_length=255, blank=True, default="")
+    school_address = models.CharField(max_length=255, blank=True, default="")  # street
+    school_barangay = models.CharField(max_length=100, blank=True, default="")
+    school_city = models.CharField(max_length=100, blank=True, default="")
+    school_province = models.CharField(max_length=100, blank=True, default="")
     email = models.CharField(max_length=254)  # the log in name, lower-case
     password = models.CharField(max_length=128)  # already hashed
     created_at = models.DateTimeField(auto_now_add=True)

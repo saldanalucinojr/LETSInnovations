@@ -130,7 +130,7 @@ function renderRequests() {
   $("req-note").textContent = `${plural(list.length, "application")} waiting`;
   $("req-list").replaceChildren(...list.map((r) =>
     el("li", { class: "req" },
-      el("div", { class: "req-who" }, el("strong", {}, r.school_name), el("span", {}, r.school_email), el("span", {}, r.school_phone), r.school_tin ? el("span", {}, `TIN ${r.school_tin}`) : "", r.school_address ? el("span", {}, r.school_address) : ""),
+      el("div", { class: "req-who" }, el("strong", {}, r.school_name), el("span", {}, r.school_email), el("span", {}, r.school_phone), r.school_tin ? el("span", {}, `TIN ${r.school_tin}`) : "", el("span", {}, [r.school_address, r.school_barangay, r.school_city, r.school_province].filter(Boolean).join(", "))),
       el("div", { class: "req-school" }, r.name, el("span", {}, r.email), r.similar_school ? el("span", { class: "tag" }, `Looks like ${r.similar_school}`) : ""),
       el("time", {}, ago(r.t)),
       el("div", { class: "row-actions" },

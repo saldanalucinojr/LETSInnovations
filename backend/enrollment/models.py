@@ -30,7 +30,10 @@ class EnrollmentInfo(models.Model):
     lrn = models.CharField(max_length=12, blank=True, default="")
     strand = models.CharField(max_length=50, blank=True, default="")
     previous_school = models.CharField(max_length=150, blank=True, default="")
-    address = models.CharField(max_length=300, blank=True, default="")
+    address = models.CharField(max_length=300, blank=True, default="")  # street
+    barangay = models.CharField(max_length=100, blank=True, default="")
+    city = models.CharField(max_length=100, blank=True, default="")
+    province = models.CharField(max_length=100, blank=True, default="")
     email = models.EmailField(max_length=254, blank=True, default="")
     father_name = models.CharField(max_length=150, blank=True, default="")
     father_phone = models.CharField(max_length=40, blank=True, default="")

@@ -6,8 +6,8 @@ document.head.append(el("link", { rel: "stylesheet", href: "css/address.css" }))
 let count = 0;
 const credit = (href, name) => el("a", { href, target: "_blank", rel: "noopener" }, name);
 
-/** Wrap the box (and its label) with a list of suggestions, and return the wrapper. */
-export function addressSuggestions(input) {
+/** Put a list of suggestions under the street box. targets: the barangay, city and province boxes a suggestion also fills. */
+export function addressSuggestions(input, targets) {
   const list = el("ul", { id: `address-list-${++count}`, role: "listbox", "aria-label": "Address suggestions" });
   const pop = el("div", { class: "ac-pop" }, list,
     el("p", {}, "Powered by ", credit("https://www.geoapify.com/", "Geoapify"), ", © ", credit("https://www.openstreetmap.org/copyright", "OpenStreetMap")));
@@ -27,16 +27,22 @@ export function addressSuggestions(input) {
     input.setAttribute("aria-activedescendant", options[n].id);
     options[n].scrollIntoView({ block: "nearest" });
   };
-  const pick = (option) => {
-    input.value = input.maxLength > 0 ? option.textContent.slice(0, input.maxLength) : option.textContent;
+  const fill = (box, value) => {
+    box.value = box.maxLength > 0 ? value.slice(0, box.maxLength) : value;
+    box.dispatchEvent(new Event("input", { bubbles: true })); // tell the form the value changed
+  };
+  const pick = (place) => {
     close();
-    picking = true; // tell the form the value changed, without searching for it again
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    picking = true; // do not search again for what was just picked
+    fill(input, place.street);
+    for (const name of ["barangay", "city", "province"]) fill(targets[name], place[name]); // emptied when unknown, so two places never mix
     picking = false;
+    const gap = [input, targets.barangay, targets.city, targets.province].find((box) => !box.value);
+    gap?.focus();
   };
   function show(found) {
-    options = found.map((text, i) => el("li", { id: `${list.id}-${i}`, role: "option", "aria-selected": "false",
-      onmousedown: (e) => e.preventDefault(), onclick: (e) => pick(e.currentTarget) }, text)); // mousedown keeps the cursor in the box
+    options = found.map((place, i) => el("li", { id: `${list.id}-${i}`, role: "option", "aria-selected": "false",
+      onmousedown: (e) => e.preventDefault(), onclick: () => pick(place) }, place.label)); // mousedown keeps the cursor in the box
     list.replaceChildren(...options);
     active = -1;
     input.removeAttribute("aria-activedescendant");
@@ -64,7 +70,7 @@ export function addressSuggestions(input) {
       mark(active < 0 && step < 0 ? options.length - 1 : (active + step + options.length) % options.length);
     } else if (e.key === "Enter" && active >= 0) {
       e.preventDefault(); // choose, do not send the form
-      pick(options[active]);
+      options[active].click();
     } else if (e.key === "Escape") {
       e.preventDefault(); // close the list, not the window it is in
       close();
