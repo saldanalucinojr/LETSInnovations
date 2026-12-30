@@ -374,11 +374,13 @@ function logoInput(say, attrs = {}) {
   return file;
 }
 /** The picture beside the school's name becomes a button for the admin. */
-function editableLogo() {
-  const spot = el("label", { class: "logo-spot", title: "Change the school picture (PNG or JPG, up to 1 MB)" });
+// The same picture box in the header for everyone; only `editable` ones can be clicked to change it.
+function logoSpot(editable) {
+  const spot = editable ? el("label", { class: "logo-spot", title: "Change the school picture (PNG or JPG, up to 1 MB)" }) : el("span", { class: "logo-spot still" });
   const picture = $("logo");
   picture.replaceWith(spot);
-  spot.append(picture, icon("camera", 20), logoInput((text) => text && toast(text), { "aria-label": "Change the school picture, PNG or JPG up to 1 MB" }));
+  spot.append(picture, icon(editable ? "camera" : "cap", 20));
+  if (editable) spot.append(logoInput((text) => text && toast(text), { "aria-label": "Change the school picture, PNG or JPG up to 1 MB" }));
 }
 async function print(title, facts, body, sum) {
   const b = business, logo = logoPicture();
@@ -787,7 +789,7 @@ try {
   else {
     $("business").textContent = me.school_name;
     business = await call("GET", "business/");
-    if (me.role === ADMIN && !business.limited) editableLogo(); // the picture is a School details setting
+    logoSpot(me.role === ADMIN && !business.limited); // changing the picture is a School details setting
     await showLogo();
     paintPlan();
     $("avatar").textContent = initials(inOrder(me.name));

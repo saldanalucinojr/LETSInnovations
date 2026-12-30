@@ -25,6 +25,8 @@ html[data-theme="dark"] {
 .logo-spot:has(img:not([hidden])) { border: 0; }
 .logo-spot img:not([hidden]) ~ svg { position: absolute; right: -6px; bottom: -6px; box-sizing: border-box; width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: var(--deep); color: #eefaf6; }
 .logo-spot:hover { background: var(--surface); }
+.logo-spot.still { cursor: default; background: none; }
+.logo-spot.still:has(img:not([hidden])) svg { display: none; }
 .logo-spot:focus-within { outline: 3px solid var(--gold); outline-offset: 2px; }
 /* the menu: one button that names the page you are on, and a panel that drops from it */
 .acc-top { position: relative; z-index: 30; }
@@ -280,7 +282,7 @@ html[data-theme="dark"] dialog input[type=date] { color-scheme: dark; }
 @media (max-width: 760px) {
   /* the menu gets its own row, and that row stays in view while the page scrolls */
   .acc-top { position: sticky; top: calc(-48px - 1rem); grid-template-columns: minmax(0, 1fr) auto; gap: .6rem 1rem; }
-  .acc-top:has(.acc-menu) .acc-brand > span { display: none; } /* the school's name gets both lines */
+  .acc-top:has(.acc-menu) .acc-brand > span:not(.logo-spot) { display: none; } /* the school's name gets both lines */
   .acc-top:has(.acc-menu) .acc-brand strong { grid-row: span 2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 1.05rem; white-space: normal; }
   html:has(.acc-menu) { scroll-padding-top: 5rem; } /* a focused field never hides behind it */
   .acc-menu { grid-row: 2; grid-column: 1 / -1; width: auto; }
