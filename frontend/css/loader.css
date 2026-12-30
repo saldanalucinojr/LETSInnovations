@@ -20,6 +20,10 @@ html[data-theme="light"] .loader { background: #eef5f3; color: #073b39; }
 button[aria-busy="true"] { cursor: progress; }
 button.is-spinning::before { content: ""; display: inline-block; flex: none; width: 1em; height: 1em; box-sizing: border-box; margin-right: .5em; vertical-align: -.15em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: btn-spin .8s linear infinite; }
 button.ico.is-spinning::before { margin: 0; } /* icon-only: the ring takes the icon's place */
-button.ico.is-spinning svg { display: none; }
+button.with-ico { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
+button.with-ico[hidden] { display: none; }
+button.with-ico svg { flex: none; }
+button.with-ico.is-spinning::before { margin: 0; }
+button.with-ico.is-spinning svg, button.ico.is-spinning svg { display: none; }
 @keyframes btn-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { button.is-spinning::before { animation-duration: 2s; } }

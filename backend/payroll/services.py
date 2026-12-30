@@ -171,7 +171,7 @@ def _lock_payroll(payroll, status):
     _lock_school(payroll.school_id)
     payroll = Payroll.objects.get(pk=payroll.pk)
     if payroll.status != status:
-        raise RuleBroken({Payroll.Status.DRAFT: "This payroll is already final.", Payroll.Status.FINAL: "Only a final payroll can be voided."}[status]
+        raise RuleBroken({Payroll.Status.DRAFT: "This payroll is already approved.", Payroll.Status.FINAL: "Only an approved payroll can be voided."}[status]
                          if payroll.status != Payroll.Status.VOID else "This payroll is already void.")
     return payroll
 
@@ -248,7 +248,7 @@ def finalize_payroll(user, payroll, *, seen, paid_with=""):
                                         bill_date=payroll.pay_date, due_date=max(due, payroll.pay_date), amount=government)
     payroll.status, payroll.finalized_by, payroll.finalized_at = Payroll.Status.FINAL, user, timezone.now()
     payroll.save()
-    record_event(user, f"Payroll PR-{payroll.number:04d} was finalized by {user.name}", user.school)
+    record_event(user, f"Payroll PR-{payroll.number:04d} was approved by {user.name}", user.school)
     return payroll
 
 

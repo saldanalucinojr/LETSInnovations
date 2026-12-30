@@ -111,7 +111,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
 
   /* ---------- 3 and 4: the amount and the items ---------- */
   const amount = el("input", { id: "till-amount", class: "amount", inputmode: "decimal", autocomplete: "off", placeholder: "0.00", oninput: () => drawTotal() });
-  const details = el("input", { id: "till-details", maxlength: 90, autocomplete: "off", placeholder: "For example: first quarter" });
+  const details = el("input", { id: "till-details", maxlength: 80, autocomplete: "off", placeholder: "For example: first quarter" });
   const pieces = el("input", { id: "till-pieces", type: "number", min: "1", step: "1", value: "1", inputmode: "numeric", autocomplete: "off", oninput: () => drawKind() });
   const piecesHint = el("small", { id: "till-left" });
   pieces.setAttribute("aria-describedby", "till-left");
@@ -119,11 +119,10 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
   /** A supply asks how many, and the amount follows from its price. Anything else asks for the amount. */
   function drawKind() {
     const s = supply();
-    piecesField.hidden = !s; detailsField.hidden = !!s || !!invoice; amount.readOnly = !!s;
+    piecesField.hidden = !s; detailsField.hidden = !!invoice; detailsField.classList.toggle("whole", !!s); amount.readOnly = !!s;
     if (s) {
       amount.value = Number(pieces.value) > 0 ? ((cents(s.price) * Number(pieces.value)) / 100).toFixed(2) : "";
       piecesHint.textContent = `${money(s.price)} each, ${left(s) > 0 ? `${left(s).toLocaleString("en-US")} left` : "none left"}`;
-      details.value = "";
     } else if (stocked) { pieces.value = "1"; if (!invoice) amount.value = ""; }
     stocked = !!s;
   }
@@ -144,7 +143,8 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
     const value = typed();
     if (!value) return false;
     if (items.length >= 20) return fail("A receipt can hold up to 20 items. Post this one, then start another.", amount);
-    items.push(s ? { description: many === 1 ? s.name : `${s.name} (${many.toLocaleString("en-US")} pcs)`, cents: value, supply_id: s.id, quantity: many } : { description: extra ? `${name} (${extra})` : name, cents: value });
+    const after = [s && many > 1 && `${many.toLocaleString("en-US")} pcs`, extra].filter(Boolean).join(", ");
+    items.push({ description: `${s ? s.name : name}${after && ` (${after})`}`, cents: value, ...(s && { supply_id: s.id, quantity: many, details: extra }) });
     what.input.value = amount.value = details.value = error.textContent = "";
     draw();
     return true;
@@ -186,7 +186,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
       // An item typed but not yet added is added now, so nothing entered is left out.
       if ((what.input.value.trim() || amount.value.trim() || details.value.trim()) && !addItem()) return;
       if (!items.length) return fail("Add at least one item to the receipt.", what.input);
-      sale = { customer_id: who.id ?? null, payer: who.name, lines: items.map((i) => ({ description: i.description, amount: (i.cents / 100).toFixed(2), ...(i.supply_id && { supply_id: i.supply_id, quantity: i.quantity }) })) };
+      sale = { customer_id: who.id ?? null, payer: who.name, lines: items.map((i) => ({ description: i.description, amount: (i.cents / 100).toFixed(2), ...(i.supply_id && { supply_id: i.supply_id, quantity: i.quantity, details: i.details }) })) };
     }
     error.textContent = "";
     post.disabled = true;

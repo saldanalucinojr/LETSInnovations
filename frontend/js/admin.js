@@ -6,7 +6,7 @@ import { homeFor } from "./home.js";
 import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
 import { startBell } from "./notifications.js";
-import { bars, icon, pie, statCards } from "./charts.js";
+import { bars, icon, pie, statCards, withIcon } from "./charts.js";
 import { strength } from "./strength.js";
 import "./password-eye.js";
 
@@ -138,7 +138,7 @@ function renderRequests() {
       el("div", { class: "req-who" }, el("strong", {}, r.school_name, productTag(r)), el("span", {}, r.school_email), el("span", {}, r.school_phone), r.school_tin ? el("span", {}, `TIN ${r.school_tin}`) : "", el("span", {}, [r.school_address, r.school_barangay, r.school_city, r.school_province].filter(Boolean).join(", "))),
       el("div", { class: "req-school" }, r.name, el("span", {}, r.email), r.similar_school ? el("span", { class: "tag" }, `Looks like ${r.similar_school}`) : ""),
       el("time", {}, ago(r.t)),
-      el("div", { class: "row-actions" },
+      el("div", { class: "row-actions cell-actions" }, // rowicons.js makes them icons
         el("button", { class: "btn btn-sm", type: "button", "aria-label": `Approve ${r.school_name}`, onclick: () => approveRequest(r) }, "Approve"),
         el("button", { class: "btn btn-sm btn-outline", type: "button", "aria-label": `Deny ${r.school_name}`, onclick: () => denyRequest(r) }, "Deny")))));
 }
@@ -250,11 +250,12 @@ const RENDERS = {
 /* ---------- dialogs ---------- */
 ["user-dialog", "school-dialog", "plan-dialog", "confirm-dialog"].forEach((id) => lockDialog($(id)));
 
-function ask(title, text, ok) {
+function ask(title, text, ok, mark) {
   return new Promise((resolve) => {
     $("confirm-title").textContent = title;
     $("confirm-text").textContent = text;
     $("confirm-ok").textContent = ok;
+    if (mark) withIcon(mark, $("confirm-ok"));
     let yes = false;
     const onSubmit = () => { yes = true; };
     $("confirm-form").addEventListener("submit", onSubmit, { once: true });
@@ -487,10 +488,10 @@ const bell = () => startBell({
 });
 async function approveRequest(r) {
   const similar = r.similar_school ? ` Its name looks like ${r.similar_school}, which is already a client.` : "";
-  if (!(await ask(`Approve ${r.school_name}?`, `${r.school_name} is added on the Trial plan, and ${r.name} becomes its ${ADMIN_ROLE[r.product]}, for the ${SYSTEM[r.product]} only. They log in right away with the password they chose.${similar}`, "Approve"))) return;
+  if (!(await ask(`Approve ${r.school_name}?`, `${r.school_name} is added on the Trial plan, and ${r.name} becomes its ${ADMIN_ROLE[r.product]}, for the ${SYSTEM[r.product]} only. They log in right away with the password they chose.${similar}`, "Approve", "check"))) return;
   if (await commit(() => api("POST", `/signup-requests/${r.id}/approve/`), actionFailed)) toast(`${r.school_name} approved.`);
 }
 async function denyRequest(r) {
-  if (!(await ask(`Deny ${r.school_name}?`, `The application is deleted. Nothing about ${r.school_name} or ${r.name} is kept, and they cannot log in.`, "Deny application"))) return;
+  if (!(await ask(`Deny ${r.school_name}?`, `The application is deleted. Nothing about ${r.school_name} or ${r.name} is kept, and they cannot log in.`, "Deny application", "x"))) return;
   if (await commit(() => api("DELETE", `/signup-requests/${r.id}/`), actionFailed)) toast("Application denied and deleted.");
 }

@@ -43,6 +43,7 @@ class PayrollTestCase(AccountingTestCase):
     def setUp(self):
         super().setUp()
         self.officer = self.client_for(make_user("fin@shop.example", self.shop, "Finance officer"))
+        self.their_officer = self.client_for(make_user("fin@far.example", self.other, "Finance officer"))
 
     def hire(self, name="Reyes, Ana", salary="30000", client=None, **data):
         r = self.post(client or self.officer, "employees", name=name, position="Teacher", monthly_salary=salary, **data)
@@ -127,6 +128,16 @@ class PayrollTests(PayrollTestCase):
         self.assertEqual(self.officer.delete(f"{API}payslips/{p['payslips'][0]['id']}/").status_code, 400)
         self.assertEqual(self.officer.delete(f"{API}payrolls/{p['id']}/").status_code, 400)
         self.assertEqual(self.post(self.officer, f"payrolls/{p['id']}/void").status_code, 403)
+
+    def test_the_admin_reads_a_payroll_but_never_makes_or_changes_one(self):
+        self.hire(), self.hire("Cruz, Ben")
+        self.assertEqual(self.prepare(client=self.mine).status_code, 403)
+        p = self.prepare().json()
+        slip = p["payslips"][0]
+        self.assertEqual(self.mine.get(f"{API}payrolls/{p['id']}/").status_code, 200)
+        self.assertEqual([self.edit(slip, self.mine, overtime="1").status_code, self.mine.delete(f"{API}payslips/{slip['id']}/").status_code,
+                          self.mine.delete(f"{API}payrolls/{p['id']}/").status_code], [403] * 3)
+        self.assertEqual(self.finalize(p).status_code, 200)
 
     def test_a_final_payroll_is_an_expense_and_voiding_it_takes_both_back(self):
         self.hire()
@@ -218,10 +229,11 @@ class EmployeeTests(PayrollTestCase):
         p = self.prepare().json()
         slip = p["payslips"][0]
         self.assertEqual((self.theirs.get(f"{API}employees/").json(), self.theirs.get(f"{API}payrolls/").json()), ([], []))
-        for method, path in (("get", f"payrolls/{p['id']}"), ("delete", f"payrolls/{p['id']}"), ("post", f"payrolls/{p['id']}/void"), ("patch", f"employees/{ana['id']}"),
+        self.assertEqual(self.post(self.theirs, f"payrolls/{p['id']}/void").status_code, 404)
+        for method, path in (("get", f"payrolls/{p['id']}"), ("delete", f"payrolls/{p['id']}"), ("patch", f"employees/{ana['id']}"),
                              ("delete", f"employees/{ana['id']}"), ("post", f"employees/{ana['id']}/login"), ("post", f"employees/{ana['id']}/restore"),
                              ("patch", f"payslips/{slip['id']}"), ("delete", f"payslips/{slip['id']}")):
-            self.assertEqual(getattr(self.theirs, method)(f"{API}{path}/", {}, format="json").status_code, 404, path)
+            self.assertEqual(getattr(self.their_officer, method)(f"{API}{path}/", {}, format="json").status_code, 404, path)
         self.assertEqual(self.finalize(p, self.theirs).status_code, 404)
         self.assertEqual(APIClient().get(f"{API}payrolls/").status_code, 401)
 

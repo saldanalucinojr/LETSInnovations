@@ -20,6 +20,7 @@ const PATHS = {
   school: "M3 10l9-5 9 5-9 5-9-5zm4 2.5V17c0 1 2.2 2.5 5 2.5s5-1.5 5-2.5v-4.5",
   receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2V3zm3 5h6m-6 4h6",
   check: "M5 12.5l4.5 4.5L19 7.5",
+  x: "M6 6l12 12M18 6L6 18",
   clock: "M12 21a9 9 0 100-18 9 9 0 000 18zm0-14v5l3 2",
   ban: "M12 21a9 9 0 100-18 9 9 0 000 18zM5.6 5.6l12.8 12.8",
   home: "M4 11l8-7 8 7v9h-5v-6H9v6H4v-9z",
@@ -52,6 +53,13 @@ const PATHS = {
 };
 export function icon(name, size = 22) {
   return svg("svg", { viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, svg("path", { d: PATHS[name] }));
+}
+
+/** A button that keeps its words and gets an icon in front of them. */
+export function withIcon(name, button) {
+  button.classList.add("with-ico");
+  button.prepend(icon(name, 18));
+  return button;
 }
 
 /** cards: [{icon, tone 1-4, label, value, caption, trend: "up"|"down"|undefined}] */

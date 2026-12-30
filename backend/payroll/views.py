@@ -1,6 +1,6 @@
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import SAFE_METHODS, AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from accounting.selectors import get_or_404, school_of_link_or_404
 from accounting.serializers import LoginSerializer
 from accounting.views import LIST_LIMIT, AdminWritesView, OfficeView, _apply, _valid
-from accounts.permissions import IsAccountingAdmin, IsEmployee
+from accounts.permissions import IsAccountingAdmin, IsAccountingUser, IsEmployee, IsFinanceOfficer
 from enrollment.services import new_transaction_no
 
 from . import selectors, services
@@ -127,7 +127,13 @@ class EmployeeRegistrationRemoveView(OfficeView):
 
 
 class PayrollView(OfficeView):
-    """What the payroll pages share."""
+    """What the payroll pages share. Both roles read. The finance officer makes and changes a draft; the accounting admin
+    only approves or voids, so nobody approves a payroll they typed themselves."""
+
+    write_permission = IsFinanceOfficer
+
+    def get_permissions(self):
+        return [IsAccountingUser() if self.request.method in SAFE_METHODS else self.write_permission()]
 
     def payroll(self, pk):
         return get_or_404(selectors.payrolls_of(self.request.user.school_id), pk)
@@ -180,9 +186,9 @@ class PayslipView(PayrollView):
 
 
 class PayrollFinalizeView(PayrollView):
-    """The finance officer prepares a payroll; only the accounting admin approves it."""
+    """The approval of the accounting admin."""
 
-    permission_classes = [IsAccountingAdmin]
+    write_permission = IsAccountingAdmin
 
     @extend_schema(request=PayrollFinalizeSerializer, responses=PayrollDetailSerializer)
     def post(self, request, pk):
@@ -191,7 +197,7 @@ class PayrollFinalizeView(PayrollView):
 
 
 class PayrollVoidView(PayrollView):
-    permission_classes = [IsAccountingAdmin]
+    write_permission = IsAccountingAdmin
 
     @extend_schema(request=None, responses=PayrollDetailSerializer)
     def post(self, request, pk):

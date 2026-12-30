@@ -165,6 +165,7 @@ class ReceiptLineSerializer(serializers.Serializer):
     amount = _money(min_value=MIN)
     supply_id = serializers.IntegerField(required=False, allow_null=True, write_only=True, help_text="Set to take it from the stock of the supplies.")
     quantity = serializers.IntegerField(min_value=1, max_value=1_000_000, default=1, write_only=True)
+    details = serializers.CharField(max_length=80, required=False, allow_blank=True, write_only=True, help_text="Only with a supply: printed after its name.")
 
 
 class ReceiptSerializer(serializers.Serializer):

@@ -4,7 +4,7 @@ import { api, apiFile } from "./api.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
 import { today } from "./time.js";
-import { area, bars, icon } from "./charts.js";
+import { area, bars, icon, withIcon } from "./charts.js";
 import { lockDialog } from "./dialogs.js";
 import { inOrder } from "./names.js";
 import { showCredentials } from "./credentials.js";
@@ -61,8 +61,10 @@ const methodField = () => select("Paid by", "method", METHODS.map((m) => [m, m])
 const referenceField = () => field("Reference no. (optional)", { name: "reference", maxlength: 60 });
 
 /** save(values) may throw: the message is shown and the window stays open, with everything typed still in it. */
-function formDialog(title, fields, saveLabel, save, { wide = false, danger = false } = {}) {
+function formDialog(title, fields, saveLabel, save, { wide = false, danger = false, mark = "" } = {}) {
   const error = el("p", { class: "form-error", role: "alert" });
+  const ok = el("button", { type: "submit", class: `btn${danger ? " btn-danger" : ""}` }, saveLabel);
+  if (mark) withIcon(mark, ok);
   const dialog = el("dialog", { class: wide && "wide", "aria-labelledby": "dlg-title", onclose: () => dialog.remove() },
     el("form", { onsubmit: async (e) => {
       e.preventDefault();
@@ -70,8 +72,7 @@ function formDialog(title, fields, saveLabel, save, { wide = false, danger = fal
       try { await save(Object.fromEntries(new FormData(e.target))); dialog.close(); } catch (err) { error.textContent = problem(err); }
     } },
     el("h2", { id: "dlg-title" }, title), fields, error,
-    el("div", { class: "dlg-actions" }, el("button", { type: "button", class: "btn btn-outline", "data-close": true }, "Cancel"),
-      el("button", { type: "submit", class: `btn${danger ? " btn-danger" : ""}` }, saveLabel))));
+    el("div", { class: "dlg-actions" }, el("button", { type: "button", class: "btn btn-outline", "data-close": true }, "Cancel"), ok)));
   lockDialog(dialog);
   document.body.append(dialog);
   dialog.showModal();
@@ -311,12 +312,12 @@ function checkForm(w) {
   ], same ? "Update student" : "Add student", async (values) => {
     const student = await call("POST", `registrations/${w.id}/approve/`, { ...values, update: same && values.code === w.code });
     await decided(`${student.name} ${same ? "updated" : "added"}`);
-  });
+  }, { mark: "check" });
 }
 const removeForm = (w) => formDialog(`Remove registration ${w.number}?`, [el("p", {}, `${w.name} is not added, and what they sent is deleted. This cannot be undone. They can register again.`)], "Remove", async () => {
   await call("POST", `registrations/${w.id}/remove/`);
   await decided(`Registration ${w.number} removed`);
-}, { danger: true });
+}, { danger: true, mark: "trash" });
 
 const voidForm = (title, text, label, path, said, reason) => formDialog(title, [
   el("p", {}, text), reason && field("Reason", { name: "reason", required: true, maxlength: 150 }),
@@ -533,7 +534,7 @@ async function studentsPage() {
       !!waiting.length && table([
         ["No.", (w) => el("strong", {}, w.number)], ["Name", (w) => [el("span", { class: "u-name" }, w.name), el("span", { class: "u-email" }, w.code ? `LRN ${w.code}` : "No LRN yet")]], ["Grade and section", classOf],
         ["Guardian", (w) => [w.guardian_name, el("span", { class: "u-email" }, w.phone)]], ["Sent", (w) => when(w.created_at)],
-        ["", (w) => el("div", { class: "row-actions" }, link("Check and add", () => checkForm(w), w.name), link("Remove", () => removeForm(w), w.name, true))],
+        ["", (w) => el("div", { class: "row-actions" }, iconLink("check", "Check and add", () => checkForm(w), w.name), iconLink("trash", "Remove", () => removeForm(w), w.name, true))],
       ], waiting, "")),
       el("div", { class: "acc-filters four" }, el("label", {}, "Show", kind), el("label", {}, "Grade level", grade), el("label", {}, "Section", section), el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
 }

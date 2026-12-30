@@ -317,6 +317,7 @@ def _take_from_stock(school_id, lines):
     ids = {line["supply_id"] for line in lines if line.get("supply_id")}
     supplies = {s.pk: s for s in Supply.objects.select_for_update().filter(school_id=school_id, pk__in=ids).order_by("pk")}  # two counters cannot sell the last one
     for line in lines:
+        details = line.pop("details", "")
         if not (pk := line.pop("supply_id", None)):
             line.pop("quantity", None)
             continue
@@ -328,7 +329,8 @@ def _take_from_stock(school_id, lines):
         if line["amount"] != supply.price * quantity:
             raise RuleBroken(f"The price of {supply.name} is now {supply.price:,.2f}. Remove it from the receipt and add it again.")
         supply.quantity -= quantity
-        line["supply"], line["description"] = supply, supply.name if quantity == 1 else f"{supply.name} ({quantity:,} pcs)"
+        extra = ", ".join(filter(None, [f"{quantity:,} pcs" if quantity > 1 else "", details]))
+        line["supply"], line["description"] = supply, supply.name + (f" ({extra})" if extra else "")
     Supply.objects.bulk_update(supplies.values(), ["quantity"])
 
 

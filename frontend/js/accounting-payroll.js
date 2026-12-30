@@ -1,5 +1,6 @@
 // The Payroll and Employees pages of the Accounting System.
-// The server works out every deduction and decides who may finalize. This page only shows and sends what was typed.
+// The server works out every deduction and decides who may prepare or approve. This page only shows and sends what was typed.
+import { withIcon } from "./charts.js";
 import { downloadXlsx } from "./export.js";
 import { lockDialog } from "./dialogs.js";
 import { inOrder } from "./names.js";
@@ -23,7 +24,7 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
   ];
   const typed = (values) => ({ ...values, minimum_wage: "minimum_wage" in values }); // an empty box is not in the form data
   const employeeForm = (e) => formDialog(e ? `Edit ${inOrder(e.name)}` : "Add employee", [
-    e && note("A new salary changes the payrolls that are still drafts. Final payslips stay as they are."), employeeFields(e),
+    e && note("A new salary changes the payrolls that are still drafts. Approved payslips stay as they are."), employeeFields(e),
   ], e ? "Save" : "Add employee", async (values) => {
     const saved = await call(e ? "PATCH" : "POST", e ? `employees/${e.id}/` : "employees/", typed(values));
     await done(`${inOrder(saved.name)} saved`);
@@ -36,11 +37,11 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
   ], "Add employee", async (values) => {
     const added = await call("POST", `employee-registrations/${w.id}/approve/`, typed(values));
     await decided(`${inOrder(added.name)} added as ${added.code}`);
-  }, { wide: true });
+  }, { wide: true, mark: "check" });
   const dropRegistration = (w) => formDialog(`Remove registration ${w.number}?`, [el("p", {}, `${w.name} is not added, and what they sent is deleted. This cannot be undone. They can register again.`)], "Remove", async () => {
     await call("POST", `employee-registrations/${w.id}/remove/`);
     await decided(`Registration ${w.number} removed`);
-  }, { danger: true });
+  }, { danger: true, mark: "trash" });
   const loginForm = (e) => formDialog(e.login ? `Reset password for ${inOrder(e.name)}?` : `Give ${inOrder(e.name)} a log in?`, [
     el("p", {}, e.login ? `They log in as ${e.login}. They are logged out everywhere and get a new temporary password. Their old one stops working.`
       : "They can then see their own payslips, with their salary and every deduction. They see nothing else and cannot change anything."),
@@ -81,13 +82,14 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
       body: [el("section", { class: "acc-block acc-waiting", "aria-label": "Employee registrations" }, el("div", { class: "acc-waiting-head" }, el("h2", {}, waiting.length ? `${count(waiting.length, "employee registration")} to check` : "No employee registrations to check"), link("Look for new ones", route)),
         !!waiting.length && table([
           ["No.", (w) => el("strong", {}, w.number)], ["Name", (w) => el("span", { class: "u-name" }, w.name)], ["Position", (w) => w.position], ["Phone", (w) => w.phone], ["Sent", (w) => when(w.created_at)],
-          ["", (w) => el("div", { class: "row-actions" }, link("Check and add", () => checkEmployee(w), w.name), link("Remove", () => dropRegistration(w), w.name, true))],
+          ["", (w) => el("div", { class: "row-actions" }, iconLink("check", "Check and add", () => checkEmployee(w), w.name), iconLink("trash", "Remove", () => dropRegistration(w), w.name, true))],
         ], waiting, "")),
         el("div", { class: "acc-filters" }, el("label", {}, "Show", which), el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
   }
 
   /* ---------- payroll ---------- */
   let openId = null; // the payroll being looked at, or null for the list
+  const state = (p) => status(p.status === "Final" ? "Approved" : p.status);
   const show = async (id) => { openId = id; scrollTo(0, 0); await route(); };
 
   const lastDay = (first) => new Date(Date.UTC(Number(first.slice(0, 4)), Number(first.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -107,11 +109,11 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
 
   async function payrollList() {
     const rows = await call("GET", "payrolls/");
-    return { subtitle: "Salaries, with SSS, PhilHealth, Pag-IBIG and tax taken out for you.", actions: [button("New payroll", () => newPayroll(rows[0]))],
+    return { subtitle: "Salaries, with SSS, PhilHealth, Pag-IBIG and tax taken out for you.", actions: isAdmin() ? [] : [button("New payroll", () => newPayroll(rows[0]))],
       body: el("section", { class: "acc-block" }, table([
         ["Payroll", (p) => el("span", { class: "u-name" }, p.number)], ["For", period], ["Pay date", (p) => day(p.pay_date)], ["Employees", (p) => String(p.people), true], ["Total pay", (p) => money(p.gross), true], ["Take-home pay", (p) => money(p.net), true],
-        ["Status", (p) => status(p.status)], ["", (p) => el("div", { class: "row-actions" }, link("Open", () => show(p.id), p.number))],
-      ], rows, "No payrolls yet. Add your employees first, then make the first payroll.")) };
+        ["Status", state], ["", (p) => el("div", { class: "row-actions" }, link("Open", () => show(p.id), p.number))],
+      ], rows, isAdmin() ? "No payrolls yet. Your finance officer makes them, then you check and approve them here." : "No payrolls yet. Add your employees first, then make the first payroll.")) };
   }
 
   const amount = (label, name, s) => field(label, { name, type: "number", step: "0.01", min: "0", required: true, inputmode: "decimal", value: Number(s[name]) ? s[name] : "0" });
@@ -135,31 +137,31 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
   }
 
   const sent = (p) => p.government.reduce((t, g) => t + Math.round(Number(g.total) * 100), 0) / 100;
-  const finalizeForm = (p) => formDialog(`Finalize ${p.number}?`, [
+  const finalizeForm = (p) => formDialog(`Approve ${p.number}?`, [
     el("p", {}, `${people(p.payslips.length)} will receive ${money(p.net)} in all for ${period(p)}.`),
-    el("ul", { class: "acc-list" }, el("li", {}, "The payroll is locked. To correct it later, you void it and make a new one."), el("li", {}, "Employees with a log in can see their payslips."),
+    el("ul", { class: "acc-list" }, el("li", {}, "The payroll is locked. To correct it later, you void it and your finance officer makes a new one."), el("li", {}, "Employees with a log in can see their payslips."),
       el("li", {}, `Two expenses are recorded: ${money(p.net)} for salaries, and ${money(sent(p))} for SSS, PhilHealth, Pag-IBIG and tax, which you mark as paid on the Expenses page.`)),
     select("Salaries", "paid_with", [["", "Not paid yet"], ...methods.map((m) => [m, `Paid now by ${m}`])]),
-  ], "Finalize payroll", async (values) => { await call("POST", `payrolls/${p.id}/finalize/`, { ...values, seen: p.updated_at }); await done(`${p.number} is final`); });
+  ], "Approve payroll", async (values) => { await call("POST", `payrolls/${p.id}/finalize/`, { ...values, seen: p.updated_at }); await done(`${p.number} is approved`); }, { mark: "check" });
   const voidForm = (p) => formDialog(`Void ${p.number}?`, [el("p", {}, "Its two expenses and any payments recorded on them become void too, and employees no longer see these payslips. It stays in your records, marked void. This cannot be undone."),
-    el("p", {}, "You can then make a new payroll for the same days.")], "Void payroll", async () => { await call("POST", `payrolls/${p.id}/void/`); await done(`${p.number} is void`); }, { danger: true });
+    el("p", {}, "Your finance officer can then make a new payroll for the same days.")], "Void payroll", async () => { await call("POST", `payrolls/${p.id}/void/`); await done(`${p.number} is void`); }, { danger: true });
   const deleteForm = (p) => formDialog(`Delete the draft ${p.number}?`, [el("p", {}, "Everything typed in it is lost. This cannot be undone. Your employees stay on file.")], "Delete draft", async () => {
     await call("DELETE", `payrolls/${p.id}/`); openId = null; await done(`${p.number} deleted`);
   }, { danger: true });
 
   async function payrollDetail(id) {
-    const p = await call("GET", `payrolls/${id}/`), draft = p.status === "Draft", extra = (s) => totalOf([s], "overtime", "allowance"), file = `Payroll ${p.number} ${p.start} to ${p.end}`;
-    return { subtitle: `${p.number}, for ${period(p)}`, actions: [button("All payrolls", () => show(null), "btn btn-outline"), draft && isAdmin() && button("Finalize payroll", () => finalizeForm(p))].filter(Boolean),
+    const p = await call("GET", `payrolls/${id}/`), draft = p.status === "Draft", editable = draft && !isAdmin(), extra = (s) => totalOf([s], "overtime", "allowance"), file = `Payroll ${p.number} ${p.start} to ${p.end}`;
+    return { subtitle: `${p.number}, for ${period(p)}`, actions: [button("All payrolls", () => show(null), "btn btn-outline"), draft && isAdmin() && withIcon("check", button("Approve payroll", () => finalizeForm(p)))].filter(Boolean),
       body: [
-        el("section", { class: "acc-block pay-top" }, el("div", { class: "det-top" }, el("h2", { class: "no" }, `${money(p.net)} take-home pay`, status(p.status)),
-          el("div", { class: "head-actions" }, draft && link("Delete draft", () => deleteForm(p), p.number, true), p.status === "Final" && isAdmin() && link("Void", () => voidForm(p), p.number, true),
+        el("section", { class: "acc-block pay-top" }, el("div", { class: "det-top" }, el("h2", { class: "no" }, `${money(p.net)} take-home pay`, state(p)),
+          el("div", { class: "head-actions" }, editable && link("Delete draft", () => deleteForm(p), p.number, true), p.status === "Final" && isAdmin() && link("Void", () => voidForm(p), p.number, true),
             button("Excel file", () => { downloadXlsx(payrollDoc(business(), p), file); toast("Excel file downloaded"); }, "btn btn-outline"), button("Print", () => printReport({ ...payrollDoc(business(), p), logo: logo() }, plain), "btn btn-outline"))),
-        note(`${people(p.payslips.length)}. Total pay ${money(p.gross)}. Pay date ${day(p.pay_date)}. ${p.finalized_by ? `Finalized by ${inOrder(p.finalized_by)} on ${when(p.finalized_at)}.` : `Prepared by ${inOrder(p.prepared_by)}.`}`),
-        payStrip(p.payslips), draft && !isAdmin() && el("p", { class: "acc-warn" }, "This is a draft. Your accounting admin checks and finalizes it.")),
+        note(`${people(p.payslips.length)}. Total pay ${money(p.gross)}. Pay date ${day(p.pay_date)}. ${p.finalized_by ? `Approved by ${inOrder(p.finalized_by)} on ${when(p.finalized_at)}.` : `Prepared by ${inOrder(p.prepared_by)}.`}`),
+        payStrip(p.payslips), draft && el("p", { class: "acc-warn" }, isAdmin() ? "This payroll waits for your approval. If something is wrong, ask your finance officer to correct it." : "This is a draft. Your accounting admin checks and approves it.")),
         el("section", { class: "acc-block pay-people" }, el("h2", {}, "Employees"), table([
           ["Name", (s) => [el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, `${s.code}, ${s.position}`)]], ["Basic pay", (s) => plain(s.basic), true], ["Extra pay", (s) => plain(extra(s)), true], ["Absences", (s) => plain(s.absences), true],
           ["Government", (s) => plain(totalOf([s], ...GOVERNMENT)), true], ["Loans, other", (s) => plain(totalOf([s], "loans", "other_deductions")), true], ["Take-home", (s) => el("strong", { class: Number(s.net) < 0 && "late" }, plain(s.net)), true],
-          ["", (s) => el("div", { class: "row-actions" }, iconLink("receipt", "See payslip", () => openSlip(p, s), `of ${s.name}`), draft && [iconLink("edit", "Edit pay", () => editSlip(s), `of ${s.name}`), p.payslips.length > 1 && iconLink("trash", "Take out", () => takeOut(p, s), s.name, true)])],
+          ["", (s) => el("div", { class: "row-actions" }, iconLink("receipt", "See payslip", () => openSlip(p, s), `of ${s.name}`), editable && [iconLink("edit", "Edit pay", () => editSlip(s), `of ${s.name}`), p.payslips.length > 1 && iconLink("trash", "Take out", () => takeOut(p, s), s.name, true)])],
         ], p.payslips, "")),
         el("section", { class: "acc-block" }, el("h2", {}, "To send to the government"), note("Pay each agency before its own deadline. SSS includes the Employees' Compensation that only the school pays."), table([
           ["Agency", (g) => el("span", { class: "u-name" }, g.agency)], ["From employees", (g) => plain(g.employees), true], ["From the school", (g) => plain(g.school), true], ["Total", (g) => el("strong", {}, plain(g.total)), true],

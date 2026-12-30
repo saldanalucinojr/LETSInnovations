@@ -665,6 +665,11 @@ class SupplyTests(AccountingTestCase):
             self.assertEqual(self.post(self.mine, f"receipts/{r.json()['id']}/void", reason="Returned").status_code, status)
             self.assertEqual(self.left(), 10)
 
+    def test_the_details_are_printed_after_the_name(self):
+        for quantity, amount, printed in ((1, "25.00", "ID holder (Blue)"), (2, "50.00", "ID holder (2 pcs, Blue)")):
+            self.assertEqual(self.sell(quantity, amount, details="Blue").json()["description"], printed)
+        self.assertEqual(self.sell(1, "25.00", details="x" * 81).status_code, 400)
+
     def test_other_items_leave_the_stock_alone(self):
         r = self.post(self.officer, "receipts", payer="Ana", method="Cash", lines=[
             {"description": "Tuition Fee", "amount": "500.00"}, {"description": "x", "amount": "25.00", "supply_id": self.holder["id"]}])

@@ -32,7 +32,8 @@ html[data-theme="dark"] .btn-rail:hover { background: transparent; color: #e6f5e
 html[data-theme="dark"] .btn-danger { color: #2a0b08; }
 html[data-theme="dark"] .btn-danger:hover { background: #ffb0a9; border-color: #ffb0a9; }
 html[data-theme="dark"] .row-actions .btn { color: var(--ink); background: none; }
-html[data-theme="dark"] .row-actions .btn[aria-label^="Remove"], html[data-theme="dark"] .row-actions .btn[aria-label^="Void"] { color: var(--bad); }
+html[data-theme="dark"] .row-actions .btn[aria-label^="Remove"], html[data-theme="dark"] .row-actions .btn[aria-label^="Void"], html[data-theme="dark"] .row-actions .btn[aria-label^="Deny"] { color: var(--bad); }
+html[data-theme="dark"] .row-actions .btn[aria-label^="Approve"] { color: var(--ok); }
 html[data-theme="dark"] .avatar { color: #0c1b18; background: var(--gold); }
 html[data-theme="dark"] .tip { color: #0c1b18; }
 html[data-theme="dark"] input, html[data-theme="dark"] select { border-color: #3a4a45; color: var(--ink); }

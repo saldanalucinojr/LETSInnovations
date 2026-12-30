@@ -351,7 +351,7 @@ html[data-theme="dark"] dialog input[type=date] { color-scheme: dark; }
 .acc-list { margin: 0; padding-left: 1.2rem; display: grid; gap: .4rem; }
 dialog .acc-check { display: flex; align-items: center; gap: .6rem; min-height: 44px; }
 dialog .acc-check input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; }
-.st-final { background: #bdebd3; color: #0a4a2d; }
+.st-approved { background: #bdebd3; color: #0a4a2d; }
 .st-draft { background: #ffe6b3; color: #6a4300; }
 .own-side { display: grid; gap: 1rem; min-width: 0; }
 .own-cols > .own-side:first-child { grid-column: 1 / -1; }
@@ -361,3 +361,4 @@ dialog .acc-check input { flex: none; width: 20px; height: 20px; min-height: 0; 
 #till-pieces { min-height: 58px; font-size: 1.9rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 #till-left { color: var(--ink-soft); }
 .add-row .amount[readonly] { background: color-mix(in srgb, var(--in) 10%, transparent); }
+.add-row .whole { grid-column: 1 / -1; }

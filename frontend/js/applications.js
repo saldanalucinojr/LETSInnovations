@@ -2,6 +2,7 @@
 // The API only returns this school's applications.
 import { ZONE } from "./time.js";
 import { api, ApiError } from "./api.js";
+import { withIcon } from "./charts.js";
 import { showCredentials } from "./credentials.js";
 import { lockDialog } from "./dialogs.js";
 import { buildFields, documentBoxes, OLD } from "./enroll-fields.js";
@@ -24,13 +25,13 @@ export function makeApplications({ say, sections = null, onApproved = () => {}, 
   const number = el("input", { id: "ap-no", readonly: true }), section = el("select", { id: "ap-section" });
   const reason = el("textarea", { id: "ap-reason", rows: 2, maxlength: 300 });
   const button = (label, cls, run) => el("button", { class: `btn ${cls}`, type: "button", onclick: run }, label);
-  const approveBtn = el("button", { class: "btn", type: "submit" }, "Approve");
+  const approveBtn = withIcon("check", el("button", { class: "btn", type: "submit" }, "Approve"));
   const saveBtn = button("Save changes", "btn-outline", () => run(async () => { await save(); await reload(); return `Saved changes to ${open.name}`; }));
-  const rejectBtn = button("Reject", "btn-danger", () => {
+  const rejectBtn = withIcon("x", button("Reject", "btn-danger", () => {
     if (rejectBox.hidden) { rejectBox.hidden = false; reason.focus(); return; }
     if (!reason.value.trim()) { error.textContent = "Enter the reason for rejecting."; reason.focus(); return; }
     run(async () => { await api("POST", `/applications/${open.id}/reject/`, { reason: reason.value.trim() }); await reload(); return `Rejected ${open.name}`; });
-  });
+  }));
   const rejectBox = el("label", { hidden: true }, "Reason for rejecting", reason, el("small", { class: "hint" }, "Only staff see this. The application is deleted after 7 days. Select Reject again to confirm."));
   const dialog = el("dialog", { class: "enroll", "aria-labelledby": "ap-title" },
     el("form", { novalidate: true, onsubmit: (e) => { e.preventDefault(); approve(); } }, title, notes, ...fields.groups, docs.node,

@@ -37,7 +37,7 @@ export const payslipDoc = (school, p, s) => ({
 
 export const payrollDoc = (school, p) => ({
   title: `Payroll ${p.number}${p.status === "Final" ? "" : ` (${p.status.toLowerCase()})`}`, landscape: true,
-  lines: [school.name, `For ${period(p)}`, `Pay date ${day(p.pay_date)}`, `Prepared by ${inOrder(p.prepared_by)}${p.finalized_by ? `, finalized by ${inOrder(p.finalized_by)}` : ""}`],
+  lines: [school.name, `For ${period(p)}`, `Pay date ${day(p.pay_date)}`, `Prepared by ${inOrder(p.prepared_by)}${p.finalized_by ? `, approved by ${inOrder(p.finalized_by)}` : ""}`],
   summary: [["Employees", String(p.payslips.length)], ["Total pay", plain(p.gross)], ["Take-home pay", plain(p.net)]],
   tables: [
     { heading: "Employees", head: ["Employee", "Basic", "Absences", "Overtime", "Allowance", "Total pay", "SSS", "PhilHealth", "Pag-IBIG", "Tax", "Loans", "Other", "Take-home"], right: Array.from({ length: 12 }, (_, i) => i + 1),

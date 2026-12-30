@@ -24,7 +24,7 @@ function draw() {
   $("main").replaceChildren(
     el("header", { class: "own-head" }, el("p", { class: "own-who" }, el("strong", {}, inOrder(e.name)), [e.code, e.position].map((t) => el("span", {}, t))),
       el("h1", {}, s ? `${money(s.net)} take-home pay` : "No payslips yet"),
-      el("p", {}, s ? `For ${period(s)}. Pay date ${day(s.pay_date)}.` : "Your payslip shows here as soon as the school finalizes a payroll.")),
+      el("p", {}, s ? `For ${period(s)}. Pay date ${day(s.pay_date)}.` : "Your payslip shows here as soon as the school approves a payroll.")),
     el("div", { class: "own-cols" },
       s && el("section", { class: "acc-block pay-top", "aria-labelledby": "own-slip" }, el("div", { class: "det-top" }, el("h2", { id: "own-slip", tabindex: "-1" }, `Payslip ${s.number}`),
         el("div", { class: "head-actions" }, el("button", { type: "button", class: "btn btn-outline", onclick: () => downloadPdf(doc, `Payslip ${s.number} ${s.start} to ${s.end}`) }, "PDF file"), el("button", { type: "button", class: "btn btn-outline", onclick: () => printReport(doc, plain) }, "Print"))), payslipView(s)),
