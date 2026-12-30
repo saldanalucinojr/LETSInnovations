@@ -794,7 +794,8 @@ try {
     $("me-name").textContent = inOrder(me.name);
     $("me-role").textContent = me.role;
     $("signed").textContent = `${inOrder(me.name)}, ${me.role}`;
-    $("nav").append(...allowed().filter((key) => !PAGES[key][4]).map((key) => el("a", { href: `#${key}`, class: locked(key) && "locked" }, icon(PAGES[key][1], 22), el("strong", {}, PAGES[key][0], locked(key) && icon("lock", 16)), el("span", {}, locked(key) ? "Standard plan" : HINTS[key]))));
+    const listed = allowed().filter((key) => !PAGES[key][4]).sort((a, b) => locked(a) - locked(b)); // what a Trial can open comes first
+    $("nav").append(...listed.map((key) => el("a", { href: `#${key}`, class: locked(key) && "locked" }, icon(PAGES[key][1], 22), el("strong", {}, PAGES[key][0], locked(key) && icon("lock", 16)), el("span", {}, locked(key) ? "Standard plan" : HINTS[key]))));
     addEventListener("hashchange", () => { scrollTo(0, 0); route(); });
     await route();
     refreshBell = bell();
