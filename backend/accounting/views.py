@@ -1,5 +1,6 @@
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers
+from rest_framework.exceptions import APIException
 from rest_framework.permissions import SAFE_METHODS, AllowAny
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -19,6 +20,7 @@ from . import selectors, services
 from .serializers import (
     BusinessSerializer,
     CustomerAccountSerializer,
+    CustomerCreateSerializer,
     CustomerSerializer,
     ExpensePaymentSerializer,
     ExpenseSerializer,
@@ -26,6 +28,7 @@ from .serializers import (
     InvoiceFilterSerializer,
     InvoiceSerializer,
     LoginSerializer,
+    PasswordSerializer,
     OwnAccountSerializer,
     PeriodSerializer,
     ReceiptSerializer,
@@ -41,6 +44,7 @@ from .serializers import (
     StudentRowSerializer,
     SummarySerializer,
     StockChangeSerializer,
+    SupplierCreateSerializer,
     SupplierSerializer,
     SupplyEditSerializer,
     SupplySerializer,
@@ -57,9 +61,17 @@ def _valid(serializer_class, data, **kwargs):
     return serializer.validated_data
 
 
+class OnFile(APIException):
+    """Send the same again with "anyway" to save it."""
+
+    status_code = 409
+
+
 def _apply(action, *args, **kwargs):
     try:
         return action(*args, **kwargs)
+    except services.LooksDuplicate as e:
+        raise OnFile(str(e))
     except services.RuleBroken as e:
         raise serializers.ValidationError({"detail": str(e)})
 
@@ -126,9 +138,10 @@ class CustomerListView(OfficeView):
         customers = selectors.with_account(listed(request.user.school_id)).select_related("user")
         return Response(CustomerAccountSerializer(customers, many=True).data)
 
-    @extend_schema(request=CustomerSerializer, responses={201: CustomerSerializer})
+    @extend_schema(request=CustomerCreateSerializer, responses={201: CustomerSerializer})
     def post(self, request):
-        customer = _apply(services.create_customer, request.user.school, **_valid(CustomerSerializer, request.data))
+        data = _valid(CustomerCreateSerializer, request.data)
+        customer = _apply(services.create_customer, request.user.school, warn=not data.pop("anyway", False), **data)
         return Response(CustomerSerializer(customer).data, status=201)
 
 
@@ -250,9 +263,10 @@ class SupplierListView(OfficeView):
     def get(self, request):
         return Response(SupplierSerializer(selectors.suppliers_of(request.user.school_id), many=True).data)
 
-    @extend_schema(request=SupplierSerializer, responses={201: SupplierSerializer})
+    @extend_schema(request=SupplierCreateSerializer, responses={201: SupplierSerializer})
     def post(self, request):
-        supplier = services.create_supplier(request.user.school, **_valid(SupplierSerializer, request.data))
+        data = _valid(SupplierCreateSerializer, request.data)
+        supplier = _apply(services.create_supplier, request.user.school, warn=not data.pop("anyway", False), **data)
         return Response(SupplierSerializer(supplier).data, status=201)
 
 
@@ -354,7 +368,7 @@ class ExpenseListView(OfficeView):
         data = _valid(ExpenseSerializer, request.data)
         if supplier_id := data.pop("supplier_id", None):
             data["supplier"] = selectors.get_or_404(selectors.suppliers_of(request.user.school_id), supplier_id)
-        expense = _apply(services.create_expense, request.user, **data)
+        expense = _apply(services.create_expense, request.user, warn=not data.pop("anyway", False), **data)
         return Response(ExpenseSerializer(self.expense(expense.pk)).data, status=201)
 
 
@@ -414,10 +428,12 @@ class StaffDetailView(APIView):
 class StaffPasswordView(APIView):
     permission_classes = [IsAccountingAdmin]
 
-    @extend_schema(request=None, responses={200: None})
+    @extend_schema(request=PasswordSerializer, responses={204: None})
     def post(self, request, pk):
+        """The admin types the new password. The finance officer replaces it at their next log in."""
         user = selectors.get_or_404(selectors.staff_of(request.user.school_id), pk)
-        return Response({"temporary_password": account_services.reset_user_password(actor=request.user, user=user)})
+        account_services.reset_user_password(actor=request.user, user=user, password=_valid(PasswordSerializer, request.data)["password"])
+        return Response(status=204)
 
 
 class ActivityView(APIView):

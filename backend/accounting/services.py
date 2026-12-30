@@ -4,7 +4,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from itertools import count
 
 from django.db import transaction
-from django.db.models import F, Max, Sum
+from django.db.models import F, Max, Q, Sum
 from django.utils import timezone
 
 from accounts import roles, selectors as account_selectors, services as account_services
@@ -23,6 +23,36 @@ MAX_STOCK = 1_000_000
 
 class RuleBroken(Exception):
     """A business rule refused the change; the message is shown to the user."""
+
+
+class LooksDuplicate(RuleBroken):
+    """Only a warning: it may be on file already. The user can check and save it anyway."""
+
+
+def _same_name(name):
+    return " ".join(name.lower().split())
+
+
+def warn_of_namesake(on_file, name, what):
+    """on_file: the records of this kind in the user's school. Two people can share a name, so this is never a hard rule."""
+    for other in on_file:
+        if _same_name(other.name) == _same_name(name):
+            code, removed = getattr(other, "code", ""), getattr(other, "removed_at", None)
+            raise LooksDuplicate(f"{what} named {other.name} is already on file{f' as {code}' if code else ''}{', but not active' if removed else ''}. "
+                                 "Check the list first. Add this one only if it is another one.")
+
+
+def _warn_of_same_bill(school_id, supplier=None, reference="", **data):
+    """The same supplier, or the same description when there is no supplier, with the same bill number, or the same
+    amount and date. Two different bill numbers are two bills."""
+    bills = Expense.objects.filter(school_id=school_id, voided=False, supplier=supplier)
+    if supplier is None:
+        bills = bills.filter(description__iexact=data["description"])
+    same_day = Q(amount=data["amount"], bill_date=data["bill_date"])
+    same = bills.filter(Q(reference__iexact=reference) | same_day & Q(reference="") if reference else same_day).order_by("-id").first()
+    if same:
+        raise LooksDuplicate(f"This looks like E-{same.number:06d}, {same.description}, {same.amount:,.2f}, dated {same.bill_date:%b} {same.bill_date.day}, {same.bill_date.year}. "
+                             "Check it first, so the same bill is not paid twice. Save this one only if it is another bill.")
 
 
 def is_lrn(code):
@@ -67,9 +97,13 @@ def _for_kind(kind, data):
 
 
 @transaction.atomic
-def create_customer(school, *, kind=Customer.Kind.CUSTOMER, code="", **data):
+def create_customer(school, *, kind=Customer.Kind.CUSTOMER, code="", warn=False, **data):
+    """warn: raise LooksDuplicate when the name is already on file."""
     data = _for_kind(kind, data)
-    return Customer.objects.create(school=school, kind=kind, code=_code_for(school.pk, kind, data["grade"], code), **data)
+    code = _code_for(school.pk, kind, data["grade"], code)
+    if warn:
+        warn_of_namesake(Customer.objects.filter(school=school), data["name"], "Someone")
+    return Customer.objects.create(school=school, kind=kind, code=code, **data)
 
 
 @transaction.atomic
@@ -184,10 +218,6 @@ class ListRefused(Exception):
         self.problems = problems
 
 
-def _same_name(name):
-    return " ".join(name.lower().split())
-
-
 @transaction.atomic
 def import_students(user, rows):
     """All or nothing. A student already on file is found by LRN, or by name while they have no LRN yet, and is updated.
@@ -250,7 +280,9 @@ def import_students(user, rows):
     return {"added": len(new), "updated": len(known)}
 
 
-def create_supplier(school, **data):
+def create_supplier(school, *, warn=False, **data):
+    if warn:
+        warn_of_namesake(Supplier.objects.filter(school=school), data["name"], "A supplier")
     return Supplier.objects.create(school=school, **data)
 
 
@@ -423,8 +455,12 @@ def void_receipt(user, receipt, reason):
 
 
 @transaction.atomic
-def create_expense(user, *, paid_with="", **data):
-    """data["supplier"] must already belong to the user's client. paid_with is set when it was paid on the spot."""
+def create_expense(user, *, paid_with="", warn=False, **data):
+    """data["supplier"] must already belong to the user's client. paid_with is set when it was paid on the spot.
+    warn: raise LooksDuplicate when this bill seems to be recorded already."""
+    if warn:
+        School.objects.select_for_update().get(pk=user.school_id)  # two people saving the same bill: the second is warned
+        _warn_of_same_bill(user.school_id, **data)
     expense = Expense.objects.create(school_id=user.school_id, number=next_number(Expense, user.school_id), created_by=user, **data)
     if paid_with:
         ExpensePayment.objects.create(school_id=user.school_id, expense=expense, amount=expense.amount, method=paid_with, paid_by=user)

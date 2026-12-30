@@ -143,13 +143,16 @@ def collector_or_404(school_id, user_id):
     return user_id
 
 
-def report_of(school_id, start, end, received_by=None):
+def report_of(school_id, start, end, received_by=None, status=None):
     """What was collected from start to end, both included, by everyone or by one person (their id).
+    status keeps only the Posted or only the Void receipts. Void ones are never added to a total.
     people lists everyone who collected in the period, also when one person is chosen."""
     everyone = receipts_of(school_id, start, end)
     people = (everyone.filter(voided=False).order_by().values("received_by", "received_by__name")
               .annotate(amount=Sum("amount"), count=Count("pk")).order_by("received_by__name"))
     receipts = everyone.filter(received_by=received_by) if received_by else everyone
+    if status:
+        receipts = receipts.filter(voided=status == "Void")
     kinds = {name: _collected(receipts.filter(invoice__isnull=direct)) for name, direct in (("Invoice payments", False), ("Direct payments", True))}
     return {**_collected(receipts), "start": start, "end": end,
             "kinds": [{"label": name, "amount": k["total"], "count": k["count"]} for name, k in kinds.items() if k["count"]],

@@ -5,7 +5,7 @@ from rest_framework import serializers
 
 from accounts.models import User
 from accounts.roles import ACCOUNTING_STAFF
-from accounts.serializers import LoginIdField, NamePartsFields, compose_name, full_name, phone_field
+from accounts.serializers import LoginIdField, NamePartsFields, NewPasswordField, compose_name, full_name, phone_field
 from accounts.selectors import email_taken
 from cashier.models import GRADE_LEVELS
 from enrollment.models import NO_LRN_GRADES
@@ -35,6 +35,13 @@ class CustomerSerializer(serializers.ModelSerializer):
     class Meta:
         model = Customer
         fields = ["id", "name", "kind", "code", "grade", "section", "guardian_name", "email", "phone", "address", "tin"]
+
+
+class CustomerCreateSerializer(CustomerSerializer):
+    anyway = serializers.BooleanField(required=False, write_only=True, help_text="Save it even though it looks like one already on file (409).")
+
+    class Meta(CustomerSerializer.Meta):
+        fields = [*CustomerSerializer.Meta.fields, "anyway"]
 
 
 class CustomerAccountSerializer(CustomerSerializer):
@@ -132,6 +139,13 @@ class SupplierSerializer(serializers.ModelSerializer):
     class Meta:
         model = Supplier
         fields = ["id", "name", "email", "phone", "address", "tin"]
+
+
+class SupplierCreateSerializer(SupplierSerializer):
+    anyway = serializers.BooleanField(required=False, write_only=True, help_text="Save it even though it looks like one already on file (409).")
+
+    class Meta(SupplierSerializer.Meta):
+        fields = [*SupplierSerializer.Meta.fields, "anyway"]
 
 
 class SupplySerializer(serializers.ModelSerializer):
@@ -241,6 +255,10 @@ class InvoiceSerializer(serializers.Serializer):
         return data
 
 
+class PasswordSerializer(serializers.Serializer):
+    password = NewPasswordField()
+
+
 class LoginSerializer(serializers.Serializer):
     email = serializers.CharField(help_text="The name they log in with.")
     temporary_password = serializers.CharField(help_text="Shown this once only.")
@@ -276,6 +294,7 @@ class ExpenseSerializer(serializers.Serializer):
     due_date = serializers.DateField()
     amount = _money(min_value=MIN)
     paid_with = serializers.ChoiceField(Method.choices, required=False, allow_blank=True, write_only=True)
+    anyway = serializers.BooleanField(required=False, write_only=True, help_text="Save it even though it looks like one already on file (409).")
     payments = ExpensePaymentSerializer(many=True, read_only=True)
     balance = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
@@ -318,6 +337,7 @@ class ReportPeriodSerializer(serializers.Serializer):
     start = serializers.DateField()
     end = serializers.DateField()
     received_by = serializers.IntegerField(required=False)
+    status = serializers.ChoiceField(choices=["Posted", "Void"], required=False)
 
     def validate(self, data):
         if data["end"] < data["start"]:

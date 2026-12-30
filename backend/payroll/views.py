@@ -5,8 +5,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from accounting.selectors import get_or_404, school_of_link_or_404
-from accounting.serializers import LoginSerializer
+from accounting.selectors import get_or_404, staff_of, school_of_link_or_404
 from accounting.views import LIST_LIMIT, AdminWritesView, OfficeView, _apply, _valid
 from accounts.permissions import IsAccountingAdmin, IsAccountingUser, IsEmployee, IsFinanceOfficer
 from enrollment.services import new_transaction_no
@@ -14,8 +13,10 @@ from enrollment.services import new_transaction_no
 from . import selectors, services
 from .serializers import (
     AgencySerializer,
+    EmployeeCreateSerializer,
     EmployeeLinkSerializer,
     EmployeeListSerializer,
+    EmployeeLoginSerializer,
     EmployeeRegistrationSerializer,
     EmployeeSubmitSerializer,
     OwnPayslipsSerializer,
@@ -34,9 +35,12 @@ class EmployeeListView(OfficeView):
         listed = selectors.removed_employees_of if request.query_params.get("removed") == "1" else selectors.employees_of
         return Response(EmployeeListSerializer(selectors.with_login(listed(request.user.school_id)), many=True).data)
 
-    @extend_schema(request=PayrollEmployeeSerializer, responses={201: PayrollEmployeeSerializer})
+    @extend_schema(request=EmployeeCreateSerializer, responses={201: PayrollEmployeeSerializer})
     def post(self, request):
-        employee = services.create_employee(request.user.school, **_valid(PayrollEmployeeSerializer, request.data))
+        data = _valid(EmployeeCreateSerializer, request.data)
+        staff_id = data.pop("staff_id", None)
+        staff = get_or_404(staff_of(request.user.school_id), staff_id) if staff_id else None
+        employee = _apply(services.create_employee, request.user, staff=staff, warn=not data.pop("anyway", False), **data)
         return Response(PayrollEmployeeSerializer(employee).data, status=201)
 
 
@@ -50,23 +54,24 @@ class EmployeeDetailView(OfficeView):
     @extend_schema(responses={200: inline_serializer("EmployeeRemoved", {"kept": serializers.BooleanField(help_text="They had payslips, so they can be brought back.")})})
     def delete(self, request, pk):
         employee = get_or_404(selectors.employees_of(request.user.school_id), pk)
-        return Response({"kept": services.remove_employee(request.user, employee)})
+        return Response({"kept": _apply(services.remove_employee, request.user, employee)})
 
 
 class EmployeeRestoreView(OfficeView):
     @extend_schema(request=None, responses=PayrollEmployeeSerializer)
     def post(self, request, pk):
         employee = get_or_404(selectors.removed_employees_of(request.user.school_id), pk)
-        return Response(PayrollEmployeeSerializer(services.restore_employee(request.user, employee)).data)
+        return Response(PayrollEmployeeSerializer(_apply(services.restore_employee, request.user, employee)).data)
 
 
 class EmployeeLoginView(OfficeView):
-    @extend_schema(request=None, responses=LoginSerializer)
+    @extend_schema(request=EmployeeLoginSerializer, responses={204: None})
     def post(self, request, pk):
-        """Gives an employee their log in, or a new password when they already have one."""
+        """Gives an employee their log in, or a new username and password when they already have one."""
         employee = get_or_404(selectors.employees_of(request.user.school_id), pk)
-        login, temporary = services.give_login(request.user, employee)
-        return Response(LoginSerializer({"email": login.email, "temporary_password": temporary}).data)
+        typed = _valid(EmployeeLoginSerializer, request.data, context={"user_id": employee.user_id})
+        _apply(services.give_login, request.user, employee, **typed)
+        return Response(status=204)
 
 
 class RegisterEmployeeView(APIView):
@@ -113,9 +118,12 @@ class EmployeeRegistrationListView(OfficeView):
 
 
 class EmployeeRegistrationApproveView(OfficeView):
-    @extend_schema(request=PayrollEmployeeSerializer, responses={201: PayrollEmployeeSerializer})
+    @extend_schema(request=EmployeeCreateSerializer, responses={201: PayrollEmployeeSerializer})
     def post(self, request, pk):
-        employee = _apply(services.approve_registration, request.user, pk, **_valid(PayrollEmployeeSerializer, request.data))
+        data = _valid(EmployeeCreateSerializer, request.data)
+        for key in ("staff_id", "anyway"):  # for the Employees page only. The registration already says who has the same name
+            data.pop(key, None)
+        employee = _apply(services.approve_registration, request.user, pk, **data)
         return Response(PayrollEmployeeSerializer(employee).data, status=201)
 
 

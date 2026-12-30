@@ -1,6 +1,8 @@
 from django.db.models import Count, Exists, OuterRef, Sum
 from django.shortcuts import get_object_or_404
 
+from accounts import selectors as account_selectors
+
 from .models import Employee, EmployeeRegistration, Payroll, Payslip
 
 GOVERNMENT = [("SSS", "sss"), ("PhilHealth", "philhealth"), ("Pag-IBIG", "pagibig")]
@@ -16,7 +18,16 @@ def removed_employees_of(school_id):
 
 
 def with_login(employees):
-    return employees.select_related("user").annotate(has_payslips=Exists(Payslip.objects.filter(employee=OuterRef("pk"))))
+    return employees.select_related("user").prefetch_related("user__groups").annotate(has_payslips=Exists(Payslip.objects.filter(employee=OuterRef("pk"))))
+
+
+def username_taken(username, exclude_user=None):
+    return account_selectors.email_taken(username, exclude_id=exclude_user) or account_selectors.signup_taken(username)
+
+
+def username_waiting(username):
+    """Log in names are shared by all schools, so a registration waiting at another one counts too."""
+    return EmployeeRegistration.objects.filter(username__iexact=username).exists()
 
 
 def registrations_of(school_id):

@@ -37,7 +37,7 @@ class AccountingTestCase(APITestCase):
 
     def invoice(self, client=None, price="100.00", quantity="2", issued=None, due=None):
         client = client or self.mine
-        customer = self.post(client, "customers", name="Juan").json()
+        customer = self.post(client, "customers", name="Juan", anyway=True).json()
         issued = issued or self.today
         r = self.post(client, "invoices", customer_id=customer["id"], issue_date=str(issued), due_date=str(due or issued),
                       lines=[{"description": "Paint", "quantity": quantity, "unit_price": price}])
@@ -45,7 +45,7 @@ class AccountingTestCase(APITestCase):
         return r.json()
 
     def expense(self, client=None, **data):
-        return self.post(client or self.mine, "expenses", **{"category": "Rent", "description": "January rent", "amount": "500.00",
+        return self.post(client or self.mine, "expenses", **{"anyway": True, "category": "Rent", "description": "January rent", "amount": "500.00",
                                                              "bill_date": str(self.today), "due_date": str(self.today), **data})
 
     def summary(self, client=None):
@@ -159,6 +159,39 @@ class AccessTests(AccountingTestCase):
             for name in ("summary", "customers", "suppliers", "invoices", "receipts", "expenses"):
                 self.assertEqual(client.get(f"{API}{name}/").status_code, 403, (user.email, name))
         self.assertEqual(APIClient().get(f"{API}summary/").status_code, 401)
+
+
+class DuplicateWarningTests(AccountingTestCase):
+    def twice(self, path, again=None, **data):
+        """The first is saved, the second warned about, and saved all the same when the user says so."""
+        self.assertEqual(self.post(self.theirs, path, **data).status_code, 201)  # another school never causes a warning
+        self.assertEqual(self.post(self.mine, path, **data).status_code, 201)
+        warned = self.post(self.mine, path, **{**data, **(again or {})})
+        self.assertEqual(warned.status_code, 409, warned.content)
+        self.assertEqual(len(self.mine.get(f"{API}{path}/").json()), 1)
+        self.assertEqual(self.post(self.mine, path, **data, anyway=True).status_code, 201)
+        return warned.json()["detail"]
+
+    def test_the_same_payer_or_supplier(self):
+        self.assertIn("C-000001", self.twice("customers", {"name": "  juan  CRUZ"}, name="Juan Cruz"))
+        self.assertIn("A supplier named Depot", self.twice("suppliers", {"name": "DEPOT"}, name="Depot"))
+
+    def test_the_same_bill(self):
+        bill = {"category": "Rent", "description": "January rent", "amount": "500.00", "bill_date": "2026-01-05", "due_date": "2026-01-31"}
+        self.assertIn("E-000001, January rent, 500.00, dated Jan 5, 2026", self.twice("expenses", **bill))
+        send = lambda **changes: self.post(self.mine, "expenses", **{**bill, **changes}).status_code
+        self.assertEqual([send(amount="501"), send(bill_date="2026-01-06"), send(description="Other")], [201, 201, 201])
+        depot = self.post(self.mine, "suppliers", name="Depot").json()["id"]
+        self.assertEqual(send(supplier_id=depot, reference="A-1"), 201)
+        self.assertEqual(send(supplier_id=depot, reference="a-1", amount="9", bill_date="2026-01-09"), 409)  # same bill number
+        self.assertEqual(send(supplier_id=depot, description="Typed in another way"), 409)
+        self.assertEqual(send(supplier_id=depot, reference="A-2"), 201)  # another bill number is another bill
+
+    def test_a_void_bill_can_be_entered_again(self):
+        bill = {"category": "Rent", "description": "Rent", "amount": "5", "bill_date": "2026-01-05", "due_date": "2026-01-31"}
+        first = self.post(self.mine, "expenses", **bill).json()
+        self.assertEqual(self.post(self.mine, f"expenses/{first['id']}/void").status_code, 200)
+        self.assertEqual(self.post(self.mine, "expenses", **bill).status_code, 201)
 
 
 class RoleTests(AccountingTestCase):
@@ -317,7 +350,7 @@ class StudentTests(AccountingTestCase):
         self.assertEqual((r.status_code, [p["row"] for p in r.json()["problems"]]), (400, [1, 2, 3]))
         self.assertIn("First name", r.json()["problems"][1]["text"])
         self.assertEqual(set(self.on_file()), {"Canteen", "Uy, Al"})
-        self.student(name="Sy, Mo"), self.student(name="Sy, Mo")
+        self.student(name="Sy, Mo"), self.student(name="Sy, Mo", anyway=True)
         self.assertIn("named Sy, Mo", self.upload(self.row("Sy", "Mo")).json()["problems"][0]["text"])
 
     def test_the_size_of_a_list(self):
@@ -359,6 +392,20 @@ class ReportTests(AccountingTestCase):
             self.assertEqual((r["total"], len(r["receipts"]), len(r["people"])), ("25.00", 2, 2))
         far = User.objects.get(email="owner@far.example").pk
         self.assertEqual((self.report(self.mine, received_by=far).status_code, self.report(self.mine, received_by="x").status_code), (404, 400))
+
+
+    def test_the_report_can_keep_one_status(self):
+        wrong = self.post(self.till, "receipts", payer="A", description="b", method="Cash", amount="7.00").json()
+        self.post(self.mine, f"receipts/{wrong['id']}/void", reason="typo")
+        for asked, expected in (({}, ("35.00", 3, 1, 4)), ({"status": "Posted"}, ("35.00", 3, 0, 3)), ({"status": "Void"}, ("0.00", 0, 1, 1)),
+                                ({"status": "Void", "received_by": self.users["ben"].pk}, None), ({"status": "Void", "received_by": self.users["ana"].pk}, ("0.00", 0, 1, 1))):
+            response = self.report(self.mine, **asked)
+            if expected is None:
+                self.assertEqual(response.status_code, 404)  # Ben collected nothing
+                continue
+            r = response.json()
+            self.assertEqual((r["total"], r["count"], r["voided"], len(r["receipts"])), expected, asked)
+        self.assertEqual(self.report(self.mine, status="x").status_code, 400)
 
 
 class RegistrationTests(AccountingTestCase):
@@ -484,7 +531,9 @@ class StaffTests(AccountingTestCase):
         self.assertEqual(log_in(r.json()["temporary_password"]), 200)
         self.assertEqual(client.get(f"{API}receipts/").status_code, 403)  # not before they choose their own password
         self.assertEqual(self.mine.patch(f"{API}staff/{pk}/", {"contact_number": "0917 123 4567", "role": "Finance officer"}, format="json").json()["role"], "Finance officer")
-        again = self.post(self.mine, f"staff/{pk}/password").json()["temporary_password"]
+        again = "typed-by-the-owner-4"
+        self.assertEqual([self.post(self.mine, f"staff/{pk}/password", password=p).status_code for p in ("", "short", again)], [400, 400, 204])
+        self.assertEqual(log_in(again), 200)
         self.assertEqual(self.mine.patch(f"{API}staff/{pk}/", {"status": "Suspended"}, format="json").json()["status"], "Suspended")
         self.assertEqual(log_in(again), 401)
         self.assertTrue(self.mine.get(f"{API}activity/").json())

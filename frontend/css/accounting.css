@@ -17,6 +17,15 @@ html[data-theme="dark"] {
 .acc-brand:has(img:not([hidden])) { grid-template-columns: 44px minmax(0, 1fr); column-gap: .75rem; align-items: center; }
 .acc-brand img { grid-row: span 2; width: 44px; height: 44px; object-fit: contain; border-radius: 10px; background: #fff; }
 .acc-brand img[hidden] { display: none; }
+/* the admin changes the picture from here */
+.acc-brand:has(.logo-spot, .logo-spot img:not([hidden])) { grid-template-columns: 48px minmax(0, 1fr); column-gap: .85rem; align-items: center; }
+.logo-spot { position: relative; grid-row: span 2; display: grid; place-items: center; width: 48px; height: 48px; border: 1px dashed var(--ink-soft); border-radius: 12px; color: var(--ink); cursor: pointer; }
+.logo-spot img { width: 100%; height: 100%; }
+.logo-spot input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.logo-spot:has(img:not([hidden])) { border: 0; }
+.logo-spot img:not([hidden]) ~ svg { position: absolute; right: -6px; bottom: -6px; box-sizing: border-box; width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: var(--deep); color: #eefaf6; }
+.logo-spot:hover { background: var(--surface); }
+.logo-spot:focus-within { outline: 3px solid var(--gold); outline-offset: 2px; }
 /* the menu: one button that names the page you are on, and a panel that drops from it */
 .acc-top { position: relative; z-index: 30; }
 .acc-menu { position: relative; width: 330px; }
@@ -41,6 +50,13 @@ html[data-theme="dark"] {
 @media (prefers-reduced-motion: reduce) { #menu-toggle .turn { transition: none; } }
 .acc-tools { grid-column-end: -1; display: flex; align-items: center; justify-content: flex-end; gap: .4rem; }
 .acc-tools .theme-toggle { margin-left: 0; }
+.acc-tools .me { min-width: 0; margin-left: .3rem; }
+.acc-tools .avatar { flex: none; }
+.acc-tools .me-text { min-width: 0; margin: 0; }
+.acc-tools .me-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-tools .me-text small { white-space: nowrap; }
+.signed { display: none; margin: 0 0 .35rem; color: var(--ink-soft); font-size: .92rem; }
+@media (max-width: 1080px) { .acc-tools .me-text { display: none; } .signed { display: block; } } /* no room in the bar: said above the page title */
 .acc-icon { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
 .acc-icon:hover { background: var(--surface); }
 
@@ -138,6 +154,14 @@ dialog .thermal { font-weight: 400; }
 .acc-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-bottom: 1rem; align-items: end; }
 .acc-filters label { display: grid; gap: .25rem; font-size: .9rem; font-weight: 500; }
 .acc-filters.four { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.6fr); }
+.acc-filters.report { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.acc-filters.report .acc-export { grid-column: 1 / -1; }
+@media (min-width: 761px) { .acc-filters.report .acc-export .btn { flex: none; } }
+.report-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .25rem 2rem; margin: 1.25rem 0 1rem; }
+.report-head .report-period { margin: 0; }
+.report-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .75rem; margin: 0; }
+.report-total strong { font-size: 1.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.report-total small { color: var(--ink-soft); font-size: .9rem; }
 html[data-theme] .acc-filters :is(input, select) { min-height: 46px; border: 1px solid var(--line); border-radius: 12px; background-color: var(--surface); }
 html[data-theme="dark"] .acc-filters input[type=date] { color-scheme: dark; }
 .acc-tabs { display: flex; gap: .3rem; width: fit-content; max-width: 100%; overflow-x: auto; margin-bottom: 1.25rem; padding: .35rem; border: 1px solid var(--edge); border-radius: 999px; background: var(--surface); box-shadow: var(--shade); }
@@ -223,6 +247,9 @@ dialog form [hidden] { display: none; }
 dialog form > *, dialog :is(.two-up, .line) > * { min-width: 0; }
 dialog :is(.two-up, .line) input { width: 100%; }
 .two-up { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.name-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; align-items: end; }
+.name-parts input { width: 100%; }
+@media (max-width: 640px) { .name-parts { grid-template-columns: minmax(0, 1fr); } }
 .lines { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; margin: 0; padding: 0; border: 0; min-width: 0; }
 .lines legend { padding: 0; margin-bottom: .4rem; font-weight: 500; }
 .line { display: grid; grid-template-columns: minmax(0, 1fr) 80px 130px 44px; gap: .5rem; }
@@ -243,7 +270,9 @@ html[data-theme="dark"] dialog input[type=date] { color-scheme: dark; }
 }
 @media (max-width: 760px) {
   /* the menu gets its own row, and that row stays in view while the page scrolls */
-  .acc-top { position: sticky; top: calc(-44px - 1rem); grid-template-columns: minmax(0, 1fr) auto; gap: .6rem 1rem; }
+  .acc-top { position: sticky; top: calc(-48px - 1rem); grid-template-columns: minmax(0, 1fr) auto; gap: .6rem 1rem; }
+  .acc-top:has(.acc-menu) .acc-brand > span { display: none; } /* the school's name gets both lines */
+  .acc-top:has(.acc-menu) .acc-brand strong { grid-row: span 2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 1.05rem; white-space: normal; }
   html:has(.acc-menu) { scroll-padding-top: 5rem; } /* a focused field never hides behind it */
   .acc-menu { grid-row: 2; grid-column: 1 / -1; width: auto; }
   .acc-nav { left: 0; right: 0; width: auto; transform: none; grid-template-columns: minmax(0, 1fr); }
@@ -251,7 +280,7 @@ html[data-theme="dark"] dialog input[type=date] { color-scheme: dark; }
   .num { text-align: left; }
   .acc-block { padding: 1.1rem; }
   .acc-block tr { padding-inline: 0; }
-  .acc-filters, .acc-filters.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .acc-filters, .acc-filters:is(.four, .report) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .acc-filters :is(.search, .acc-export) { grid-column: 1 / -1; }
   .det-facts { grid-template-columns: 1fr 1fr; } .det-facts > div:first-child { grid-column: 1 / -1; }
   .head-actions { width: 100%; } .head-actions .btn { flex: 1; }
@@ -260,7 +289,7 @@ html[data-theme="dark"] dialog input[type=date] { color-scheme: dark; }
   .line > :first-child { grid-column: 1 / -1; }
 }
 @media (max-width: 560px) { .acc-card.w3 { grid-column: span 12; } }
-@media (max-width: 360px) { .acc-filters, .acc-filters.four { grid-template-columns: minmax(0, 1fr); } .pay-grid .side > * { min-width: 0; } .side .today-total { font-size: 1.6rem; } .acc-block td { min-width: 0; overflow-wrap: anywhere; } .acc-block .row-actions { flex-wrap: wrap; } }
+@media (max-width: 360px) { .acc-filters, .acc-filters:is(.four, .report) { grid-template-columns: minmax(0, 1fr); } .pay-grid .side > * { min-width: 0; } .side .today-total { font-size: 1.6rem; } .acc-block td { min-width: 0; overflow-wrap: anywhere; } .acc-block .row-actions { flex-wrap: wrap; } }
 @media (max-width: 480px) { .two-up { grid-template-columns: minmax(0, 1fr); } }
 
 /* a printed invoice or receipt */
@@ -283,6 +312,7 @@ html[data-theme="dark"] dialog input[type=date] { color-scheme: dark; }
 .acc-waiting-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; }
 .acc-waiting-head h2 { margin: 0; }
 .acc-warn { padding: .7rem .9rem; border: 1px solid var(--gold); border-radius: 10px; }
+.form-error.acc-warn { color: inherit; } /* a warning the user can pass, not a mistake */
 .head-actions .btn svg { flex: none; }
 
 /* a student's or other payer's own page */
@@ -362,3 +392,10 @@ dialog .acc-check input { flex: none; width: 20px; height: 20px; min-height: 0; 
 #till-left { color: var(--ink-soft); }
 .add-row .amount[readonly] { background: color-mix(in srgb, var(--in) 10%, transparent); }
 .add-row .whole { grid-column: 1 / -1; }
+
+/* the position list: a hint under it, and a box when the position is not on the list */
+dialog .two-up:has(#position-says) { align-items: start; }
+#position-says:empty { display: none; }
+dialog .two-up > div > label + label { margin-top: .8rem; }
+/* The icons and the phone number stay on one line. Longer texts beside them wrap instead. */
+@media (min-width: 1081px) { .cell-actions .row-actions { flex-wrap: nowrap; } td[data-label="Phone"] { white-space: nowrap; } }

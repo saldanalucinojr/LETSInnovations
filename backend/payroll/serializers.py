@@ -4,8 +4,10 @@ from rest_framework import serializers
 
 from accounting.models import Method
 from accounting.serializers import BusinessSerializer
-from accounts.serializers import full_name, government_number, phone_field
+from accounts import roles
+from accounts.serializers import LoginIdField, NewPasswordField, compose_name, full_name, government_number, phone_field
 
+from . import selectors
 from .models import Employee, EmployeeRegistration, Payroll, Payslip
 
 
@@ -20,24 +22,64 @@ class GovernmentNumbersFields(serializers.Serializer):
     tin = government_number("TIN", 9, 12, 14)
 
 
+class EmployeeLoginSerializer(serializers.Serializer):
+    """The log in name and password someone typed for an employee. Pass the user it is for in the context, if there is one."""
+
+    username = LoginIdField()
+    password = NewPasswordField()
+
+    def validate_username(self, value):
+        if value and selectors.username_taken(value, self.context.get("user_id")):
+            raise serializers.ValidationError("That username is already taken. Choose another.")
+        return value
+
+
 class PayrollEmployeeSerializer(GovernmentNumbersFields, serializers.ModelSerializer):
+    name = serializers.CharField(max_length=150, required=False, help_text="Or the three parts, which build it.")
+    first_name = serializers.CharField(max_length=70, required=False)
+    middle_name = serializers.CharField(max_length=70, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=70, required=False)
     monthly_salary = _money(min_value=Decimal("1"))
 
     class Meta:
         model = Employee
-        fields = ["id", "code", "name", "position", "monthly_salary", "minimum_wage", "phone", "email", "address", "sss_no", "philhealth_no", "pagibig_no", "tin"]
+        fields = ["id", "code", "name", "first_name", "middle_name", "last_name", "position", "monthly_salary", "minimum_wage", "phone", "email", "address", "sss_no", "philhealth_no", "pagibig_no", "tin"]
         read_only_fields = ["code"]
+
+    def validate_position(self, value):
+        """However it is typed, "finance officer" is the one position that opens the Accounting System."""
+        return roles.FINANCE_OFFICER if value.lower() == roles.FINANCE_OFFICER.lower() else value
+
+    def validate(self, data):
+        if "name" in data and "last_name" not in data:
+            data |= {"first_name": "", "middle_name": "", "last_name": ""}  # a typed full name makes the parts stale
+        else:
+            compose_name(data, creating=not self.partial)
+        return data
+
+
+class EmployeeCreateSerializer(EmployeeLoginSerializer, PayrollEmployeeSerializer):
+    username = LoginIdField(required=False, allow_blank=True, write_only=True)
+    password = NewPasswordField(required=False, allow_blank=True)
+    staff_id = serializers.IntegerField(required=False, write_only=True, help_text="A finance officer who has a log in but no salary yet.")
+    anyway = serializers.BooleanField(required=False, write_only=True, help_text="Save it even though it looks like one already on file (409).")
+
+    class Meta(PayrollEmployeeSerializer.Meta):
+        fields = [*PayrollEmployeeSerializer.Meta.fields, "staff_id", "username", "password", "anyway"]
 
 
 class EmployeeListSerializer(PayrollEmployeeSerializer):
     has_payslips = serializers.BooleanField(read_only=True, help_text="Removing them then keeps the record.")
     login = serializers.CharField(source="user.email", default="", read_only=True, help_text="Empty until the office gives them a log in.")
+    login_id = serializers.IntegerField(source="user_id", read_only=True, allow_null=True)
+    login_role = serializers.CharField(source="user.role", default="", read_only=True, help_text="What the log in opens.")
+    login_status = serializers.CharField(source="user.status", default="", read_only=True)
 
     class Meta(PayrollEmployeeSerializer.Meta):
-        fields = [*PayrollEmployeeSerializer.Meta.fields, "has_payslips", "login"]
+        fields = [*PayrollEmployeeSerializer.Meta.fields, "has_payslips", "login", "login_id", "login_role", "login_status"]
 
 
-class EmployeeSubmitSerializer(GovernmentNumbersFields):
+class EmployeeSubmitSerializer(EmployeeLoginSerializer, GovernmentNumbersFields):
     """What the public form sends. It never asks for a salary: the office types that."""
 
     last_name = serializers.CharField(max_length=70)
@@ -50,6 +92,12 @@ class EmployeeSubmitSerializer(GovernmentNumbersFields):
     consent = serializers.BooleanField()
     consent_name = serializers.CharField(max_length=150)
 
+    def validate_username(self, value):
+        value = super().validate_username(value)
+        if selectors.username_waiting(value):
+            raise serializers.ValidationError("That username is already taken. Choose another.")
+        return value
+
     def validate_consent(self, value):
         if not value:
             raise serializers.ValidationError("Agree to the privacy notice to send the form.")
@@ -57,16 +105,18 @@ class EmployeeSubmitSerializer(GovernmentNumbersFields):
 
     def validate(self, data):
         data.pop("consent")
-        data["name"] = full_name(data.pop("first_name"), data.pop("middle_name"), data.pop("last_name"))
+        data["name"] = full_name(data["first_name"], data["middle_name"], data["last_name"])
         return data
 
 
 class EmployeeRegistrationSerializer(serializers.ModelSerializer):
     on_file = serializers.CharField(source="on_file.code", default="", read_only=True, help_text="The ID of an employee with the same name, if any.")
 
+    has_password = serializers.BooleanField(read_only=True, help_text="They chose a password on the form. It is never shown.")
+
     class Meta:
         model = EmployeeRegistration
-        fields = ["id", "number", "name", "position", "phone", "email", "address", "sss_no", "philhealth_no", "pagibig_no", "tin", "consent_name", "created_at", "on_file"]
+        fields = ["id", "number", "name", "first_name", "middle_name", "last_name", "position", "phone", "email", "address", "sss_no", "philhealth_no", "pagibig_no", "tin", "consent_name", "created_at", "on_file", "username", "has_password"]
 
 
 class EmployeeLinkSerializer(serializers.Serializer):

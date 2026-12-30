@@ -16,7 +16,18 @@ class GovernmentNumbers(models.Model):
         abstract = True
 
 
-class Employee(Contact, GovernmentNumbers):
+class NameParts(models.Model):
+    """`name` is built from these and is what every list and payslip shows. Empty on a record saved before the parts were asked for."""
+
+    first_name = models.CharField(max_length=70, blank=True, default="")
+    middle_name = models.CharField(max_length=70, blank=True, default="")
+    last_name = models.CharField(max_length=70, blank=True, default="")
+
+    class Meta:
+        abstract = True
+
+
+class Employee(Contact, NameParts, GovernmentNumbers):
     """Someone the school pays a salary. Not the same as a log in: the office gives one only when it is wanted."""
 
     school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
@@ -39,13 +50,20 @@ class Employee(Contact, GovernmentNumbers):
         ]
 
 
-class EmployeeRegistration(Contact, GovernmentNumbers):
+class EmployeeRegistration(Contact, NameParts, GovernmentNumbers):
     """What an employee sent from the school's online form. Not on file until the office approves it; it is then deleted."""
 
     school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
     number = models.CharField(max_length=6, editable=False)  # six random digits the employee tells the office
     position = models.CharField(max_length=80)
     consent_name = models.CharField(max_length=150)
+    # The log in they chose. Only the hash of the password is stored. Both are empty on a registration sent before the form asked for them.
+    username = models.CharField(max_length=254, blank=True, default="")
+    password = models.CharField(max_length=128, blank=True, default="", editable=False)
+
+    @property
+    def has_password(self):
+        return bool(self.password)
 
     class Meta:
         ordering = ["created_at", "id"]

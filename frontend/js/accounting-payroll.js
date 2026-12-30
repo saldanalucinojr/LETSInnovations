@@ -9,13 +9,40 @@ import { printReport } from "./slip.js";
 import { today } from "./time.js";
 
 /** kit: the helpers of accounting.js. Returns pages shaped like the ones there, and what the bell opens. */
-export function payrollPages({ el, call, table, button, link, iconLink, status, money, plain, count, when, day, has, field, select, methods, formDialog, problem, done, decided, toast, note, isAdmin, business, logo, openLoginSlip, qrButton, route }) {
+export function payrollPages({ el, call, table, button, link, iconLink, status, money, plain, count, when, day, has, field, select, methods, formDialog, problem, done, decided, toast, note, isAdmin, business, logo, qrButton, route, staffForm, passwordForm, passwordField, nameFields, RESET, setStatus, suspendForm }) {
   const people = (n) => (n === 1 ? "1 employee" : `${n} employees`);
 
   /* ---------- employees ---------- */
-  const employeeFields = (e = {}) => [
-    field("Name", { name: "name", required: true, maxlength: 150, value: e.name, placeholder: "Last name, First name Middle name" }),
-    el("div", { class: "two-up" }, field("Position", { name: "position", required: true, maxlength: 80, value: e.position }), field("Monthly salary", { name: "monthly_salary", type: "number", step: "0.01", min: "1", required: true, inputmode: "decimal", value: e.monthly_salary })),
+  const OFFICER = "Finance officer"; // the one position whose log in opens the Accounting System. The server checks it too.
+  const POSITIONS = ["School head", "Principal", "Teacher", "Registrar", "Guidance counselor", "Librarian", "Nurse", "Office staff", "IT staff", "Driver", "Security guard", "Utility worker"];
+  /** A list, and a box for a position that is not on it. Only the admin is offered Finance officer. */
+  function positionField(now = "") {
+    const known = [OFFICER, ...POSITIONS].find((p) => p.toLowerCase() === now.toLowerCase()), chosen = known ?? now;
+    const option = (p) => el("option", { value: p, selected: p === chosen }, p);
+    const typed = el("input", { name: "position", maxlength: 80, value: chosen }), other = el("label", { hidden: true }, "Type the position", typed);
+    const says = el("small", { class: "hint", id: "position-says", "aria-live": "polite" });
+    const list = el("select", { required: true, "aria-describedby": "position-says" }, el("option", { value: "" }, "Choose a position"),
+      (isAdmin() || known === OFFICER) && el("optgroup", { label: "Log in opens the Accounting System" }, option(OFFICER)),
+      el("optgroup", { label: "Log in shows their own payslips only" }, chosen && !known && option(chosen), POSITIONS.map(option), el("option", { value: "other" }, "Other position")));
+    const show = () => {
+      other.hidden = list.value !== "other";
+      typed.required = !other.hidden;
+      says.textContent = !list.value ? "" : list.value === OFFICER ? "Takes payments and handles the books." : "Sees only their own payslips.";
+    };
+    list.addEventListener("change", () => { typed.value = list.value === "other" ? "" : list.value; show(); if (!other.hidden) typed.focus(); });
+    show();
+    return el("div", {}, el("label", {}, "Position", list, says), other);
+  }
+  const loginFields = (username, required = false) => {
+    const pair = el("div", { class: "two-up" }, field("Username", { name: "username", maxlength: 254, value: username, autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "Such as ana.reyes" }), passwordField());
+    if (required) pair.querySelectorAll("input").forEach((i) => { i.required = true; });
+    return pair;
+  };
+  /** login: what to show for their username and password, under the position. */
+  const employeeFields = (e = {}, login = false) => [
+    nameFields(e.staff ?? (e.name ? e : null)),
+    el("div", { class: "two-up" }, e.staff ? field("Position", { name: "position", value: OFFICER, readonly: true }) : positionField(e.position), field("Monthly salary", { name: "monthly_salary", type: "number", step: "0.01", min: "1", required: true, inputmode: "decimal", value: e.monthly_salary })),
+    login,
     el("label", { class: "acc-check" }, el("input", { type: "checkbox", name: "minimum_wage", checked: e.minimum_wage }), "Minimum wage earner, so no tax is taken from the salary"),
     el("div", { class: "two-up" }, field("SSS number (optional)", { name: "sss_no", maxlength: 20, value: e.sss_no, inputmode: "numeric" }), field("PhilHealth number (optional)", { name: "philhealth_no", maxlength: 20, value: e.philhealth_no, inputmode: "numeric" })),
     el("div", { class: "two-up" }, field("Pag-IBIG number (optional)", { name: "pagibig_no", maxlength: 20, value: e.pagibig_no, inputmode: "numeric" }), field("TIN (optional)", { name: "tin", maxlength: 20, value: e.tin, inputmode: "numeric" })),
@@ -23,16 +50,25 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
     field("Address (optional)", { name: "address", maxlength: 300, value: e.address }),
   ];
   const typed = (values) => ({ ...values, minimum_wage: "minimum_wage" in values }); // an empty box is not in the form data
+  const NEW_LOGIN = "Tell them the username and password. At the first log in they choose their own password. If they will not log in, leave both blank. A finance officer needs both.";
   const employeeForm = (e) => formDialog(e ? `Edit ${inOrder(e.name)}` : "Add employee", [
-    e && note("A new salary changes the payrolls that are still drafts. Approved payslips stay as they are."), employeeFields(e),
+    e && note("A new salary changes the payrolls that are still drafts. Approved payslips stay as they are."), employeeFields(e, !e && [loginFields(), note(NEW_LOGIN)]),
   ], e ? "Save" : "Add employee", async (values) => {
     const saved = await call(e ? "PATCH" : "POST", e ? `employees/${e.id}/` : "employees/", typed(values));
+    await done(`${inOrder(saved.name)} saved`);
+    if (e && !e.login && saved.position === OFFICER && e.position !== OFFICER) loginForm(saved); // cannot work without one
+  }, { wide: true });
+  /** Puts a finance officer who only has a log in on the payroll. They keep that log in. */
+  const salaryForm = (u) => formDialog(`Add a salary for ${inOrder(u.name)}`, [note("They join the next payroll and keep the log in they have."), employeeFields({ staff: u, phone: u.contact_number })], "Add salary", async (values) => {
+    const saved = await call("POST", "employees/", { ...typed(values), staff_id: u.id });
     await done(`${inOrder(saved.name)} saved`);
   }, { wide: true });
   /** The details as the employee typed them. The office checks them and sets the salary. */
   const checkEmployee = (w) => formDialog(`Employee registration ${w.number}`, [
     w.on_file && el("p", { class: "acc-warn" }, `An employee with this name is already on file, ${w.on_file}. Add this one only if it is another person.`),
-    el("p", {}, "Check the details with the employee, then type the monthly salary."), employeeFields(w),
+    el("p", {}, "Check the details with the employee, then type the monthly salary."),
+    employeeFields(w, w.has_password ? [field("Username", { name: "username", required: true, maxlength: 254, value: w.username, autocomplete: "off", autocapitalize: "none", spellcheck: "false" }), note("They chose their own password on the form. They can log in once you add them.")]
+      : [loginFields(w.username), note(NEW_LOGIN)]),
     note(`${w.consent_name} agreed to the privacy notice on ${when(w.created_at)}.`),
   ], "Add employee", async (values) => {
     const added = await call("POST", `employee-registrations/${w.id}/approve/`, typed(values));
@@ -42,19 +78,21 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
     await call("POST", `employee-registrations/${w.id}/remove/`);
     await decided(`Registration ${w.number} removed`);
   }, { danger: true, mark: "trash" });
-  const loginForm = (e) => formDialog(e.login ? `Reset password for ${inOrder(e.name)}?` : `Give ${inOrder(e.name)} a log in?`, [
-    el("p", {}, e.login ? `They log in as ${e.login}. They are logged out everywhere and get a new temporary password. Their old one stops working.`
+  /** Whether their log in opens, or would open, the whole system. */
+  const opens = (e) => (e.login ? e.login_role : e.position) === OFFICER;
+  const loginForm = (e) => formDialog(e.login ? `Reset password for ${inOrder(e.name)}` : `Give ${inOrder(e.name)} a log in`, [
+    el("p", {}, e.login ? RESET : opens(e) ? "They can then take payments and handle the books: everything in the Accounting System except approving payrolls, finance officers and the school details."
       : "They can then see their own payslips, with their salary and every deduction. They see nothing else and cannot change anything."),
-  ], e.login ? "Reset password" : "Give log in", async () => {
-    const given = await call("POST", `employees/${e.id}/login/`);
-    await done(e.login ? `New password for ${inOrder(e.name)}` : `${inOrder(e.name)} can log in`);
-    openLoginSlip(e.login ? `New password for ${inOrder(e.name)}` : `Log in for ${inOrder(e.name)}`, given, "the employee");
+    loginFields(e.login, true), !e.login && note("Tell them the username and password. At the first log in they choose their own password."),
+  ], e.login ? "Reset password" : "Give log in", async (values) => {
+    await call("POST", `employees/${e.id}/login/`, values);
+    await done(e.login ? `New password for ${inOrder(e.name)} saved` : `${inOrder(e.name)} can log in`);
   });
   const removeForm = (e) => formDialog(`Remove ${inOrder(e.name)}?`, [
     e.has_payslips ? [el("p", {}, "They become inactive and are left out of new payrolls. Their payslips stay in your records."), el("p", {}, "They stay in any payroll that is still a draft until you take them out. To make them active again, set Show to Inactive.")]
-      : el("p", {}, "They have no payslips, so their details are deleted. This cannot be undone."),
-    e.login && el("p", {}, "Their log in is deleted too, so give them a copy of their payslips first."),
-  ], "Remove", async () => { await call("DELETE", `employees/${e.id}/`); await done(`${inOrder(e.name)} ${e.has_payslips ? "is now inactive" : "removed"}`); }, { danger: true });
+      : el("p", {}, opens(e) ? "Their details and log in are deleted. This cannot be undone. If receipts or other records carry their name, they become inactive instead and can no longer log in." : "They have no payslips, so their details are deleted. This cannot be undone."),
+    e.login && (e.has_payslips || !opens(e)) && el("p", {}, opens(e) ? "They can no longer log in." : "Their log in is deleted too, so give them a copy of their payslips first."),
+  ], "Remove", async () => { const { kept } = await call("DELETE", `employees/${e.id}/`); await done(`${inOrder(e.name)} ${kept ? "is now inactive" : "removed"}`); }, { danger: true });
   const bringBack = async (e) => {
     try { await call("POST", `employees/${e.id}/restore/`); await done(`${inOrder(e.name)} is active again`); } catch (err) { toast(problem(err)); }
   };
@@ -63,28 +101,38 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
   const shown = { which: "", text: "" }; // kept while moving between pages
   async function employees() {
     const [rows, gone, waiting] = await Promise.all([call("GET", "employees/"), call("GET", "employees/?removed=1"), call("GET", "employee-registrations/")]), list = el("div");
+    const [staff, events] = isAdmin() ? await Promise.all([call("GET", "staff/"), call("GET", "activity/")]) : [[], []]; // for the admin only
+    const onFile = new Set([...rows, ...gone].map((e) => e.login_id));
+    const active = [...rows, ...staff.filter((u) => !onFile.has(u.id)).map((u) => ({ staff: u, name: u.name, position: OFFICER, phone: u.contact_number, login: u.email, login_id: u.id, login_role: OFFICER, login_status: u.status }))]
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const suspend = (e) => (e.login_status === "Suspended" ? iconLink("play", "Reactivate", () => setStatus({ id: e.login_id, name: e.name }, "Active").catch((err) => toast(problem(err))), e.name)
+      : iconLink("ban", "Suspend log in", () => suspendForm({ id: e.login_id, name: e.name }), e.name, true));
+    const acts = (e) => (e.staff ? [iconLink("edit", "Edit", () => staffForm(e.staff), e.name), iconLink("wallet", "Add salary", () => salaryForm(e.staff), e.name), iconLink("key", "Reset password", () => passwordForm(e.staff), `for ${e.name}`), suspend(e)]
+      : [iconLink("edit", "Edit", () => employeeForm(e), e.name), ...(opens(e) && !isAdmin() ? [] : [ // only the admin decides about a finance officer
+        iconLink(e.login ? "key" : "userplus", e.login ? "Reset password" : "Give log in", () => loginForm(e), `${e.login ? "for" : "to"} ${e.name}`), e.login && opens(e) && suspend(e), iconLink("trash", "Remove", () => removeForm(e), e.name, true)])]);
+    const access = (e) => (!e.login ? "None" : [opens(e) ? "Accounting System" : "Own payslips", el("span", { class: "u-email" }, [!e.staff && e.login, e.login_status === "Suspended" ? "Suspended" : e.login_status === "Invited" && "Not logged in yet"].filter(Boolean).join(", "))]);
     const which = el("select", {}, [["", "Active"], ["Inactive", "Inactive"]].map(([v, t]) => el("option", { value: v, selected: shown.which === v }, t)));
     const find = el("input", { type: "search", placeholder: "Name, ID, position or phone", value: shown.text });
     const show = () => {
       Object.assign(shown, { which: which.value, text: find.value });
-      const removed = !!which.value, from = removed ? gone : rows;
+      const removed = !!which.value, from = removed ? gone : active;
       list.replaceChildren(table([
-        ["Name", (e) => [el("span", { class: "u-name" }, e.name), el("span", { class: "u-email" }, e.code)]], ["Position", (e) => e.position],
-        ["Phone", (e) => e.phone || "None"], ["Government numbers", (e) => (missing(e).length ? `Missing ${missing(e).join(", ")}` : "Complete")],
-        ["Monthly salary", (e) => [money(e.monthly_salary), e.minimum_wage && el("span", { class: "u-email" }, "Minimum wage")], true],
-        ["", (e) => el("div", { class: "row-actions" }, removed ? link("Make active", () => bringBack(e), e.name) : [iconLink("edit", "Edit", () => employeeForm(e), e.name),
-          iconLink(e.login ? "key" : "userplus", e.login ? "Reset password" : "Give log in", () => loginForm(e), `${e.login ? "for" : "to"} ${e.name}`), iconLink("trash", "Remove", () => removeForm(e), e.name, true)])],
+        ["Name", (e) => [el("span", { class: "u-name" }, e.name), el("span", { class: "u-email" }, e.code ?? e.login)]], ["Position", (e) => e.position], ["Log in opens", access],
+        ["Phone", (e) => e.phone || "None"], ["Government numbers", (e) => (e.staff ? "Not on the payroll" : missing(e).length ? `Missing ${missing(e).join(", ")}` : "Complete")],
+        ["Monthly salary", (e) => e.staff ? "Not set" : [money(e.monthly_salary), e.minimum_wage && el("span", { class: "u-email" }, "Minimum wage")], true],
+        ["", (e) => el("div", { class: "row-actions" }, removed ? (isAdmin() || !opens(e)) && link("Make active", () => bringBack(e), e.name) : acts(e))],
       ], from.filter((e) => has(find.value, e.name, e.code, e.position, e.phone, e.email)), from.length ? "Nobody matches your search." : removed ? "No inactive employees. Someone you remove who has payslips is listed here." : "No active employees. Show the QR code so they register themselves, or add them one by one."));
     };
     which.addEventListener("change", show); find.addEventListener("input", show);
     show();
-    return { subtitle: "The people you pay a salary, and the log in each uses to see their payslips.", actions: [qrButton(), button("Add employee", () => employeeForm())],
+    return { subtitle: "Everyone who works at the school, their position, and what their log in opens.", actions: [qrButton(), button("Add employee", () => employeeForm())],
       body: [el("section", { class: "acc-block acc-waiting", "aria-label": "Employee registrations" }, el("div", { class: "acc-waiting-head" }, el("h2", {}, waiting.length ? `${count(waiting.length, "employee registration")} to check` : "No employee registrations to check"), link("Look for new ones", route)),
         !!waiting.length && table([
           ["No.", (w) => el("strong", {}, w.number)], ["Name", (w) => el("span", { class: "u-name" }, w.name)], ["Position", (w) => w.position], ["Phone", (w) => w.phone], ["Sent", (w) => when(w.created_at)],
           ["", (w) => el("div", { class: "row-actions" }, iconLink("check", "Check and add", () => checkEmployee(w), w.name), iconLink("trash", "Remove", () => dropRegistration(w), w.name, true))],
         ], waiting, "")),
-        el("div", { class: "acc-filters" }, el("label", {}, "Show", which), el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
+        el("div", { class: "acc-filters" }, el("label", {}, "Show", which), el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list),
+        isAdmin() && el("section", { class: "acc-block acc-log" }, el("h2", {}, "Recent activity"), events.length ? el("ul", { class: "acc-todo" }, events.map((e) => el("li", {}, e.text, el("small", {}, when(e.created_at))))) : note("Voids and employee changes show here."))] };
   }
 
   /* ---------- payroll ---------- */

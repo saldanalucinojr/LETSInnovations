@@ -8,7 +8,7 @@ from accounting.tests import API, AccountingTestCase
 from accounts.models import AuditEvent, User
 from accounts.tests import make_user
 from payroll import rates
-from payroll.models import Employee, Payroll, Payslip
+from payroll.models import Employee, EmployeeRegistration, Payroll, Payslip
 from schools.models import School
 
 
@@ -46,7 +46,7 @@ class PayrollTestCase(AccountingTestCase):
         self.their_officer = self.client_for(make_user("fin@far.example", self.other, "Finance officer"))
 
     def hire(self, name="Reyes, Ana", salary="30000", client=None, **data):
-        r = self.post(client or self.officer, "employees", name=name, position="Teacher", monthly_salary=salary, **data)
+        r = self.post(client or self.officer, "employees", **{"name": name, "position": "Teacher", "monthly_salary": salary, **data})
         self.assertEqual(r.status_code, 201, r.content)
         return r.json()
 
@@ -59,8 +59,11 @@ class PayrollTestCase(AccountingTestCase):
     def finalize(self, payroll, client=None, **data):
         return self.post(client or self.mine, f"payrolls/{payroll['id']}/finalize", seen=payroll["updated_at"], **data)
 
-    def employee_client(self, employee):
-        self.post(self.officer, f"employees/{employee['id']}/login")
+    def give(self, employee, client=None, username=None, password="typed-by-office-1"):
+        return self.post(client or self.officer, f"employees/{employee['id']}/login", username=username or employee["code"], password=password)
+
+    def employee_client(self, employee, by=None):
+        self.give(employee, by)
         user = User.objects.get(payroll_employee=employee["id"])
         user.must_change_password = False
         user.save()
@@ -193,9 +196,8 @@ class EmployeeTests(PayrollTestCase):
 
     def test_an_employee_logs_in_and_sees_only_their_own_final_payslips(self):
         ana, ben = self.hire(), self.hire("Cruz, Ben", "90000")
-        given = self.post(self.officer, f"employees/{ana['id']}/login").json()
-        self.assertEqual(given["email"], "emp-0001")
-        login = APIClient().post("/api/v1/auth/login/", {"email": "EMP-0001", "password": given["temporary_password"]}, format="json")
+        self.assertEqual(self.give(ana).status_code, 204)
+        login = APIClient().post("/api/v1/auth/login/", {"email": "EMP-0001", "password": "typed-by-office-1"}, format="json")
         self.assertEqual((login.status_code, login.json()["role"], login.json()["must_change_password"]), (200, "Employee", True))
         client = self.employee_client(ana)
         p = self.prepare().json()
@@ -214,7 +216,7 @@ class EmployeeTests(PayrollTestCase):
 
     def test_removing_keeps_payslips_and_deletes_the_log_in(self):
         ana, ben = self.hire(), self.hire("Cruz, Ben")
-        self.post(self.officer, f"employees/{ana['id']}/login")
+        self.give(ana)
         p = self.prepare().json()
         self.officer.delete(f"{API}payslips/{next(s['id'] for s in p['payslips'] if s['name'] == 'Cruz, Ben')}/")
         self.assertEqual([self.officer.delete(f"{API}employees/{e['id']}/").json()["kept"] for e in (ana, ben)], [True, False])
@@ -223,6 +225,67 @@ class EmployeeTests(PayrollTestCase):
         self.assertEqual([e["name"] for e in self.officer.get(f"{API}employees/?removed=1").json()], ["Reyes, Ana"])
         self.assertEqual(self.post(self.officer, f"employees/{ana['id']}/restore").status_code, 200)
         self.assertEqual(len(self.officer.get(f"{API}employees/").json()), 1)
+
+    def test_the_position_finance_officer_opens_the_system_and_only_the_admin_gives_it(self):
+        ana = self.hire()
+        for made in (self.post(self.officer, "employees", name="X, Y", position="finance OFFICER", monthly_salary="1"),
+                     self.officer.patch(f"{API}employees/{ana['id']}/", {"position": "Finance officer"}, format="json")):
+            self.assertEqual(made.status_code, 400)
+        self.give(ana)
+        login = lambda: User.objects.get(payroll_employee=ana["id"])
+        for position in ("finance officer", "Teacher", "Finance officer"):
+            self.assertEqual(self.mine.patch(f"{API}employees/{ana['id']}/", {"position": position}, format="json").status_code, 200)
+            self.assertEqual(login().role, "Employee" if position == "Teacher" else "Finance officer")
+        # another finance officer edits the salary, but never takes over, removes or demotes
+        self.assertEqual(self.officer.patch(f"{API}employees/{ana['id']}/", {"monthly_salary": "31000"}, format="json").status_code, 200)
+        self.assertEqual(self.officer.patch(f"{API}employees/{ana['id']}/", {"position": "Guard"}, format="json").status_code, 400)
+        self.assertEqual((self.give(ana).status_code, self.officer.delete(f"{API}employees/{ana['id']}/").status_code), (400, 400))
+        self.assertEqual(self.give(ana, self.mine).status_code, 204)
+        User.objects.filter(pk=login().pk).update(must_change_password=False)
+        self.assertEqual(self.client_for(login()).get(f"{API}summary/").status_code, 200)
+
+    def test_the_office_types_the_username_and_password(self):
+        log_in = lambda name, pw: APIClient().post("/api/v1/auth/login/", {"email": name, "password": pw}, format="json")
+        new = {"name": "Cruz, Ben", "position": "Guard", "monthly_salary": "15000"}
+        for bad in ({"username": "ben.cruz"}, {"password": "typed-by-office-1"}, {"username": "ben.cruz", "password": "short"}, {"username": "b c", "password": "typed-by-office-1"},
+                    {"username": "FIN@far.example", "password": "typed-by-office-1"}):  # the last one is a user of another school
+            self.assertEqual(self.post(self.officer, "employees", **new, **bad).status_code, 400, bad)
+        self.assertEqual(self.post(self.mine, "employees", **{**new, "position": "Finance officer"}).status_code, 400)  # needs a log in to work
+        self.assertFalse(Employee.objects.exists())
+        ben = self.hire(**new, username="Ben.Cruz", password="typed-by-office-1")
+        self.assertNotIn("password", ben)
+        self.assertEqual(log_in("ben.cruz", "typed-by-office-1").json()["must_change_password"], True)
+        self.assertEqual(self.give(ben, username="fin@shop.example").status_code, 400)
+        self.assertEqual(self.give(ben, username="ben", password="typed-by-office-2").status_code, 204)
+        self.assertEqual([log_in(*pair).status_code for pair in (("ben.cruz", "typed-by-office-1"), ("ben", "typed-by-office-1"), ("ben", "typed-by-office-2"))], [401, 401, 200])
+
+    def test_a_second_employee_of_the_same_name_gets_a_warning(self):
+        ana = self.hire()
+        again = {"last_name": "reyes", "first_name": "Ana", "position": "Guard", "monthly_salary": "15000", "username": "ana.2", "password": "typed-by-office-1"}
+        r = self.post(self.officer, "employees", **again)
+        self.assertEqual((r.status_code, "EMP-0001" in r.json()["detail"], Employee.objects.count()), (409, True, 1))
+        self.prepare()
+        self.officer.delete(f"{API}employees/{ana['id']}/")
+        self.assertIn("not active", self.post(self.officer, "employees", **again).json()["detail"])
+        self.assertEqual(self.post(self.officer, "employees", **again, anyway=True).status_code, 201)
+
+    def test_removing_a_finance_officer_with_records_suspends_the_log_in(self):
+        ben = self.hire("Cruz, Ben", client=self.mine, position="Finance officer", username="ben.cruz", password="typed-by-office-1")
+        client = self.employee_client(ben, self.mine)
+        self.prepare(client=client)  # its payroll keeps who made it
+        self.assertTrue(self.mine.delete(f"{API}employees/{ben['id']}/").json()["kept"])
+        [e] = self.mine.get(f"{API}employees/?removed=1").json()
+        self.assertEqual((e["login_status"], client.get(f"{API}summary/").status_code in (401, 403)), ("Suspended", True))
+        self.assertEqual(self.post(self.officer, f"employees/{ben['id']}/restore").status_code, 400)
+        self.assertEqual(self.post(self.mine, f"employees/{ben['id']}/restore").status_code, 200)
+        self.assertNotEqual(self.mine.get(f"{API}employees/").json()[0]["login_status"], "Suspended")
+
+    def test_a_finance_officer_who_has_a_log_in_gets_a_salary(self):
+        staff, theirs = (User.objects.get(email=e).pk for e in ("fin@shop.example", "fin@far.example"))
+        add = lambda client, pk: self.post(client, "employees", name="Lim, Fe", position="Finance officer", monthly_salary="20000", staff_id=pk).status_code
+        self.assertEqual([add(self.officer, staff), add(self.mine, theirs), add(self.mine, staff), add(self.mine, staff)], [400, 404, 201, 400])
+        [e] = self.mine.get(f"{API}employees/").json()
+        self.assertEqual((e["login_id"], e["login"], e["login_role"], User.objects.get(pk=staff).name), (staff, "fin@shop.example", "Finance officer", "Lim, Fe"))
 
     def test_one_school_never_reaches_another(self):
         ana = self.hire()
@@ -246,10 +309,10 @@ class EmployeeRegistrationTests(PayrollTestCase):
     def send(self, **data):
         return self.post(APIClient(), f"register-employee/{self.shop.slug}", **{
             "last_name": "Reyes", "first_name": "Ana", "position": "Teacher", "phone": "0917 123 4567", "address": "1 Rizal St, Pasig", "sss_no": "34-1234567-8",
-            "consent": True, "consent_name": "Ana Reyes", **data})
+            "username": "ana.reyes", "password": "chosen-by-ana-1", "consent": True, "consent_name": "Ana Reyes", **data})
 
     def approve(self, w, client=None, **changes):
-        data = {k: w[k] for k in ("name", "position", "phone", "email", "address", "sss_no", "philhealth_no", "pagibig_no", "tin")}
+        data = {k: w[k] for k in ("last_name", "first_name", "middle_name", "position", "phone", "email", "address", "sss_no", "philhealth_no", "pagibig_no", "tin")}
         return self.post(client or self.officer, f"employee-registrations/{w['id']}/approve", **{**data, "monthly_salary": "25000", **changes})
 
     def waiting(self, client=None):
@@ -265,11 +328,42 @@ class EmployeeRegistrationTests(PayrollTestCase):
         e = Employee.objects.get()
         self.assertEqual((e.code, e.monthly_salary, e.sss_no, e.consent_name), ("EMP-0001", D("25000"), "34-1234567-8", "Ana Reyes"))
         self.assertEqual((self.waiting(), self.approve(w).status_code), ([], 400))
-        self.send()
+        self.assertEqual(self.send().status_code, 201)  # no log in was made from the first one, so the username is free
         self.assertEqual(self.waiting()[0]["on_file"], "EMP-0001")
 
+    def test_the_three_name_parts_are_kept_as_typed(self):
+        self.send(first_name="Ana Marie", middle_name="Dela Cruz")
+        [w] = self.waiting()
+        parts = ("Reyes, Ana Marie Dela Cruz", "Ana Marie", "Dela Cruz", "Reyes")
+        keys = ("name", "first_name", "middle_name", "last_name")
+        self.assertEqual(tuple(w[k] for k in keys), parts)
+        added = self.approve(w).json()
+        self.assertEqual(tuple(added[k] for k in keys), parts)
+        edit = lambda **data: self.officer.patch(f"{API}employees/{added['id']}/", data, format="json")
+        e = edit(last_name="Santos", first_name="Ana Marie", middle_name="").json()
+        self.assertEqual(tuple(e[k] for k in keys), ("Santos, Ana Marie", "Ana Marie", "", "Santos"))
+        self.assertEqual([edit(last_name="Santos").status_code, edit(last_name="", first_name="Ana").status_code], [400, 400])
+        self.assertEqual(edit(phone="0917 000 1111").json()["name"], "Santos, Ana Marie")
+        self.assertEqual(self.post(self.officer, "employees", position="Guard", monthly_salary="1").status_code, 400)
+
+    def test_they_log_in_with_what_they_typed_on_the_form(self):
+        self.send()
+        [w] = self.waiting()
+        self.assertEqual((w["username"], w["has_password"], "password" in w), ("ana.reyes", True, False))
+        self.assertNotIn("chosen-by-ana-1", EmployeeRegistration.objects.get().password)
+        log_in = lambda: APIClient().post("/api/v1/auth/login/", {"email": "ana.reyes", "password": "chosen-by-ana-1"}, format="json")
+        self.assertEqual(log_in().status_code, 401)  # not before the school adds them
+        self.assertEqual(self.approve(w, username="fin@far.example").status_code, 400)
+        self.assertEqual(self.approve(w, username="ana.reyes").status_code, 201)
+        self.assertEqual((log_in().json()["role"], log_in().json()["must_change_password"]), ("Employee", False))
+        self.assertEqual(self.send().status_code, 400)  # taken now
+
+    def test_two_registrations_cannot_wait_with_one_username(self):
+        self.send()
+        self.assertEqual([self.send(username=u).status_code for u in ("ANA.reyes", "", "ana.reyes2")], [400, 400, 201])
+
     def test_the_form_refuses_what_is_missing_or_wrong(self):
-        for bad in ({"last_name": ""}, {"position": ""}, {"phone": "call me"}, {"sss_no": "123"}, {"consent": False}, {"consent_name": ""}, {"address": ""}):
+        for bad in ({"last_name": ""}, {"position": ""}, {"phone": "call me"}, {"sss_no": "123"}, {"consent": False}, {"consent_name": ""}, {"address": ""}, {"password": "short"}, {"password": ""}):
             self.assertEqual(self.send(**bad).status_code, 400, bad)
         self.assertEqual(self.send(website="http://spam.example").status_code, 201)  # a bot is not told
         self.assertEqual(self.waiting(), [])

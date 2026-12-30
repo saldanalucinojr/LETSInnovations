@@ -145,9 +145,9 @@ def create_school_user(*, actor, name, email, school, role, password=None, **det
 
 
 @transaction.atomic
-def reset_user_password(*, actor, user):
-    """Give a school user a new random password, make them replace it at next log in, and end their sessions."""
-    temporary = _temporary_password(user.role, user.last_name or user.name)
+def reset_user_password(*, actor, user, password=None):
+    """Give a school user a new password, random unless one was typed, make them replace it at next log in, and end their sessions."""
+    temporary = password or _temporary_password(user.role, user.last_name or user.name)
     user.set_password(temporary)
     user.must_change_password = True
     user.save(update_fields=["password", "must_change_password"])

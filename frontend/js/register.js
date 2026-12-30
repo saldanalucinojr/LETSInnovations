@@ -4,6 +4,7 @@
 import { api, ApiError } from "./api.js";
 import { addCancel, message, sendProblem } from "./enroll-page.js";
 import { GRADES } from "./grades.js";
+import { addPasswordEye } from "./password-eye.js";
 import { $, el } from "./portal-kit.js";
 import "./dialogs.js"; // draggable windows
 
@@ -36,6 +37,11 @@ const EMPLOYEE = [
     { name: "email", label: "Email", type: "email", max: 254 },
     { name: "address", label: "Home address", max: 300, required: true, wide: true },
   ]],
+  ["Your log in", [
+    { name: "username", label: "Username", max: 254, required: true, hint: "At least 3 letters or numbers, such as ana.reyes. Your email also works" },
+    { name: "password", label: "Password", type: "password", max: 256, required: true, hint: "At least 10 characters, not only numbers" },
+    { name: "password2", label: "Type the password again", type: "password", max: 256, required: true },
+  ]],
   ["Government numbers", [
     { name: "sss_no", label: "SSS number", max: 20, inputmode: "numeric", hint: "10 digits" },
     { name: "philhealth_no", label: "PhilHealth number", max: 20, inputmode: "numeric", hint: "12 digits" },
@@ -46,7 +52,7 @@ const EMPLOYEE = [
 const WORDS = employee ? {
   title: "Employee registration", who: "Employee", again: "Register another employee",
   consent: (school) => `I am the person named in this form. I agree that ${school} may collect and use the information in it for its employee and payroll records.`,
-  sent: "Show this number at the school's office, or take a screenshot of it. The office uses it to find your registration.", closed: "Go to the school's office. They can add you.",
+  sent: "Show this number at the school's office, or take a screenshot of it. The office uses it to find your registration. You can log in with the username and password you typed once the school adds you.", closed: "Go to the school's office. They can add you.",
 } : {
   title: "Student registration", who: "Student", again: "Register another student",
   consent: (school) => `I am the student's parent or guardian, or the student and at least 18 years old. I agree that ${school} may collect and use the information in this form for its student and payment records.`,
@@ -58,12 +64,14 @@ let school = "";
 function field(f) {
   const id = `en-${f.name}`, hint = f.hint && el("small", { class: "hint", id: `${id}-hint` }, f.hint);
   const input = f.options ? el("select", { id }, el("option", { value: "" }, "Choose"), ...f.options.map((o) => el("option", { value: o }, o)))
-    : el("input", { id, type: f.type ?? "text", maxlength: f.max, inputmode: f.inputmode, autocomplete: "off" });
+    : el("input", { id, type: f.type ?? "text", maxlength: f.max, inputmode: f.inputmode, autocomplete: f.type === "password" ? "new-password" : "off", autocapitalize: f.name === "username" ? "none" : null });
   input.required = !!f.required;
   if (hint) input.setAttribute("aria-describedby", hint.id);
   input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
   inputs[f.name] = input;
-  return (labels[f.name] = el("label", { for: id, class: f.wide ? "wide" : null }, el("span", {}, f.label, el("small", { hidden: input.required }, " (optional)")), input, hint || ""));
+  labels[f.name] = el("label", { for: id, class: f.wide ? "wide" : null }, el("span", {}, f.label, el("small", { hidden: input.required }, " (optional)")), input, hint || "");
+  if (f.type === "password") addPasswordEye(input);
+  return labels[f.name];
 }
 
 function point(name) {
@@ -77,7 +85,11 @@ function check() {
   if (inputs.lrn) inputs.lrn.value = inputs.lrn.value.replace(/[\s-]/g, ""); // often copied with spaces or dashes
   const wrong = ([k, i]) => (i.required && !i.value.trim()) || !i.validity.valid || (k === "lrn" && i.value && !/^\d{12}$/.test(i.value));
   const [name, input] = Object.entries(inputs).find(wrong) ?? [];
-  if (!name) return "";
+  if (!name) {
+    if (inputs.password && inputs.password.value.length < 10) { point("password"); return "Use a password of at least 10 characters."; }
+    if (inputs.password && inputs.password.value !== inputs.password2.value) { point("password2"); return "The two passwords do not match. Type the same password in both boxes."; }
+    return "";
+  }
   point(name);
   if (name === "lrn") return "Enter the LRN. It has 12 digits and is on the report card.";
   return `${input.value.trim() ? "Check" : "Fill in"} this field: ${name === "guardian_name" ? "Parent or guardian's full name" : labels[name].querySelector("span").firstChild.textContent}.`;
@@ -107,7 +119,7 @@ $("en-form").addEventListener("submit", async (e) => {
   button.textContent = "Sending";
   let sent;
   try {
-    sent = await api("POST", path, { ...Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()])), consent: true, consent_name: name.value.trim(), website: $("en-website").value });
+    sent = await api("POST", path, { ...Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, k.startsWith("password") ? i.value : i.value.trim()])), password2: undefined, consent: true, consent_name: name.value.trim(), website: $("en-website").value });
   } catch (x) {
     button.disabled = false;
     button.textContent = "Send registration";

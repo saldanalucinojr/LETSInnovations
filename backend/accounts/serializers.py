@@ -34,6 +34,21 @@ class LoginIdField(serializers.CharField):
         return value
 
 
+class NewPasswordField(serializers.CharField):
+    """A password someone types for a log in. Never sent back."""
+
+    def __init__(self, **kwargs):
+        super().__init__(max_length=256, trim_whitespace=False, write_only=True, **kwargs)
+
+    def to_internal_value(self, data):
+        value = super().to_internal_value(data)
+        try:
+            validate_password(value)
+        except DjangoValidationError as e:
+            raise serializers.ValidationError(list(e.messages))
+        return value
+
+
 class PasswordChangeSerializer(serializers.Serializer):
     password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
     current_password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True, required=False)  # not needed at the first log in

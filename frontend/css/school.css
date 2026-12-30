@@ -107,6 +107,11 @@ html[data-theme="dark"] .notice { background: #2e2a18; border-color: #5b4d1c; co
 .row-actions .btn.ico:hover::after, .row-actions .btn.ico:focus-visible::after { opacity: 1; transform: none; }
 .row-actions .btn.ico:disabled { opacity: .4; }
 @media (prefers-reduced-motion: reduce) { .row-actions .btn.ico::after { transition: none; } }
+@media (hover: none) { /* no pointer, no tooltip: the word sits under the icon */
+  .row-actions:has(.btn.ico) { flex-wrap: wrap; }
+  .row-actions .btn.ico { width: auto; min-width: 48px; height: auto; min-height: 48px; gap: .2rem; padding: .3rem .45rem; }
+  .row-actions .btn.ico::after { position: static; padding: 0; background: none; color: inherit; opacity: 1; transform: none; }
+}
 
 /* Academics */
 #view-academics .panel-head { flex-wrap: wrap; align-items: center; }

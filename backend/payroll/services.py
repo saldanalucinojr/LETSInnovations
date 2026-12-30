@@ -1,12 +1,15 @@
 from calendar import monthrange
 from datetime import date, timedelta
 
+from django.contrib.auth.hashers import make_password
 from django.db import transaction
+from django.db.models import ProtectedError
 from django.utils import timezone
 
 from accounting.models import Expense, ExpensePayment
-from accounting.services import LIMIT, RuleBroken, name_logins, next_number, create_expense, update_contact
-from accounts import roles, selectors as account_selectors, services as account_services
+from accounting.services import LIMIT, RuleBroken, name_logins, next_number, create_expense, update_contact, warn_of_namesake
+from accounts import roles, services as account_services
+from accounts.models import User
 from accounts.services import record_event
 from enrollment.services import MAX_PENDING, new_transaction_no
 from schools.models import School
@@ -21,23 +24,64 @@ def _lock_school(school_id):
 
 
 # ---------- employees ----------
+def _only_admin(user):
+    if user.role != roles.ACCOUNTING_ADMIN:
+        raise RuleBroken("Only the Accounting admin can do this for a finance officer.")
+
+
+def _is_officer(employee):
+    """Whether their log in opens, or would open, the whole Accounting System."""
+    return (employee.user.role if employee.user else employee.position) == roles.FINANCE_OFFICER
+
+
 @transaction.atomic
-def create_employee(school, **data):
+def create_employee(user, *, staff=None, username="", password="", password_hash="", warn=False, **data):
+    """username and password make their log in. password_hash is one they chose themselves, so they need not replace it.
+    staff is a finance officer who already has a log in and now gets a salary too. They must already be known to
+    belong to the user's school. warn: raise LooksDuplicate when the name is already on file."""
+    school = user.school
+    if staff or data["position"] == roles.FINANCE_OFFICER:
+        _only_admin(user)
+        if not staff and not username:
+            raise RuleBroken("Type a username and password. A finance officer needs them to work.")
+    if bool(username) != bool(password or password_hash):
+        raise RuleBroken("Type both the username and the password, or leave both blank.")
     _lock_school(school.pk)  # two people cannot take the same ID
+    if staff:
+        if Employee.objects.filter(user=staff).exists():
+            raise RuleBroken("This finance officer already has a salary.")
+        data |= {"user": staff, "position": roles.FINANCE_OFFICER}
+    if warn:
+        warn_of_namesake(Employee.objects.filter(school=school), data["name"], "An employee")
     taken = set(Employee.objects.filter(school=school).values_list("code", flat=True))
     n = len(taken) + 1
     while f"EMP-{n:04d}" in taken:
         n += 1
-    return Employee.objects.create(school=school, code=f"EMP-{n:04d}", **data)
+    employee = Employee.objects.create(school=school, code=f"EMP-{n:04d}", **data)
+    name_logins([employee])
+    if username:
+        _make_login(user, employee, username, password)
+        if password_hash and not password:
+            employee.user.password, employee.user.must_change_password = password_hash, False
+            employee.user.save(update_fields=["password", "must_change_password"])
+    return employee
 
 
 @transaction.atomic
 def update_employee(user, employee, **data):
-    """employee must already be known to belong to the user's school. A new salary also changes the drafts they are in."""
+    """employee must already be known to belong to the user's school. A new salary also changes the drafts they are in.
+    Becoming a finance officer, or no longer being one, changes what their log in opens."""
     _lock_school(user.school_id)
     old = Employee.objects.get(pk=employee.pk)
+    officer = data.get("position", old.position) == roles.FINANCE_OFFICER
+    moved = officer != (old.position == roles.FINANCE_OFFICER)
+    if moved:
+        _only_admin(user)
     update_contact(employee, **data)
     name_logins([employee])
+    if moved and employee.user:  # only a finance officer can be suspended, so nobody else may stay so
+        change = {"role": roles.FINANCE_OFFICER} if officer else {"role": roles.EMPLOYEE, "status": User.Status.ACTIVE}
+        account_services.update_user_in_own_school(actor=user, user=employee.user, data=change)
     if employee.monthly_salary != old.monthly_salary:
         record_event(user, f"{user.name} changed the salary of {employee.name}", user.school)  # no amounts: LETS sees these entries too
     if (employee.monthly_salary, employee.minimum_wage) != (old.monthly_salary, old.minimum_wage):
@@ -49,42 +93,63 @@ def update_employee(user, employee, **data):
 
 
 @transaction.atomic
-def give_login(user, employee):
-    """The log in of an employee, made the first time: their employee ID is the log in name. Someone who has one gets a
-    new password instead. Returns (login, temporary password); the password is visible only now.
-    employee must already be known to belong to the user's school."""
+def _make_login(user, employee, username, password):
+    employee.user, _ = account_services.create_school_user(
+        actor=user, name=employee.name, email=username, password=password, school=user.school,
+        role=roles.FINANCE_OFFICER if _is_officer(employee) else roles.EMPLOYEE)
+    employee.save(update_fields=["user"])
+
+
+@transaction.atomic
+def give_login(user, employee, *, username, password):
+    """Makes the log in of an employee, or changes the username and password of the one they have. They replace the
+    password at their next log in. employee must already be known to belong to the user's school."""
     _lock_school(user.school_id)  # two people cannot each make one
     employee = Employee.objects.get(pk=employee.pk)
-    if employee.user_id:
-        return employee.user, account_services.reset_user_password(actor=user, user=employee.user)
-    employee.user, temporary = account_services.create_school_user(
-        actor=user, name=employee.name, email=account_selectors.free_login(employee.code), school=user.school, role=roles.EMPLOYEE)
-    employee.save(update_fields=["user"])
-    return employee.user, temporary
+    if _is_officer(employee):
+        _only_admin(user)
+    if not employee.user_id:
+        return _make_login(user, employee, username, password)
+    if username != employee.user.email:
+        account_services.update_user_in_own_school(actor=user, user=employee.user, data={"email": username})
+    account_services.reset_user_password(actor=user, user=employee.user, password=password)
 
 
 @transaction.atomic
 def remove_employee(user, employee):
-    """Their log in is deleted either way. Someone with a payslip is only taken off the lists, so the payrolls keep their
-    name; anyone else is deleted. Returns True when the record was kept.
+    """Their log in is deleted, or suspended when receipts and other records carry its name. Someone with a payslip or
+    such a log in is only taken off the lists; anyone else is deleted. Returns True when the record was kept.
     employee must already be known to belong to the user's school."""
     _lock_school(user.school_id)  # no payslip can be added meanwhile
     employee = Employee.objects.get(pk=employee.pk)
+    if _is_officer(employee):
+        _only_admin(user)
     kept, login, name = employee.payslips.exists(), employee.user, employee.name
+    if login:
+        try:
+            with transaction.atomic():
+                login.delete()
+            employee.user = None
+        except ProtectedError:
+            kept = True
+            account_services.update_user_in_own_school(actor=user, user=login, data={"status": User.Status.SUSPENDED})
+            account_services.revoke_all_sessions(login)
     if kept:
-        employee.user, employee.removed_at = None, timezone.now()
+        employee.removed_at = timezone.now()
         employee.save(update_fields=["user", "removed_at"])
     else:
         employee.delete()
-    if login:
-        login.delete()
     record_event(user, f"{user.name} removed {name} from the employees", user.school)
     return kept
 
 
 @transaction.atomic
 def restore_employee(user, employee):
-    """employee must already be known to belong to the user's school."""
+    """A log in that was only suspended works again. employee must already be known to belong to the user's school."""
+    if _is_officer(employee):
+        _only_admin(user)
+    if employee.user:
+        account_services.update_user_in_own_school(actor=user, user=employee.user, data={"status": User.Status.ACTIVE})
     employee.removed_at = None
     employee.save(update_fields=["removed_at"])
     record_event(user, f"{user.name} brought back {employee.name} to the employees", user.school)
@@ -117,7 +182,7 @@ def submit_registration(school, data):
     number = new_transaction_no()
     while waiting.filter(number=number).exists():
         number = new_transaction_no()
-    return EmployeeRegistration.objects.create(school=school, number=number, **data)
+    return EmployeeRegistration.objects.create(school=school, number=number, **{**data, "password": make_password(data["password"])})
 
 
 def _lock_registration(school_id, pk):
@@ -130,9 +195,12 @@ def _lock_registration(school_id, pk):
 
 @transaction.atomic
 def approve_registration(user, pk, **data):
-    """data is the registration as the office corrected it, with the salary the office typed."""
+    """data is the registration as the office corrected it, with the salary the office typed. A password typed here
+    replaces the one they chose on the form."""
     registration = _lock_registration(user.school_id, pk)
-    employee = create_employee(user.school, **data, consent_name=registration.consent_name, consent_at=registration.created_at)
+    if data.get("username"):
+        data["password_hash"] = registration.password
+    employee = create_employee(user, **data, consent_name=registration.consent_name, consent_at=registration.created_at)
     registration.delete()
     return employee
 

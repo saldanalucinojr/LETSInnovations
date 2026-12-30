@@ -7,12 +7,12 @@ import { today } from "./time.js";
 import { area, bars, icon, withIcon } from "./charts.js";
 import { lockDialog } from "./dialogs.js";
 import { inOrder } from "./names.js";
-import { showCredentials } from "./credentials.js";
+import { addPasswordEye } from "./password-eye.js";
 import { printSlip } from "./slip.js";
 import { buildSlip as slipOf, count, day, el, methodName, money, plain, status, when } from "./accounting-kit.js";
 import { classOf, hasLrn, idName, idOf, startWith, till } from "./accounting-till.js";
 import { uploadForm } from "./accounting-import.js";
-import { GRADES } from "./grades.js";
+import { GRADES, nameParts } from "./grades.js";
 import { deskPages } from "./accounting-desk.js";
 import { payrollPages } from "./accounting-payroll.js";
 import { registrationLink } from "./registration-link.js";
@@ -65,11 +65,16 @@ function formDialog(title, fields, saveLabel, save, { wide = false, danger = fal
   const error = el("p", { class: "form-error", role: "alert" });
   const ok = el("button", { type: "submit", class: `btn${danger ? " btn-danger" : ""}` }, saveLabel);
   if (mark) withIcon(mark, ok);
+  let warned = false; // the server said it looks like one already on file. The next click saves it, unless something is changed first.
+  const warn = (on) => { warned = on; error.classList.toggle("acc-warn", on); if (!mark) ok.textContent = on ? "Save anyway" : saveLabel; };
   const dialog = el("dialog", { class: wide && "wide", "aria-labelledby": "dlg-title", onclose: () => dialog.remove() },
-    el("form", { onsubmit: async (e) => {
+    el("form", { oninput: () => { if (warned) { warn(false); error.textContent = ""; } }, onsubmit: async (e) => {
       e.preventDefault();
+      const anyway = warned;
+      warn(false);
       error.textContent = "";
-      try { await save(Object.fromEntries(new FormData(e.target))); dialog.close(); } catch (err) { error.textContent = problem(err); }
+      try { await save({ ...Object.fromEntries(new FormData(e.target)), ...(anyway && { anyway }) }); dialog.close(); }
+      catch (err) { warn(err.status === 409); error.textContent = problem(err); }
     } },
     el("h2", { id: "dlg-title" }, title), fields, error,
     el("div", { class: "dlg-actions" }, el("button", { type: "button", class: "btn btn-outline", "data-close": true }, "Cancel"), ok)));
@@ -136,23 +141,31 @@ function receiptReady(r) {
   dialog.showModal();
 }
 
-/* the name, contact and role of someone who works here */
-function staffForm(u) {
-  formDialog(u ? `Edit ${inOrder(u.name)}` : "Add finance officer", [
-    el("div", { class: "two-up" }, field("First name", { name: "first_name", required: true, maxlength: 70, value: u?.first_name }), field("Last name", { name: "last_name", required: true, maxlength: 70, value: u?.last_name })),
-    field("Middle name (optional)", { name: "middle_name", maxlength: 70, value: u?.middle_name }),
-    field("Email or username to log in with", { name: "email", required: true, maxlength: 254, value: u?.email, autocomplete: "off", autocapitalize: "none" }),
-    field("Contact number (optional)", { name: "contact_number", type: "tel", maxlength: 40, value: u?.contact_number }),
-  ], u ? "Save" : "Add finance officer", async (values) => {
-    const saved = await call(u ? "PATCH" : "POST", u ? `staff/${u.id}/` : "staff/", { ...values, role: FINANCE });
-    await done(`${inOrder(saved.name)} saved`);
-    if (!u) showCredentials({ title: `${inOrder(saved.name)} was added`, user: saved, password: saved.temporary_password });
-  });
+/* a finance officer who has a log in but no salary yet, so is not on file as an employee */
+function nameFields(person) {
+  const [last, first, middle] = nameParts(person);
+  return el("div", { class: "name-parts" }, field("Last name", { name: "last_name", required: true, maxlength: 70, value: last, autocomplete: "off" }),
+    field("First name", { name: "first_name", required: true, maxlength: 70, value: first, autocomplete: "off" }), field("Middle name (optional)", { name: "middle_name", maxlength: 70, value: middle, autocomplete: "off" }));
 }
-const passwordForm = (u) => formDialog(`Reset password for ${inOrder(u.name)}?`, [el("p", {}, "They are logged out everywhere and get a new temporary password. Their old one stops working.")], "Reset password", async () => {
-  const { temporary_password: password } = await call("POST", `staff/${u.id}/password/`);
-  await done(`New password for ${inOrder(u.name)}`);
-  showCredentials({ title: `New password for ${inOrder(u.name)}`, user: u, password });
+function staffForm(u) {
+  formDialog(`Edit ${inOrder(u.name)}`, [
+    nameFields(u),
+    field("Email or username to log in with", { name: "email", required: true, maxlength: 254, value: u.email, autocomplete: "off", autocapitalize: "none" }),
+    field("Contact number (optional)", { name: "contact_number", type: "tel", maxlength: 40, value: u.contact_number }),
+  ], "Save", async (values) => {
+    const saved = await call("PATCH", `staff/${u.id}/`, { ...values, role: FINANCE });
+    await done(`${inOrder(saved.name)} saved`);
+  }, { wide: true });
+}
+const passwordField = () => {
+  const label = field("Password", { name: "password", type: "password", minlength: 10, maxlength: 256, autocomplete: "new-password", placeholder: "At least 10 characters" });
+  addPasswordEye(label.querySelector("input"));
+  return label;
+};
+const RESET = "They are logged out everywhere and their old password stops working. Tell them the new one. At the next log in they choose their own.";
+const passwordForm = (u) => formDialog(`Reset password for ${inOrder(u.name)}`, [el("p", {}, RESET), passwordField()], "Reset password", async (values) => {
+  await call("POST", `staff/${u.id}/password/`, values);
+  await done(`New password for ${inOrder(u.name)} saved`);
 });
 const setStatus = async (u, status) => { await call("PATCH", `staff/${u.id}/`, { status }); await done(`${inOrder(u.name)} ${status === "Suspended" ? "is suspended" : "can log in again"}`); };
 const suspendForm = (u) => formDialog(`Suspend ${inOrder(u.name)}?`, [el("p", {}, "They cannot log in until you reactivate them. Their receipts and records stay.")], "Suspend", () => setStatus(u, "Suspended"), { danger: true });
@@ -223,9 +236,9 @@ function contactForm(kind, c, note, next) {
 const loginSlip = (given) => el("div", { class: "receipt thermal" }, el("div", { class: "slip-login" },
   el("p", {}, "Username", el("strong", {}, given.email)), el("p", {}, "Temporary password", el("strong", {}, given.temporary_password))));
 /** The slip as it will print. The server gives the password once, so closing this is the last anyone sees of it. */
-function openLoginSlip(title, given, who = "the student, their parent or the payer") {
+function openLoginSlip(title, given) {
   const dialog = el("dialog", { id: "receipt-dialog", class: "login-dialog", "aria-label": title, onclose: () => dialog.remove() },
-    el("h2", {}, title), el("p", {}, `Print this and hand it to ${who}. The password is shown only now. At the first log in they choose their own.`),
+    el("h2", {}, title), el("p", {}, `Print this and hand it to the student, their parent or the payer. The password is shown only now. At the first log in they choose their own.`),
     loginSlip(given), el("div", { class: "dlg-actions receipt-actions" }, el("button", { type: "button", class: "btn btn-outline", "data-close": true }, "Close"), button("Print", () => printSlip(loginSlip(given)), "btn")));
   lockDialog(dialog);
   document.body.append(dialog);
@@ -337,6 +350,27 @@ async function showLogo() {
   logoUrl = file?.size ? URL.createObjectURL(file) : "";
   $("logo").hidden = !logoUrl;
   if (logoUrl) $("logo").src = logoUrl;
+  document.querySelector(".logo-now")?.replaceChildren(logoPicture() ?? note("No picture yet.")); // School details, when it is open
+}
+/** A file box that saves the chosen picture as the school's. The admin has one in the header and one on School details. */
+function logoInput(say, attrs = {}) {
+  const file = el("input", { type: "file", accept: "image/png,image/jpeg", ...attrs, onchange: async () => {
+    const chosen = file.files[0], form = new FormData();
+    file.value = "";
+    if (!chosen) return;
+    say("");
+    if (chosen.size > 1024 * 1024) { say("The picture is larger than 1 MB."); return; }
+    form.append("file", chosen);
+    try { await call("POST", "logo/", form); await showLogo(); document.querySelector(".logo-now ~ .form-error")?.replaceChildren(); toast("School picture saved"); } catch (err) { say(problem(err)); }
+  } });
+  return file;
+}
+/** The picture beside the school's name becomes a button for the admin. */
+function editableLogo() {
+  const spot = el("label", { class: "logo-spot", title: "Change the school picture (PNG or JPG, up to 1 MB)" });
+  const picture = $("logo");
+  picture.replaceWith(spot);
+  spot.append(picture, icon("camera", 20), logoInput((text) => text && toast(text), { "aria-label": "Change the school picture, PNG or JPG up to 1 MB" }));
 }
 async function print(title, facts, body, sum) {
   const b = business, logo = logoPicture();
@@ -409,7 +443,8 @@ const ways = (rows) => rows.length > 0 && el("ul", { class: "ways" }, rows.map((
 
 const desk = deskPages({ el, call, table, button, status, money, plain, count, when, day, mark, big, note, methodName, business: () => business, logo: logoPicture, toast });
 const pay = payrollPages({ el, call, table, button, link, iconLink, status, money, plain, count, when, day, has, field, select, methods: METHODS, formDialog, problem, done, decided, toast, note, isAdmin: () => me.role === ADMIN,
-  business: () => business, logo: logoPicture, openLoginSlip, qrButton: () => qrButton(EMPLOYEE_LINK), route });
+  business: () => business, logo: logoPicture, qrButton: () => qrButton(EMPLOYEE_LINK), route,
+  staffForm, passwordForm, passwordField, nameFields, RESET, setStatus, suspendForm });
 const goCollect = () => { location.hash = "collect"; };
 // key: [title, icon, load, roles, not built yet, opened from another page and not in the menu]. The menu keeps this order, and the first one is the home page.
 const PAGES = {
@@ -493,17 +528,6 @@ const PAGES = {
   suppliers: ["Suppliers", "cart", suppliersPage, OFFICE, false, true],
   report: ["Reports", "clipboard", desk.reports, OFFICE],
   fees: ["Fee Management", "wallet", desk.fees, [FINANCE], true],
-  staff: ["Staff", "userplus", async () => {
-    const [staff, events] = await Promise.all([call("GET", "staff/"), call("GET", "activity/")]);
-    return { subtitle: "Your finance officers. They take payments and handle the books, each with their own log in.", actions: [button("Add finance officer", () => staffForm())], body: [
-      el("section", { class: "acc-block" }, table([
-        ["Name", (u) => el("span", { class: "u-name" }, inOrder(u.name))], ["Log in", (u) => u.email], ["Contact number", (u) => u.contact_number || "None"],
-        ["Status", (u) => el("span", { class: `st st-${{ Active: "paid", Suspended: "overdue", Invited: "unpaid" }[u.status]}` }, u.status === "Invited" ? "Not logged in yet" : u.status)],
-        ["", (u) => el("div", { class: "row-actions" }, link("Edit", () => staffForm(u), inOrder(u.name)), link("Reset password", () => passwordForm(u), `for ${inOrder(u.name)}`),
-          u.status === "Suspended" ? link("Reactivate", () => setStatus(u, "Active").catch((err) => toast(problem(err))), inOrder(u.name)) : link("Suspend", () => suspendForm(u), inOrder(u.name), true))],
-      ], staff, "No staff yet. Add a finance officer to take payments and handle the books.")),
-      el("section", { class: "acc-block acc-log" }, el("h2", {}, "Recent activity"), events.length ? el("ul", { class: "acc-todo" }, events.map((e) => el("li", {}, e.text, el("small", {}, when(e.created_at))))) : note("Voids and staff changes show here."))] };
-  }, [ADMIN]],
   school: ["School details", "school", schoolPage, [ADMIN]],
 };
 
@@ -591,16 +615,7 @@ async function suppliersPage() {
 async function schoolPage() {
   const b = business = await call("GET", "business/"), error = el("p", { class: "form-error", role: "alert" }), logoError = el("p", { class: "form-error", role: "alert" });
   const box = (label, name, value, attrs) => field(label, { name, value, required: true, ...attrs });
-  const picture = el("div", { class: "logo-now" }), drawLogo = () => picture.replaceChildren(logoPicture() ?? note("No logo yet."));
-  const file = el("input", { type: "file", accept: "image/png,image/jpeg", onchange: async () => {
-    const chosen = file.files[0], form = new FormData();
-    file.value = logoError.textContent = "";
-    if (!chosen) return;
-    if (chosen.size > 1024 * 1024) { logoError.textContent = "The logo is larger than 1 MB."; return; }
-    form.append("file", chosen);
-    try { await call("POST", "logo/", form); await showLogo(); drawLogo(); toast("Logo saved"); } catch (err) { logoError.textContent = problem(err); }
-  } });
-  drawLogo();
+  const picture = el("div", { class: "logo-now" }, logoPicture() ?? note("No picture yet."));
   return { subtitle: "Printed at the top of your invoices, receipts and reports.", actions: [], body: el("div", { class: "acc-cards" },
     el("form", { class: "acc-card w7 school-form", onsubmit: async (e) => {
       e.preventDefault();
@@ -611,7 +626,7 @@ async function schoolPage() {
     box("Email", "email", b.email, { type: "email", maxlength: 254 }), box("Street address", "address", b.street, { maxlength: 255 }),
     el("div", { class: "two-up" }, box("Barangay", "barangay", b.barangay, { maxlength: 100 }), box("City or municipality", "city", b.city, { maxlength: 100 })),
     box("Province", "province", b.province, { maxlength: 100 }), error, el("button", { type: "submit", class: "btn" }, "Save school details")),
-    el("section", { class: "acc-card w5 school-form" }, el("h2", {}, "Logo"), picture, el("label", {}, "Choose a PNG or JPG, up to 1 MB", file), logoError, note("It shows on printed invoices and reports, not on the small receipt."))) };
+    el("section", { class: "acc-card w5 school-form" }, el("h2", {}, "School picture or logo"), picture, el("label", {}, "Choose a PNG or JPG, up to 1 MB", logoInput((text) => { logoError.textContent = text; })), logoError, note("It shows beside the school name and on printed invoices and reports, not on the small receipt."))) };
 }
 
 function expensePayments(x) {
@@ -684,8 +699,8 @@ function invoiceDetail(i) {
 const HINTS = {
   collect: "Record tuition and other payments", fees: "Tuition fees and payment schedules", report: "View, download or print by date",
   overview: "Money in, money out and what is left", invoices: "Bill students and see who has paid", payments: "Find, print or void a receipt", expenses: "Bills to pay and money spent",
-  payroll: "Salaries, deductions and payslips", employees: "Who you pay, and their log ins",
-  customers: "What each has paid and still owes", supplies: "Items you sell, and how many are left", staff: "Finance officers and their log ins", school: "Address, TIN, telephone and logo",
+  payroll: "Salaries, deductions and payslips", employees: "Staff, positions, salaries and log ins",
+  customers: "What each has paid and still owes", supplies: "Items you sell, and how many are left", school: "Address, TIN, telephone and school picture",
 };
 const allowed = () => Object.keys(PAGES).filter((key) => PAGES[key][3].includes(me.role));
 const menu = $("menu"), menuButton = $("menu-toggle");
@@ -742,10 +757,12 @@ try {
   else if (homeFor(me) !== "accounting.html") location.replace(homeFor(me)); // a school account has no place here
   else {
     $("business").textContent = me.school_name;
+    if (me.role === ADMIN) editableLogo();
     [business] = await Promise.all([call("GET", "business/"), showLogo()]);
     $("avatar").textContent = initials(inOrder(me.name));
-    $("avatar").setAttribute("aria-label", `${inOrder(me.name)}, ${me.role}`);
-    $("avatar").title = `${inOrder(me.name)}, ${me.role}`;
+    $("me-name").textContent = inOrder(me.name);
+    $("me-role").textContent = me.role;
+    $("signed").textContent = `${inOrder(me.name)}, ${me.role}`;
     $("nav").append(...allowed().filter((key) => !PAGES[key][5]).map((key) => el("a", { href: `#${key}` }, icon(PAGES[key][1], 22), el("strong", {}, PAGES[key][0], PAGES[key][4] && el("small", {}, "Soon")), el("span", {}, HINTS[key]))));
     addEventListener("hashchange", () => { scrollTo(0, 0); route(); });
     await route();
