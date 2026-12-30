@@ -9,7 +9,7 @@ import { bars, icon, pie, statCards } from "./charts.js";
 import { strength } from "./strength.js";
 import "./password-eye.js";
 
-const ADMIN_ROLE = { SIS: "School admin", Accounting: "Business owner" }; // the first user of a client, by the system it registered for
+const ADMIN_ROLE = { SIS: "School admin", Accounting: "Accounting admin" }; // the first user of a client, by the system it registered for
 const ROLES = Object.values(ADMIN_ROLE);
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -114,7 +114,7 @@ function renderDashboard() {
   const us = state.users;
   const active = us.filter((u) => effStatus(u) === "Active").length;
   statCards($("stats"), [
-    { icon: "school", tone: 1, label: "Schools and businesses", value: String(sc.length), caption: `${sc.filter((x) => x.status === "Active").length} active, ${sc.filter((x) => x.status === "Suspended").length} suspended` },
+    { icon: "school", tone: 1, label: "Schools", value: String(sc.length), caption: `${sc.filter((x) => x.status === "Active").length} active, ${sc.filter((x) => x.status === "Suspended").length} suspended` },
     { icon: "users", tone: 2, label: "Users", value: String(us.length), caption: `${active} active across ${plural(sc.length, "client")}` },
     { icon: "wallet", tone: 3, label: "Standard plan", value: String(sc.filter((x) => x.plan === "Standard").length), caption: `${plural(sc.filter((x) => x.plan === "Trial").length, "client")} on Trial` },
     { icon: "clipboard", tone: 4, label: "Applications", value: String(state.requests.length), caption: state.requests.length ? "Waiting for your answer" : "Nothing waiting" },
@@ -212,9 +212,9 @@ function renderBilling() {
 const ROLE_INFO = [
   ["Super admin", "Adds and approves schools, adds School admins, resets passwords, changes plans and suspends schools. Sees every school.", "Yes"],
   ["School admin", "Adds the school's staff. Sees the school's students, payments and activity. Cannot see other schools.", "Yes"],
-  ["Business owner", "Runs the Accounting System for one business and adds its staff. Cannot open the School Information System.", "Yes"],
-  ["Finance officer", "Handles invoices, payments and expenses for one business. Does not add staff.", "Yes"],
-  ["Accounting cashier", "Takes payments for one business and prints receipts. Sees only their own receipts. Cannot void.", "Yes"],
+  ["Accounting admin", "Runs the Accounting System for one school and adds its staff. Cannot open the School Information System.", "Yes"],
+  ["Finance officer", "Handles invoices, payments and expenses for one school. Does not add staff.", "Yes"],
+  ["Accounting cashier", "Takes payments for one school and prints receipts. Sees only their own receipts. Cannot void.", "Yes"],
   ["School Cashier", "Takes payments, prints and voids receipts for one school. Does not add students.", "Yes"],
   ["Registrar", "Registers walk-ins, approves registrations and edits student profiles for one school, but cannot set sections. Never sees payments.", "Yes"],
   ["Teacher", "Sees the school's students.", "Yes"],
@@ -262,8 +262,8 @@ function ask(title, text, ok) {
 let editingId = null;
 function openUserDialog(user, lockSchoolId = null) {
   editingId = user ? user.id : null;
-  $("u-role-label").hidden = !user; // a new user here is always the school admin or business owner
-  // A user stays in the system their school or business registered for.
+  $("u-role-label").hidden = !user; // a new user here is always the school admin or accounting admin
+  // A user stays in the system their school registered for.
   const product = user && school(user.schoolId).product;
   $("u-school").replaceChildren(...state.schools.filter((s) => !user || s.product === product).map((s) => el("option", { value: s.id }, s.name)));
   if (user) $("u-role").replaceChildren(...[...new Set([ADMIN_ROLE[product], user.role])].map((r) => el("option", {}, r)));

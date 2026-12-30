@@ -1,6 +1,6 @@
-// The Accounting System: the pages of the business owner, the finance officer and the cashier.
+// The Accounting System: the pages of the accounting admin, the finance officer and the cashier.
 // The server decides what each role may read or change. Hiding a page or a button here is only for clarity.
-import { api } from "./api.js";
+import { api, apiFile } from "./api.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
 import { ZONE, today } from "./time.js";
@@ -8,13 +8,18 @@ import { area, bars, icon } from "./charts.js";
 import { lockDialog } from "./dialogs.js";
 import { inOrder } from "./names.js";
 import { showCredentials } from "./credentials.js";
+import { printSlip } from "./slip.js";
+import { classOf, hasLrn, idName, idOf, till } from "./accounting-till.js";
+import { uploadForm } from "./accounting-import.js";
+import { GRADES } from "./grades.js";
+import { deskPages } from "./accounting-desk.js";
 
 const $ = (id) => document.getElementById(id);
 const METHODS = ["Cash", "GCash", "Maya", "Bank", "Check"];
 const CATEGORIES = ["Stock for resale", "Salaries", "Supplies", "Rent", "Utilities", "Transport", "Repairs", "Taxes and fees", "Other"];
-const OWNER = "Business owner", FINANCE = "Finance officer", CASHIER = "Accounting cashier";
+const ADMIN = "Accounting admin", FINANCE = "Finance officer", CASHIER = "Accounting cashier";
 const DUTIES = { [CASHIER]: "Cashier: takes payments and prints receipts", [FINANCE]: "Finance officer: invoices, payments and expenses" };
-let me = null;
+let me = null, business = null, logoUrl = "";
 const call = (method, path, body) => api(method, `/accounting/${path}`, body);
 
 /* ---------- small helpers ---------- */
@@ -39,7 +44,7 @@ const status = (text) => el("span", { class: `st st-${text.toLowerCase().split("
 const link = (label, onclick, name, bad) => el("button", { type: "button", class: `link${bad ? " bad" : ""}`, onclick, "aria-label": name && `${label} ${name}` }, label);
 const button = (label, onclick, cls = "btn btn-coral") => el("button", { type: "button", class: cls, onclick }, label);
 const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-const mark = (name) => { const s = icon(name, 24); s.classList.add("mark"); return s; };
+const mark = (name) => { const s = icon(name, 24); s.classList.add("acc-mark"); return s; };
 const has = (text, ...fields) => fields.some((f) => String(f ?? "").toLowerCase().includes(text.trim().toLowerCase()));
 
 let toastTimer;
@@ -50,12 +55,13 @@ function toast(text) {
   toastTimer = setTimeout(() => $("toast").classList.remove("show"), 3500);
 }
 
+const SHOWN = 500; // rows drawn at once; searching looks through all of them
 /** columns: [heading, row => content, isNumber]. On a phone the rows become blocks (admin.css). */
 function table(columns, rows, empty) {
   if (!rows.length) return el("div", { class: "empty" }, el("p", {}, empty));
-  return el("div", { class: "table-wrap" }, el("table", {},
+  return el("div", { class: "table-wrap" }, rows.length > SHOWN && el("p", { class: "acc-note" }, `The first ${SHOWN} of ${rows.length.toLocaleString("en-US")} are shown. Search or filter to find the rest.`), el("table", {},
     el("thead", {}, el("tr", {}, columns.map(([h, , num]) => el("th", { class: num && "num", scope: "col" }, h || el("span", { class: "sr" }, "Actions"))))),
-    el("tbody", {}, rows.map((r) => el("tr", {}, columns.map(([h, cell, num]) => el("td", { "data-label": h || null, class: h ? num && "num" : "cell-actions" }, cell(r))))))));
+    el("tbody", {}, rows.slice(0, SHOWN).map((r) => el("tr", {}, columns.map(([h, cell, num]) => el("td", { "data-label": h || null, class: h ? num && "num" : "cell-actions" }, cell(r))))))));
 }
 
 /* ---------- forms ---------- */
@@ -86,7 +92,7 @@ const done = async (text) => { await route(); toast(text); };
 
 async function invoiceForm() {
   const customers = await call("GET", "customers/");
-  if (!customers.length) return contactForm("customer", null, "An invoice is billed to a customer. Add your first one, then make the invoice.", invoiceForm);
+  if (!customers.length) return contactForm("customer", null, "An invoice is billed to a student or another payer. Add the first one, then make the invoice.", invoiceForm);
   const rows = el("div", { class: "lines" });
   const total = el("output", {}, money(0));
   const read = (row) => { const [d, q, p] = row.querySelectorAll("input"); return { description: d.value, quantity: q.value, unit_price: p.value }; };
@@ -94,15 +100,19 @@ async function invoiceForm() {
   const addLine = (focus) => {
     const remove = el("button", { type: "button", "aria-label": "Remove this item", title: "Remove this item", onclick: () => { if (rows.children.length > 1) { row.remove(); sum(); } } }, icon("trash", 20));
     const row = el("div", { class: "line", oninput: sum },
-      el("input", { "aria-label": "Item or service", placeholder: "Item or service", maxlength: 200, required: true }),
+      el("input", { "aria-label": "Item", placeholder: "Item, such as Tuition", maxlength: 200, required: true }),
       el("input", { "aria-label": "Quantity", type: "number", step: "0.01", min: "0.01", value: "1", required: true, inputmode: "decimal" }),
       el("input", { "aria-label": "Price each", type: "number", step: "0.01", min: "0", placeholder: "Price each", required: true, inputmode: "decimal" }), remove);
     rows.append(row);
     if (focus) row.firstChild.focus();
   };
   addLine();
+  const who = el("select", { name: "customer_id", required: true }), find = el("input", { type: "search", placeholder: "Name, LRN, grade or section" });
+  const listPeople = () => who.replaceChildren(...customers.filter((c) => has(find.value, c.name, c.code, classOf(c))).map((c) => el("option", { value: c.id }, `${c.name} (${classOf(c) || idOf(c)})`)));
+  find.addEventListener("input", listPeople);
+  listPeople();
   formDialog("New invoice", [
-    select("Customer", "customer_id", customers.map((c) => [c.id, c.name])),
+    el("div", { class: "two-up" }, el("label", {}, "Search", find), el("label", {}, "Bill to", who)),
     el("div", { class: "two-up" }, field("Invoice date", { name: "issue_date", type: "date", required: true, value: today() }), field("Due date", { name: "due_date", type: "date", required: true, value: today() })),
     el("fieldset", { class: "lines" }, el("legend", {}, "Items: name, quantity, price each"), rows),
     el("div", { class: "line-foot" }, link("Add another item", () => addLine(true)), el("span", {}, "Total ", total)),
@@ -117,7 +127,7 @@ async function invoiceForm() {
 }
 
 function payForm(invoice) {
-  formDialog(invoice ? `Payment for ${invoice.number}` : "Record a sale", [
+  formDialog(invoice ? `Payment for ${invoice.number}` : "Record a payment", [
     invoice ? el("p", {}, `${invoice.customer.name} still owes ${money(invoice.balance)}.`)
       : [field("Received from", { name: "payer", required: true, maxlength: 150 }), field("What it is for", { name: "description", required: true, maxlength: 200 })],
     amountField(invoice?.balance), methodField(), referenceField(),
@@ -128,7 +138,7 @@ function payForm(invoice) {
   });
 }
 
-/** The customer is still at the counter: offer the receipt at once. */
+/** The payer is still at the counter: offer the receipt at once. */
 function receiptReady(r) {
   const dialog = el("dialog", { "aria-labelledby": "dlg-title", onclose: () => dialog.remove() }, el("form", { method: "dialog" },
     el("h2", { id: "dlg-title" }, "Payment saved"), el("p", {}, `${r.number}: ${money(r.amount)} from ${r.payer}, ${paidBy(r)}.`),
@@ -181,13 +191,40 @@ const payExpenseForm = (x) => formDialog(`Pay ${x.number}`, [
   amountField(x.balance), methodField(), referenceField(),
 ], "Save payment", async (values) => { await call("POST", `expenses/${x.id}/payments/`, values); await done(`Payment on ${x.number} saved`); });
 
-/* customers and suppliers are both a name with contact details */
+/* ---------- students, other payers and suppliers ---------- */
+let sections = []; // those on file, suggested while typing
+/** Who this is. A student has an LRN, a grade level and a guardian; another payer has only an ID number. */
+function personFields(c = {}) {
+  const kind = el("select", { name: "kind" }, [["Student", "Student"], ["Customer", "Other payer"]].map(([v, t]) => el("option", { value: v, selected: c.kind === v }, t)));
+  const code = el("input", { name: "code", maxlength: 20, autocomplete: "off", value: c.kind === "Student" && !hasLrn(c) ? "" : c.code }), codeName = el("span"), phoneName = el("span");
+  const grade = el("select", { name: "grade" }, el("option", { value: "" }, "Choose a grade level"), GRADES.map((g) => el("option", { selected: c.grade === g }, g)));
+  const room = el("input", { name: "section", maxlength: 50, value: c.section, list: "sections", autocomplete: "off" }), guardian = el("input", { name: "guardian_name", maxlength: 150, value: c.guardian_name });
+  const place = el("div", { class: "two-up" }, el("label", {}, "Grade level", grade), el("label", {}, "Section (optional)", room, el("datalist", { id: "sections" }, sections.map((s) => el("option", { value: s })))));
+  const guardianBox = el("label", {}, "Guardian (optional)", guardian);
+  const show = () => {
+    const student = kind.value === "Student", kinder = grade.value === "K-1" || grade.value === "K-2";
+    codeName.textContent = !student ? "ID number (optional)" : kinder ? "LRN (optional in K-1 and K-2)" : "LRN";
+    phoneName.textContent = student ? "Guardian's phone (optional)" : "Phone (optional)";
+    code.required = student && !kinder;
+    code.inputMode = student ? "numeric" : "text";
+    code.placeholder = student ? "12 digits" : "Blank gives the next number";
+    grade.required = student;
+    place.hidden = guardianBox.hidden = !student;
+  };
+  kind.addEventListener("change", show); grade.addEventListener("change", show);
+  show();
+  return [el("div", { class: "two-up" }, el("label", {}, "This is a", kind), el("label", {}, codeName, code)),
+    field("Name", { name: "name", required: true, maxlength: 150, value: c.name, placeholder: "Last name, First name Middle name" }), place,
+    guardianBox, el("label", {}, phoneName, el("input", { name: "phone", maxlength: 30, type: "tel", value: c.phone }))];
+}
+const personForm = (start, then) => formDialog("Add student or other payer", personFields({ name: start.name, code: start.code, kind: start.kind }), "Add", async (values) => then(await call("POST", "customers/", values)));
+
 function contactForm(kind, c, note, next) {
-  formDialog(`${c ? "Edit" : "Add"} ${kind}`, [
+  const person = kind === "customer", more = [field("Email (optional)", { name: "email", type: "email", maxlength: 254, value: c?.email }), field("TIN (optional)", { name: "tin", maxlength: 20, value: c?.tin })];
+  formDialog(`${c ? "Edit" : "Add"} ${person ? "student or other payer" : kind}`, [
     note && el("p", {}, note),
-    field("Name", { name: "name", required: true, maxlength: 150, value: c?.name }),
-    el("div", { class: "two-up" }, field("Phone (optional)", { name: "phone", maxlength: 30, value: c?.phone, type: "tel" }), field("TIN (optional)", { name: "tin", maxlength: 20, value: c?.tin })),
-    field("Email (optional)", { name: "email", type: "email", maxlength: 254, value: c?.email }),
+    person ? personFields(c) : [field("Name", { name: "name", required: true, maxlength: 150, value: c?.name }), field("Phone (optional)", { name: "phone", maxlength: 30, value: c?.phone, type: "tel" })],
+    el("div", { class: "two-up" }, more),
     field("Address (optional)", { name: "address", maxlength: 300, value: c?.address }),
   ], "Save", async (values) => {
     await call(c ? "PATCH" : "POST", c ? `${kind}s/${c.id}/` : `${kind}s/`, values);
@@ -206,18 +243,48 @@ const voidExpense = (x) => voidForm(`Void ${x.number}?`, STAYS, "Void expense", 
 const voidExpensePayment = (x, p) => voidForm("Void this payment?", `${money(p.amount)} by ${p.method} will be owed again on ${x.number}. This cannot be undone.`, "Void payment", `expense-payments/${p.id}/void/`, "Payment is void");
 
 /* ---------- printing ---------- */
+/** The school's logo as a new picture, or null. */
+const logoPicture = () => (logoUrl ? el("img", { class: "print-logo", src: logoUrl, alt: "" }) : null);
+async function showLogo() {
+  const file = await apiFile("/accounting/logo/").catch(() => null);
+  URL.revokeObjectURL(logoUrl);
+  logoUrl = file?.size ? URL.createObjectURL(file) : "";
+  $("logo").hidden = !logoUrl;
+  if (logoUrl) $("logo").src = logoUrl;
+}
 async function print(title, facts, body, sum) {
-  const b = await call("GET", "business/");
-  $("print").replaceChildren(el("h1", {}, b.name), ...[b.address, [b.phone, b.email].filter(Boolean).join(", "), b.tin && `TIN ${b.tin}`].filter(Boolean).map((t) => el("p", {}, t)),
+  const b = business, logo = logoPicture();
+  $("print").replaceChildren(...(logo ? [logo] : []), el("h1", {}, b.name), ...[b.address, [b.phone, b.email].filter(Boolean).join(", "), b.tin && `TIN ${b.tin}`].filter(Boolean).map((t) => el("p", {}, t)),
     el("h2", {}, title), el("dl", {}, facts.filter(([, v]) => v).map(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])), ...(body ? [body] : []), el("p", { class: "sum" }, sum));
+  addEventListener("afterprint", () => $("print").replaceChildren(), { once: true }); // a filled one would print with the next receipt
+  await logo?.decode().catch(() => {}); // a picture not loaded yet would print blank
   window.print();
 }
+const methodName = (m) => (m === "Bank" ? "Bank transfer" : m);
 const paidBy = (p) => (p.reference ? `${p.method}, ref. ${p.reference}` : p.method);
-const printReceipt = (r) => print(`Receipt ${r.number}${r.voided ? " (VOID)" : ""}`,
-  [["Date", when(r.created_at)], ["Received from", r.payer], ["For", r.description], ["Paid by", paidBy(r)], ["Received by", inOrder(r.received_by)]], null, `Amount: ${money(r.amount)}`);
+/** The same 80mm slip as the school cashier's receipt. */
+function buildSlip(r) {
+  const list = (rows) => el("dl", {}, rows.map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v)))), rule = () => el("hr", { class: "receipt-rule" });
+  return el("div", { class: "receipt thermal" }, el("p", { class: "receipt-school" }, business.name),
+    [business.address, business.phone, business.tin && `TIN ${business.tin}`].filter(Boolean).map((t) => el("p", { class: "receipt-sub" }, t)),
+    el("h2", {}, `Receipt ${r.number}`), r.voided && el("p", { class: "receipt-status" }, `Void: ${r.void_reason}`), rule(),
+    list([["Date", when(r.created_at)], [r.customer?.kind === "Student" ? "Student" : "Received from", r.payer], ...(r.customer ? [[idName(r.customer), r.customer.code]] : [])]), rule(),
+    el("dl", {}, (r.lines.length ? r.lines : [r]).map((l) => el("div", { class: "item" }, el("dt", {}, l.description), el("dd", {}, plain(l.amount))))), rule(),
+    el("p", { class: "receipt-total" }, el("span", {}, "TOTAL"), el("span", {}, plain(r.amount))), rule(),
+    list([["Received by", inOrder(r.received_by)], ["Mode of payment", methodName(r.method)], ...(r.reference ? [["Reference no.", r.reference]] : [])]),
+    el("p", { class: "receipt-foot" }, "Thank you.", el("br"), "Please keep this receipt."));
+}
+const printReceipt = (r) => printSlip(buildSlip(r));
+function openReceipt(r) {
+  const dialog = el("dialog", { id: "receipt-dialog", "aria-label": `Receipt ${r.number}`, onclose: () => dialog.remove() }, buildSlip(r),
+    el("div", { class: "dlg-actions receipt-actions" }, el("button", { type: "button", class: "btn btn-outline", "data-close": true }, "Done"), button("Print receipt", () => printReceipt(r), "btn")));
+  lockDialog(dialog);
+  document.body.append(dialog);
+  dialog.showModal();
+}
 const lineTable = (i) => table([["Item", (l) => l.description], ["Qty", (l) => String(Number(l.quantity)), true], ["Price each", (l) => plain(l.unit_price), true], ["Amount", (l) => plain(l.amount), true]], i.lines, "");
 const printInvoice = (i) => print(`Invoice ${i.number}${i.status === "Void" ? " (VOID)" : ""}`,
-  [["Billed to", i.customer.name], ["Address", i.customer.address], ["TIN", i.customer.tin], ["Invoice date", day(i.issue_date)], ["Due date", day(i.due_date)], ["Total", money(i.total)], ["Paid", money(i.paid)], ["Notes", i.notes]],
+  [["Billed to", i.customer.name], [idName(i.customer), i.customer.code], ["Grade and section", classOf(i.customer)], ["Address", i.customer.address], ["TIN", i.customer.tin], ["Invoice date", day(i.issue_date)], ["Due date", day(i.due_date)], ["Total", money(i.total)], ["Paid", money(i.paid)], ["Notes", i.notes]],
   lineTable(i), `Amount due: ${money(i.balance)}`);
 
 /* ---------- charts ---------- */
@@ -225,7 +292,7 @@ const printInvoice = (i) => print(`Invoice ${i.number}${i.status === "Void" ? " 
 function columns(months, series) {
   const top = Math.max(1, ...months.flatMap((m) => series.map((s) => Number(m[s.key]))));
   return el("div", { class: "cols", role: "img", "aria-label": months.map((m) => `${month(m.month, "long")}: ${series.map((s) => `${s.label} ${money(m[s.key])}`).join(", ")}`).join(". ") },
-    months.map((m) => el("div", { class: series.length > 1 ? "two" : "single" },
+    months.map((m) => el("div", { class: series.length > 1 ? "pairs" : "single" },
       el("span", { class: "pair" }, series.map((s, n) => el("i", { class: n && "out", style: `height:${(Number(m[s.key]) / top) * 100}%` }))),
       month(m.month), el("span", { class: "tipbox" }, series.map((s) => el("div", {}, `${s.label} ${money(m[s.key])}`))))));
 }
@@ -253,11 +320,11 @@ function plant() {
 }
 function lateCard({ overdue: o }) {
   return el("section", { class: `acc-card acc-late${o.invoices ? "" : " clear"}` }, el("h2", {}, "Overdue invoices"), mark(o.invoices ? "clock" : "check"), big(money(o.amount)),
-    o.invoices ? el("ul", {}, el("li", {}, icon("receipt", 20), count(o.invoices, "invoice")), el("li", {}, icon("users", 20), count(o.customers, "customer"))) : note("Nobody is late. Every invoice is paid or not yet due."), plant());
+    o.invoices ? el("ul", {}, el("li", {}, icon("receipt", 20), count(o.invoices, "invoice")), el("li", {}, icon("users", 20), count(o.customers, "payer"))) : note("Nobody is late. Every invoice is paid or not yet due."), plant());
 }
 
 /* ---------- pages ---------- */
-const OFFICE = [OWNER, FINANCE], ALL = [OWNER, FINANCE, CASHIER];
+const OFFICE = [ADMIN, FINANCE];
 const byMethod = (receipts) => { // [method, total], the largest first
   const sums = new Map();
   for (const r of receipts) if (!r.voided) sums.set(r.method, (sums.get(r.method) ?? 0) + cents(r.amount));
@@ -266,22 +333,15 @@ const byMethod = (receipts) => { // [method, total], the largest first
 const sumOf = (receipts) => receipts.reduce((t, r) => t + (r.voided ? 0 : cents(r.amount)), 0) / 100;
 const ways = (rows) => rows.length > 0 && el("ul", { class: "ways" }, rows.map(([m, v]) => el("li", {}, el("span", {}, m), el("strong", {}, money(v)))));
 
-// key: [title, icon, load, roles]
+const desk = deskPages({ el, call, table, button, link, status, money, plain, cents, count, when, day, month, mark, big, note, columns, has, methodName, openReceipt, business: () => business, logo: logoPicture, office: () => me.role !== CASHIER, toast });
+// key: [title, icon, load, roles, not built yet]
 const PAGES = {
-  collect: ["Collect", "cash", async () => {
-    const [invoices, mine] = await Promise.all([call("GET", "invoices/"), call("GET", `receipts/?start=${today()}&end=${today()}`)]);
-    const list = el("div"), find = el("input", { type: "search", placeholder: "Invoice no., customer or item" });
-    const show = () => list.replaceChildren(table([
-      ["Invoice", (i) => el("span", { class: "u-name" }, i.number)], ["Customer", (i) => i.customer.name], ["For", (i) => i.lines.map((l) => l.description).join(", ")], ["Due", (i) => day(i.due_date)], ["Status", (i) => status(i.status)],
-      ["Still owed", (i) => el("strong", {}, money(i.balance)), true], ["", (i) => el("div", { class: "row-actions" }, el("button", { type: "button", class: "btn collect", onclick: () => payForm(i), "aria-label": `Collect payment for ${i.number}` }, "Collect"))],
-    ], invoices.filter((i) => has(find.value, i.number, i.customer.name, ...i.lines.map((l) => l.description))), invoices.length ? "No invoice matches your search." : "Every invoice is paid. Use Record a sale for a walk-in customer."));
-    find.addEventListener("input", show);
-    show();
-    const live = mine.filter((r) => !r.voided);
-    return { subtitle: "Find the invoice, take the payment, print the receipt.", actions: [button("Record a sale", () => payForm())], body: [
-      el("section", { class: "acc-card acc-till" }, el("h2", {}, "You collected today"), mark("wallet"), big(money(sumOf(mine))), note(count(live.length, "receipt")), ways(byMethod(mine))),
-      el("div", { class: "acc-filters" }, el("label", { class: "search" }, "Search unpaid invoices", find)), el("section", { class: "acc-block" }, list)] };
-  }, [CASHIER]],
+  dash: ["Dashboard", "grid", desk.dashboard, [CASHIER]],
+  collect: ["Payment Collection", "cash", () => till({ el, call, money, plain, cents, count, day, sumOf, byMethod, buildSlip, print: printReceipt, openReceipt, addPerson: personForm, problem, toast }), [CASHIER]],
+  history: ["Payment History", "history", () => PAGES.payments[2](), [CASHIER]],
+  receipts: ["Receipts", "file", desk.receiptsPage, [CASHIER]],
+  accounts: ["Student Accounts", "search", desk.accounts, [CASHIER]],
+  fees: ["Fee Management", "wallet", desk.fees, [CASHIER], true],
   overview: ["Overview", "home", async () => {
     const [s, invoices] = await Promise.all([call("GET", "summary/"), call("GET", "invoices/")]);
     const now = s.months.at(-1), name = month(now.month, "long");
@@ -289,15 +349,15 @@ const PAGES = {
     bars(spending, s.categories.map((c) => ({ label: c.label, value: Number(c.amount) })), money);
     const waiting = invoices.filter((i) => Number(i.balance) > 0).sort((a, b) => a.due_date.localeCompare(b.due_date)).slice(0, 5);
     return {
-      subtitle: `What came in, what went out, and who still owes you. ${name} so far.`,
-      actions: [button("Record a sale", () => payForm(), "btn btn-outline"), button("New invoice", invoiceForm)],
+      subtitle: `What came in, what went out, and what is still unpaid. ${name} so far.`,
+      actions: [button("Record a payment", () => payForm(), "btn btn-outline"), button("New invoice", invoiceForm)],
       body: el("div", { class: "acc-cards" },
         el("section", { class: "acc-card w4" }, el("h2", {}, `Money in, ${name}`), mark("up"), big(money(now.received)), note(`${money(s.today)} of it today`)),
         el("section", { class: "acc-card w4" }, el("h2", {}, `Money out, ${name}`), mark("down"), big(money(now.spent)), note(lastMonth(s.months, "spent"))),
         el("section", { class: "acc-card w4" }, el("h2", {}, `Left over, ${name}`), mark("wallet"), big(money(left)), note(left < 0 ? "You paid out more than you received" : "Money in, less money out")),
         el("section", { class: "acc-card w7" }, el("h2", {}, "Money in and out"), columns(s.months, [{ key: "received", label: "In" }, { key: "spent", label: "Out" }]), el("p", { class: "key" }, el("span", {}, "Money in"), el("span", { class: "out" }, "Money out"))),
         el("section", { class: "acc-card w5" }, el("h2", {}, `Where the money went, ${name}`), spending),
-        el("section", { class: "acc-card w7" }, el("h2", {}, "Customers owe you"), big(money(s.receivable)),
+        el("section", { class: "acc-card w7" }, el("h2", {}, "Still to be collected"), big(money(s.receivable)),
           waiting.length ? el("ul", { class: "acc-todo" }, waiting.map((i) => el("li", {}, el("a", { href: "#invoices", onclick: () => { openId = i.id; Object.assign(filter, { status: "All", customer: "", months: "", text: "" }); } },
             el("strong", {}, i.customer.name), el("span", { class: "num" }, money(i.balance)), el("small", { class: i.status === "Overdue" && "late" }, `${i.number}, ${i.status === "Overdue" ? "was due" : "due"} ${day(i.due_date)}`))))) : note("No unpaid invoices.")),
         el("section", { class: "acc-card w5" }, el("h2", {}, "You owe suppliers"), mark("cart"), big(money(s.payable)), note("Expenses you recorded but have not fully paid."), el("p", {}, el("a", { class: "link", href: "#expenses" }, "See expenses")))),
@@ -308,13 +368,13 @@ const PAGES = {
     const now = s.months.at(-1), pace = el("div"), known = s.months.filter((m) => m.days_to_pay !== null);
     if (known.length > 1) area(pace, known.map((m) => month(m.month)), known.map((m) => m.days_to_pay), (v) => count(v, "day"));
     return {
-      subtitle: "Bill your customers and see who has paid.",
+      subtitle: "Bill students and other payers, and see who has paid.",
       actions: [button("New invoice", invoiceForm)],
       body: [el("div", { class: "acc-cards" }, lateCard(s),
         el("section", { class: "acc-card" }, el("h2", {}, "Money received this month"), mark("chart"), big(money(now.received)), note(lastMonth(s.months, "received")), columns(s.months, [{ key: "received", label: "Received" }])),
-        el("section", { class: "acc-card" }, el("h2", {}, "How long customers take to pay"), mark("clock"),
+        el("section", { class: "acc-card" }, el("h2", {}, "How long invoices take to be paid"), mark("clock"),
           known.length ? big(String(known.at(-1).days_to_pay), known.at(-1).days_to_pay === 1 ? "day" : "days") : note("This fills in after your first invoice is fully paid."), known.length > 0 && note(`Average for invoices paid in ${month(known.at(-1).month, "long")}`), pace),
-        el("section", { class: "acc-card" }, el("h2", {}, "How customers paid this month"), mark("wallet"), big(money(now.received)),
+        el("section", { class: "acc-card" }, el("h2", {}, "How people paid this month"), mark("wallet"), big(money(now.received)),
           s.methods.length ? el("ul", { class: "ways" }, s.methods.map((m) => el("li", {}, el("span", {}, m.label), el("strong", {}, money(m.amount))))) : note("No payments yet this month."))),
       invoiceBrowser(all)],
     };
@@ -334,9 +394,9 @@ const PAGES = {
     const reload = () => load().catch((err) => list.replaceChildren(el("p", { class: "form-error", role: "alert" }, problem(err))));
     start.addEventListener("change", reload); end.addEventListener("change", reload); find.addEventListener("input", show);
     await load();
-    return { subtitle: me.role === CASHIER ? "The receipts you made. For a wrong one, ask the owner or a finance officer to void it." : "Every peso received, with its receipt.", actions: [button("Record a sale", () => payForm())],
+    return { subtitle: me.role === CASHIER ? "The receipts you made. For a wrong one, ask the accounting admin or a finance officer to void it." : "Every peso received, with its receipt.", actions: [me.role === CASHIER ? button("Take a payment", () => { location.hash = "collect"; }) : button("Record a payment", () => payForm())],
       body: [el("div", { class: "acc-filters" }, el("label", {}, "From", start), el("label", {}, "To", end), el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
-  }, ALL],
+  }, OFFICE],
   expenses: ["Expenses", "cart", async () => {
     const rows = await call("GET", "expenses/"), list = el("div");
     const find = el("input", { type: "search", placeholder: "Expense no., supplier or purpose" });
@@ -353,8 +413,9 @@ const PAGES = {
     return { subtitle: "Bills to pay and money already spent.", actions: [button("New expense", expenseForm)],
       body: [el("div", { class: "acc-filters" }, el("label", {}, "Category", kind), el("label", {}, "Status", state), el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
   }, OFFICE],
-  customers: ["Customers", "users", contactPage("customer", "The people and companies you bill.", "No customers yet. Add the people and companies you bill."), OFFICE],
-  suppliers: ["Suppliers", "bag", contactPage("supplier", "The people and companies you buy from.", "No suppliers yet. Add the people and companies you buy from."), OFFICE],
+  customers: ["Students", "users", studentsPage, OFFICE],
+  suppliers: ["Suppliers", "bag", suppliersPage, OFFICE],
+  report: ["Reports", "clipboard", desk.reports, [CASHIER, FINANCE, ADMIN]],
   staff: ["Staff", "userplus", async () => {
     const [staff, events] = await Promise.all([call("GET", "staff/"), call("GET", "activity/")]);
     return { subtitle: "Your cashiers and finance officers. Each has their own log in.", actions: [button("Add staff", () => staffForm())], body: [
@@ -365,20 +426,70 @@ const PAGES = {
           u.status === "Suspended" ? link("Reactivate", () => setStatus(u, "Active").catch((err) => toast(problem(err))), inOrder(u.name)) : link("Suspend", () => suspendForm(u), inOrder(u.name), true))],
       ], staff, "No staff yet. Add a cashier to take payments, or a finance officer to handle the books.")),
       el("section", { class: "acc-block acc-log" }, el("h2", {}, "Recent activity"), events.length ? el("ul", { class: "acc-todo" }, events.map((e) => el("li", {}, e.text, el("small", {}, when(e.created_at))))) : note("Voids and staff changes show here."))] };
-  }, [OWNER]],
+  }, [ADMIN]],
+  school: ["School details", "school", schoolPage, [ADMIN]],
 };
 
-function contactPage(kind, subtitle, empty) {
-  return async () => {
-    const rows = await call("GET", `${kind}s/`), list = el("div"), find = el("input", { type: "search", placeholder: "Name, phone or email" });
-    const show = () => list.replaceChildren(table([
-      ["Name", (c) => el("span", { class: "u-name" }, c.name)], ["Phone", (c) => c.phone || "None"], ["Email", (c) => c.email || "None"], ["Address", (c) => c.address || "None"], ["TIN", (c) => c.tin || "None"],
-      ["", (c) => el("div", { class: "row-actions" }, link("Edit", () => contactForm(kind, c), c.name))],
-    ], rows.filter((c) => has(find.value, c.name, c.phone, c.email)), rows.length ? `No ${kind} matches your search.` : empty));
-    find.addEventListener("input", show);
-    show();
-    return { subtitle, actions: [button(`Add ${kind}`, () => contactForm(kind))], body: [el("div", { class: "acc-filters" }, el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
+const shown = { kind: "Student", grade: "", section: "", text: "" }; // the filters, kept while moving between pages
+async function studentsPage() {
+  const rows = await call("GET", "customers/"), list = el("div");
+  sections = [...new Set(rows.map((c) => c.section).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const pick = (options, value) => el("select", {}, options.map(([v, t]) => el("option", { value: v, selected: v === value }, t)));
+  if (!sections.includes(shown.section)) shown.section = "";
+  const kind = pick([["Student", "Students"], ["Customer", "Other payers"], ["", "Everyone"]], shown.kind), grade = pick([["", "All grade levels"], ...GRADES.map((g) => [g, g])], shown.grade);
+  const section = pick([["", "All sections"], ...sections.map((s) => [s, s])], shown.section), find = el("input", { type: "search", placeholder: "Name, LRN, guardian or phone", value: shown.text });
+  const show = () => {
+    Object.assign(shown, { kind: kind.value, grade: grade.value, section: section.value, text: find.value });
+    grade.disabled = section.disabled = kind.value === "Customer";
+    const seen = rows.filter((c) => (!kind.value || c.kind === kind.value) && (grade.disabled || ((!grade.value || c.grade === grade.value) && (!section.value || c.section === section.value))) && has(find.value, c.name, c.code, c.guardian_name, c.phone, c.email));
+    list.replaceChildren(el("p", { class: "acc-sumline" }, `${seen.length.toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")} on file`), table([
+      ["Name", (c) => [el("span", { class: "u-name" }, c.name), el("span", { class: "u-email" }, idOf(c))]], ["Grade and section", (c) => (c.kind === "Student" ? classOf(c) || "Not set" : "Other payer")],
+      ["Guardian", (c) => c.guardian_name || "None"], ["Phone", (c) => c.phone || "None"], ["Email", (c) => c.email || "None"],
+      ["", (c) => el("div", { class: "row-actions" }, link("Edit", () => contactForm("customer", c), c.name))],
+    ], seen, rows.length ? "Nobody matches these filters." : "No students yet. Upload your list, or add them one by one."));
   };
+  for (const box of [kind, grade, section]) box.addEventListener("change", show);
+  find.addEventListener("input", show);
+  show();
+  return { subtitle: "Your students, and anyone else who pays the school.", actions: [button("Upload students", () => uploadForm({ el, call, table, button, link, count, problem, done }, rows), "btn btn-outline"), button("Add student or other payer", () => contactForm("customer"))],
+    body: [el("div", { class: "acc-filters four" }, el("label", {}, "Show", kind), el("label", {}, "Grade level", grade), el("label", {}, "Section", section), el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
+}
+
+async function suppliersPage() {
+  const rows = await call("GET", "suppliers/"), list = el("div"), find = el("input", { type: "search", placeholder: "Name, phone or email" });
+  const show = () => list.replaceChildren(table([
+    ["Name", (c) => el("span", { class: "u-name" }, c.name)], ["Phone", (c) => c.phone || "None"], ["Email", (c) => c.email || "None"], ["Address", (c) => c.address || "None"], ["TIN", (c) => c.tin || "None"],
+    ["", (c) => el("div", { class: "row-actions" }, link("Edit", () => contactForm("supplier", c), c.name))],
+  ], rows.filter((c) => has(find.value, c.name, c.phone, c.email)), rows.length ? "No supplier matches your search." : "No suppliers yet. Add the people and companies you buy from."));
+  find.addEventListener("input", show);
+  show();
+  return { subtitle: "The people and companies you buy from.", actions: [button("Add supplier", () => contactForm("supplier"))], body: [el("div", { class: "acc-filters" }, el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
+}
+
+async function schoolPage() {
+  const b = business = await call("GET", "business/"), error = el("p", { class: "form-error", role: "alert" }), logoError = el("p", { class: "form-error", role: "alert" });
+  const box = (label, name, value, attrs) => field(label, { name, value, required: true, ...attrs });
+  const picture = el("div", { class: "logo-now" }), drawLogo = () => picture.replaceChildren(logoPicture() ?? note("No logo yet."));
+  const file = el("input", { type: "file", accept: "image/png,image/jpeg", onchange: async () => {
+    const chosen = file.files[0], form = new FormData();
+    file.value = logoError.textContent = "";
+    if (!chosen) return;
+    if (chosen.size > 1024 * 1024) { logoError.textContent = "The logo is larger than 1 MB."; return; }
+    form.append("file", chosen);
+    try { await call("POST", "logo/", form); await showLogo(); drawLogo(); toast("Logo saved"); } catch (err) { logoError.textContent = problem(err); }
+  } });
+  drawLogo();
+  return { subtitle: "Printed at the top of your invoices, receipts and reports.", actions: [], body: el("div", { class: "acc-cards" },
+    el("form", { class: "acc-card w7 school-form", onsubmit: async (e) => {
+      e.preventDefault();
+      error.textContent = "";
+      try { business = await call("PATCH", "business/", Object.fromEntries(new FormData(e.target))); toast("School details saved"); } catch (err) { error.textContent = problem(err); }
+    } }, el("h2", {}, b.name), note("To change the name of the school, ask LETS Innovations."),
+    el("div", { class: "two-up" }, box("TIN", "tin", b.tin, { maxlength: 20, placeholder: "123-456-789-000", inputmode: "numeric" }), box("Telephone number", "phone", b.phone, { maxlength: 30, type: "tel", placeholder: "(02) 8123 4567" })),
+    box("Email", "email", b.email, { type: "email", maxlength: 254 }), box("Street address", "address", b.street, { maxlength: 255 }),
+    el("div", { class: "two-up" }, box("Barangay", "barangay", b.barangay, { maxlength: 100 }), box("City or municipality", "city", b.city, { maxlength: 100 })),
+    box("Province", "province", b.province, { maxlength: 100 }), error, el("button", { type: "submit", class: "btn" }, "Save school details")),
+    el("section", { class: "acc-card w5 school-form" }, el("h2", {}, "Logo"), picture, el("label", {}, "Choose a PNG or JPG, up to 1 MB", file), logoError, note("It shows on printed invoices and reports, not on the small receipt."))) };
 }
 
 function expensePayments(x) {
@@ -399,9 +510,9 @@ function invoiceBrowser(all) {
   const tabs = el("div", { class: "acc-tabs", role: "group", "aria-label": "Show invoices" }), list = el("section", { class: "inv-list", "aria-label": "Invoices" }), detail = el("section", { class: "acc-block", "aria-label": "Invoice details" });
   const inTab = { All: () => true, Paid: (i) => i.status === "Paid", Unpaid: (i) => i.status === "Unpaid" || i.status === "Partly paid", Overdue: (i) => i.status === "Overdue", Void: (i) => i.status === "Void" };
   const names = new Map(all.map((i) => [String(i.customer.id), i.customer.name]));
-  const who = el("select", {}, el("option", { value: "" }, "All customers"), [...names].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => el("option", { value: id }, name)));
+  const who = el("select", {}, el("option", { value: "" }, "Everyone"), [...names].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => el("option", { value: id }, name)));
   const span = el("select", {}, [["", "Any date"], ["1", "Last month"], ["6", "Last 6 months"], ["12", "Last 12 months"]].map(([v, t]) => el("option", { value: v }, t)));
-  const find = el("input", { type: "search", placeholder: "Invoice no., customer or item", value: filter.text });
+  const find = el("input", { type: "search", placeholder: "Invoice no., name or item", value: filter.text });
   if (!names.has(filter.customer)) filter.customer = "";
   who.value = filter.customer; span.value = filter.months;
 
@@ -416,13 +527,13 @@ function invoiceBrowser(all) {
       if (matchMedia("(max-width: 960px)").matches) detail.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); // the details are under the list there
     } }, el("span", { class: "av", "aria-hidden": "true" }, initials(i.customer.name)), el("strong", {}, i.number), el("span", { class: "amt" }, money(i.total)), el("span", { class: "who" }, i.customer.name), status(i.status)))
       : [el("p", { class: "inv-none" }, all.length ? "No invoice matches these filters." : "No invoices yet.")]));
-    detail.replaceChildren(...(open ? invoiceDetail(open) : [el("div", { class: "empty" }, el("p", {}, all.length ? "Change the filters to see an invoice here." : "Create an invoice to bill a customer. It opens here."), !all.length && button("New invoice", invoiceForm))]));
+    detail.replaceChildren(...(open ? invoiceDetail(open) : [el("div", { class: "empty" }, el("p", {}, all.length ? "Change the filters to see an invoice here." : "Create an invoice to bill a student. It opens here."), !all.length && button("New invoice", invoiceForm))]));
   }
   who.addEventListener("change", () => { filter.customer = who.value; show(); });
   span.addEventListener("change", () => { filter.months = span.value; show(); });
   find.addEventListener("input", () => { filter.text = find.value; show(); });
   show();
-  return [el("div", { class: "acc-filters" }, el("label", {}, "Customer", who), el("label", {}, "Invoice date", span), el("label", { class: "search" }, "Search", find)), tabs, el("div", { class: "inv" }, list, detail)];
+  return [el("div", { class: "acc-filters" }, el("label", {}, "Billed to", who), el("label", {}, "Invoice date", span), el("label", { class: "search" }, "Search", find)), tabs, el("div", { class: "inv" }, list, detail)];
 }
 
 function invoiceDetail(i) {
@@ -436,7 +547,7 @@ function invoiceDetail(i) {
   return [
     el("div", { class: "det-top" }, el("h2", { class: "no" }, i.number, status(i.status)),
       el("div", { class: "head-actions" }, live && !Number(i.paid) && link("Void", () => voidInvoice(i), i.number, true), button("Print", () => printInvoice(i), "btn btn-outline"), Number(i.balance) > 0 && button("Record payment", () => payForm(i), "btn"))),
-    el("dl", { class: "det-facts" }, el("div", {}, el("dt", {}, "Billed to"), el("dd", {}, i.customer.name, el("small", {}, i.customer.email || i.customer.phone))),
+    el("dl", { class: "det-facts" }, el("div", {}, el("dt", {}, "Billed to"), el("dd", {}, i.customer.name, el("small", {}, idOf(i.customer)))),
       el("div", {}, el("dt", {}, "Invoice date"), el("dd", {}, day(i.issue_date))), el("div", {}, el("dt", {}, "Due date"), el("dd", { class: late && "late" }, day(i.due_date)))),
     lineTable(i),
     el("dl", { class: "det-sum" }, el("dt", {}, "Total"), el("dd", {}, money(i.total)), el("dt", {}, "Paid"), el("dd", {}, money(i.paid)), el("dt", { class: "due" }, "Amount due"), el("dd", { class: "due" }, money(i.balance))),
@@ -447,18 +558,30 @@ function invoiceDetail(i) {
 }
 
 /* ---------- moving between pages ---------- */
+// One line under each name in the menu.
+const HINTS = {
+  dash: "Your collection today and this month", collect: "Record tuition and other payments", history: "Look back at payments by date", receipts: "Find, view and print a receipt",
+  accounts: "See what each person has paid", fees: "Tuition fees and payment schedules", report: "View, download or print by date",
+  overview: "Money in, money out and what is left", invoices: "Bill students and see who has paid", payments: "Every peso received", expenses: "Bills to pay and money spent",
+  customers: "Students and other payers on file", suppliers: "The people and companies you buy from", staff: "Cashiers and finance officers", school: "Address, TIN, telephone and logo",
+};
 const allowed = () => Object.keys(PAGES).filter((key) => PAGES[key][3].includes(me.role)); // the first one is the home page
-// On a phone the menu can be wider than the screen.
-function showCurrent() {
-  const nav = $("nav"), at = nav.querySelector("[aria-current]");
-  nav.scrollLeft = at.offsetLeft - (nav.clientWidth - at.offsetWidth) / 2;
+const menu = $("menu"), menuButton = $("menu-toggle");
+function openMenu(open) {
+  $("nav").hidden = !open;
+  menuButton.setAttribute("aria-expanded", open);
 }
+menuButton.addEventListener("click", () => openMenu($("nav").hidden));
+$("nav").addEventListener("click", (e) => { if (e.target.closest("a")) { openMenu(false); menuButton.focus({ preventScroll: true }); } });
+menu.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("nav").hidden) { openMenu(false); menuButton.focus(); } });
+menu.addEventListener("focusout", (e) => { if (e.relatedTarget && !menu.contains(e.relatedTarget)) openMenu(false); });
+document.addEventListener("pointerdown", (e) => { if (!menu.contains(e.target)) openMenu(false); });
 let asked = 0;
 async function route() {
   const name = allowed().includes(location.hash.slice(1)) ? location.hash.slice(1) : allowed()[0];
   const [title, , load] = PAGES[name], mine = ++asked;
   $("nav").querySelectorAll("a").forEach((a) => (a.hash === `#${name}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
-  showCurrent();
+  $("here").replaceChildren(icon(PAGES[name][1], 18), title);
   try {
     const page = await load();
     if (mine !== asked) return; // the user has moved on
@@ -472,9 +595,8 @@ async function route() {
     $("actions").replaceChildren();
     $("view").replaceChildren(el("div", { class: "acc-block" }, el("p", { role: "alert" }, problem(err)), button("Try again", route, "btn")));
   }
-  const shown = name === "payments" && me.role === CASHIER ? "My receipts" : title;
-  $("title").textContent = shown;
-  document.title = `${shown} — ${$("business").textContent}`;
+  $("title").textContent = title;
+  document.title = `${title} — ${$("business").textContent}`;
 }
 
 const root = document.documentElement;
@@ -497,14 +619,15 @@ try {
   else if (homeFor(me) !== "accounting.html") location.replace(homeFor(me)); // a school account has no place here
   else {
     $("business").textContent = me.school_name;
+    [business] = await Promise.all([call("GET", "business/"), showLogo()]);
     $("avatar").textContent = initials(inOrder(me.name));
     $("avatar").setAttribute("aria-label", `${inOrder(me.name)}, ${me.role}`);
     $("avatar").title = `${inOrder(me.name)}, ${me.role}`;
-    $("nav").append(...allowed().map((key) => el("a", { href: `#${key}` }, icon(key === "payments" && me.role === CASHIER ? "receipt" : PAGES[key][1], 19), key === "payments" && me.role === CASHIER ? "My receipts" : PAGES[key][0])));
+    $("nav").append(...allowed().map((key) => el("a", { href: `#${key}` }, icon(PAGES[key][1], 22), el("strong", {}, PAGES[key][0], PAGES[key][4] && el("small", {}, "Soon")), el("span", {}, HINTS[key]))));
+    document.body.classList.toggle("till", me.role === CASHIER);
     addEventListener("hashchange", () => { scrollTo(0, 0); route(); });
     await route();
     document.body.hidden = false;
-    showCurrent(); // a hidden page cannot scroll
   }
 } catch {
   location.replace("index.html");

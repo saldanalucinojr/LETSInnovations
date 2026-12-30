@@ -61,6 +61,17 @@ def set_school_status(*, actor, school, status):
     return school
 
 
+@transaction.atomic
+def update_school_details(*, actor, school, data):
+    changed = [field for field, value in data.items() if getattr(school, field) != value]
+    if changed:
+        for field in changed:
+            setattr(school, field, data[field])
+        school.save(update_fields=changed)
+        account_services.record_event(actor, f"{actor.name} changed the school details ({', '.join(changed)})", school)
+    return school
+
+
 MAX_LOGO_BYTES = 1024 * 1024
 LOGO_TYPES = {b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg"}  # no SVG: it can carry script
 

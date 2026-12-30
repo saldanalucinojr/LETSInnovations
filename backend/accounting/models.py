@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Lower
 
 from schools.models import School
 
@@ -31,7 +32,20 @@ class Contact(models.Model):
 
 
 class Customer(Contact):
+    class Kind(models.TextChoices):
+        CUSTOMER = "Customer"
+        STUDENT = "Student"
+
     school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.CUSTOMER)
+    code = models.CharField(max_length=20, blank=True)  # a student's LRN, or the ID number of anyone without one; services never leave it blank
+    # Only for a student. phone is then the guardian's.
+    grade = models.CharField(max_length=20, blank=True, default="")  # one of cashier.models.GRADE_LEVELS
+    section = models.CharField(max_length=50, blank=True, default="")
+    guardian_name = models.CharField(max_length=150, blank=True, default="")
+
+    class Meta(Contact.Meta):
+        constraints = [models.UniqueConstraint("school", Lower("code"), name="unique_customer_code_per_school")]
 
 
 class Supplier(Contact):
@@ -76,6 +90,7 @@ class Receipt(models.Model):
     school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
     number = models.PositiveIntegerField()
     invoice = models.ForeignKey(Invoice, null=True, blank=True, on_delete=models.PROTECT, related_name="receipts")
+    customer = models.ForeignKey(Customer, null=True, blank=True, on_delete=models.PROTECT, related_name="+")  # none for a walk-in
     payer = models.CharField(max_length=150)  # as written on the receipt
     description = models.CharField(max_length=200)
     amount = money_field()
@@ -93,6 +108,17 @@ class Receipt(models.Model):
             models.CheckConstraint(condition=Q(amount__gt=0), name="accounting_receipt_positive"),
         ]
         indexes = [models.Index(fields=["school", "created_at"])]
+
+
+class ReceiptLine(models.Model):
+    """One item of a direct sale. A payment on an invoice has none: the invoice lists the items."""
+
+    receipt = models.ForeignKey(Receipt, on_delete=models.CASCADE, related_name="lines")
+    description = models.CharField(max_length=200)
+    amount = money_field()
+
+    class Meta:
+        ordering = ["id"]
 
 
 class Expense(models.Model):

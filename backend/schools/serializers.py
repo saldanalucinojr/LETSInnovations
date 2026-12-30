@@ -6,7 +6,7 @@ from rest_framework import serializers
 
 from accounts import selectors as accounts_selectors
 from accounts.models import User
-from accounts.serializers import LoginIdField, full_name, phone_field
+from accounts.serializers import LoginIdField, check_landline, full_name, phone_field, tin_field
 
 from . import selectors
 from .models import School
@@ -81,6 +81,23 @@ class SchoolUpdateSerializer(serializers.Serializer):
         if not data:
             raise serializers.ValidationError("Send a status or a plan to change.")
         return data
+
+
+class SchoolDetailsSerializer(serializers.ModelSerializer):
+    """What is printed at the top of the school's papers. The name is left out: it identifies the client."""
+
+    tin = tin_field()
+
+    class Meta:
+        model = School
+        fields = ["tin", "phone", "email", "address", "barangay", "city", "province"]
+        extra_kwargs = {f: {"required": True, "allow_blank": False} for f in fields}
+
+    def validate_phone(self, value):
+        return check_landline(value)
+
+    def validate_email(self, value):
+        return value.strip().lower()
 
 
 class LogoSerializer(serializers.Serializer):

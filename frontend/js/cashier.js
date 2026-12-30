@@ -10,16 +10,12 @@ import { area, bars, icon, pie, statCards } from "./charts.js";
 import { downloadDocx, downloadPdf, downloadXlsx } from "./export.js";
 import { staffChat } from "./chat.js";
 import { makeFiles } from "./files.js";
+import { methodTiles, printReport, printSlip as printNode } from "./slip.js";
 import { detailsButton } from "./student-details.js";
 
 const CATEGORIES = ["Tuition Fee", "Enrollment Fee", "Registration Fee", "Miscellaneous Fee", "Science Laboratory Fee", "Computer Laboratory Fee", "Library Fee", "Medical Fee", "Student ID Fee", "Student Insurance", "School Development Fee", "Technology Fee", "Guidance Fee", "Sports Fee", "Internet Fee", "School Uniform", "PE Uniform", "Textbooks", "Learning Modules", "School Supplies", "School Activities", "Graduation Fee", "Recognition Fee", "Educational Field Trip", "School Transportation", "School Publication Fee", "Competition Fee", "Other"];
 const METHODS = ["Cash", "GCash", "Maya", "Bank transfer", "E-Wallet"];
 const REPORT_METHODS = [...METHODS, "Card"]; // Card is retired but old receipts still carry it
-// Icons only: the name is read out and shown on hover. GCash and Maya get plain colored letter badges, not their logos.
-const METHOD_MARK = {
-  "Cash": () => icon("cash", 30), "Bank transfer": () => icon("bank", 30), "E-Wallet": () => icon("wallet", 30),
-  "GCash": () => el("b", { class: "mark mark-gcash" }, "G"), "Maya": () => el("b", { class: "mark mark-maya" }, "m"),
-};
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -301,18 +297,7 @@ function buildSlip(p) {
     el("dl", {}, ...tail.map((r) => row(r))),
     el("p", { class: "receipt-foot" }, "Thank you.", el("br"), "Please keep this receipt."));
 }
-// Printing copies the slip into #print-root; the print stylesheet hides everything else.
-function printSlip(p) {
-  const root = $("print-root");
-  root.replaceChildren(buildSlip(p));
-  root.style.cssText = "display: block; position: absolute; left: -9999px"; // laid out but unseen, to measure it
-  const height = Math.max(81, Math.ceil(root.offsetHeight * 25.4 / 96) + 3); // mm, never wider than long or it prints sideways
-  root.style.cssText = "";
-  const page = el("style", {}, `@page { size: 80mm ${height}mm; margin: 0; }`);
-  document.head.append(page);
-  window.addEventListener("afterprint", () => { page.remove(); root.replaceChildren(); }, { once: true });
-  window.print();
-}
+const printSlip = (p) => printNode(buildSlip(p));
 let shown = null;
 function showReceipt(p) {
   shown = p;
@@ -509,21 +494,9 @@ function reportDoc() {
     ],
   };
 }
-function printReport() {
-  const d = reportDoc();
-  const table = (t) => el("table", {}, el("caption", {}, t.heading), el("thead", {}, el("tr", {}, ...t.head.map((h, i) => el("th", { class: t.right?.includes(i) ? "num" : "" }, h)))),
-    el("tbody", {}, ...t.rows.map((row) => el("tr", {}, ...row.map((c, i) => el("td", { class: t.right?.includes(i) ? "num" : "" }, typeof c === "number" ? fmt(c) : c))))));
-  $("print-root").replaceChildren(el("article", { class: "report-print" }, el("h1", {}, d.title), ...d.lines.map((l) => el("p", {}, l)),
-    el("p", { class: "report-sum" }, d.summary.map(([k, v]) => `${k}: ${v}`).join("   ")), ...d.tables.map(table)));
-  document.body.classList.add("printing-report");
-  const page = el("style", {}, "@page { size: A4; margin: 12mm; }"); // the receipt's page margin is global, so override it just for this print
-  document.head.append(page);
-  addEventListener("afterprint", () => { page.remove(); document.body.classList.remove("printing-report"); $("print-root").replaceChildren(); }, { once: true });
-  window.print();
-}
 const reportFile = () => `Collection report ${report.from}${report.from === report.to ? "" : ` to ${report.to}`}`;
 $("rp-form").addEventListener("submit", loadReport);
-$("rp-print").addEventListener("click", async () => { if (await readyReport()) printReport(); });
+$("rp-print").addEventListener("click", async () => { if (await readyReport()) printReport(reportDoc(), fmt); });
 $("rp-download").addEventListener("click", async () => {
   if (!(await readyReport())) return;
   $("dl-sub").textContent = periodText(report);
@@ -548,8 +521,7 @@ function renderSoon() {
 
 function render() { renderReceipts(); renderReport(); renderProfile(); renderSoon(); renderDash(); renderItems(); renderRail(); renderHead(); renderToday(); renderLatest(); renderCategories(); renderPicked(); renderPayments(); renderStudents(); }
 
-const showMethod = () => { $("method-name").textContent = document.querySelector("#methods input:checked").value; };
-$("methods").append(...METHODS.map((m, i) => el("label", { class: "chip method", "data-tip": m }, el("input", { type: "radio", name: "method", value: m, checked: i === 0, "aria-label": m, onchange: showMethod }), el("span", {}, METHOD_MARK[m]()))));
+methodTiles($("methods"), $("method-name"), METHODS.map((m) => [m, m]));
 $("signout").addEventListener("click", async (e) => {
   e.preventDefault();
   try { await api("POST", "/auth/logout/"); } catch { /* cookies already gone or expired */ }

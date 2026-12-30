@@ -595,7 +595,7 @@ class ProductSeparationTests(ApiTestCase):
     def setUp(self):
         super().setUp()
         self.shop = School.objects.create(name="Corner Shop", product=School.Product.ACCOUNTING)
-        self.owner = make_user("owner@shop.example", self.shop, "Business owner")
+        self.owner = make_user("owner@shop.example", self.shop, "Accounting admin")
 
     def apply(self, **change):
         return self.client.post(SignupTests.signup, {**SignupTests.body, **change}, format="json")
@@ -604,12 +604,12 @@ class ProductSeparationTests(ApiTestCase):
         sign_in_as(self.client, self.super_admin)
         return self.client.post(f"/api/v1/signup-requests/{SignupRequest.objects.get().pk}/approve/")
 
-    def test_an_accounting_application_becomes_a_business_owner(self):
+    def test_an_accounting_application_becomes_an_accounting_admin(self):
         self.assertEqual(self.apply(product="Accounting", school_name="Lim Trading").status_code, 201)
-        self.assertEqual(self.approve().json()["role"], "Business owner")
+        self.assertEqual(self.approve().json()["role"], "Accounting admin")
         self.assertEqual(School.objects.get(name="Lim Trading").product, "Accounting")
         r = APIClient().post("/api/v1/auth/login/", {"email": SignupTests.body["email"], "password": SignupTests.body["password"]}, format="json")
-        self.assertEqual((r.status_code, r.json()["role"]), (200, "Business owner"))
+        self.assertEqual((r.status_code, r.json()["role"]), (200, "Accounting admin"))
 
     def test_an_application_without_a_product_is_for_the_school_system(self):
         self.assertEqual(self.apply().status_code, 201)
@@ -619,7 +619,7 @@ class ProductSeparationTests(ApiTestCase):
     def test_the_same_name_may_register_once_for_each_product(self):
         self.assertEqual(self.apply(product="Accounting", school_name="School A").status_code, 201)
         r = self.apply(product="Accounting", school_name="corner shop", email="second@shop.example")
-        self.assertIn("business owner", r.json()["school_name"][0])
+        self.assertIn("accounting admin", r.json()["school_name"][0])
         self.assertEqual(self.approve().status_code, 200)
         self.assertEqual(School.objects.filter(name="School A").count(), 2)
 
@@ -635,7 +635,7 @@ class ProductSeparationTests(ApiTestCase):
                 self.assertEqual(self.client.get(f"/api/v1/{route}").status_code, 403, route)
 
     def test_a_role_of_the_other_product_opens_nothing(self):
-        crossed = [make_user("x@a.example", self.school_a, "Business owner"), make_user("x@shop.example", self.shop, "School admin")]
+        crossed = [make_user("x@a.example", self.school_a, "Accounting admin"), make_user("x@shop.example", self.shop, "School admin")]
         for user in crossed:
             r = APIClient().post("/api/v1/auth/login/", {"email": user.email, "password": PASSWORD}, format="json")
             self.assertEqual(r.status_code, 403, user.email)
@@ -644,14 +644,14 @@ class ProductSeparationTests(ApiTestCase):
         sign_in_as(self.client, self.super_admin)
         new = {"name": "New", "email": "new@shop.example", "school": self.shop.pk}
         self.assertEqual(self.client.post("/api/v1/users/", {**new, "role": "School admin"}, format="json").status_code, 400)
-        self.assertEqual(self.client.post("/api/v1/users/", {**new, "role": "Business owner"}, format="json").status_code, 201)
-        for change in ({"role": "Business owner"}, {"school": self.shop.pk}):
+        self.assertEqual(self.client.post("/api/v1/users/", {**new, "role": "Accounting admin"}, format="json").status_code, 201)
+        for change in ({"role": "Accounting admin"}, {"school": self.shop.pk}):
             self.assertEqual(self.client.patch(f"/api/v1/users/{self.admin_a.pk}/", change, format="json").status_code, 400, change)
         sign_in_as(self.client, self.admin_a)
         r = self.client.post("/api/v1/school/users/", {"first_name": "A", "last_name": "B", "email": "b@a.example", "role": "Finance officer"}, format="json")
         self.assertIn("role", r.json())
 
-    def test_a_business_has_no_student_registration_page(self):
+    def test_an_accounting_school_has_no_student_registration_page(self):
         School.objects.filter(pk=self.shop.pk).update(registration_open=True)
         self.assertEqual(self.client.get(f"/api/v1/enroll/{self.shop.slug}/").status_code, 404)
 

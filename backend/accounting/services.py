@@ -1,13 +1,17 @@
+import re
+from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
+from itertools import count
 
 from django.db import transaction
 from django.db.models import Max, Sum
 from django.utils import timezone
 
 from accounts.services import record_event
+from enrollment.models import NO_LRN_GRADES
 from schools.models import School
 
-from .models import Customer, Expense, ExpensePayment, Invoice, InvoiceLine, Receipt, Supplier
+from .models import Customer, Expense, ExpensePayment, Invoice, InvoiceLine, Receipt, ReceiptLine, Supplier
 
 LIMIT = Decimal("9999999999.99")
 
@@ -16,8 +20,123 @@ class RuleBroken(Exception):
     """A business rule refused the change; the message is shown to the user."""
 
 
-def create_customer(school, **data):
-    return Customer.objects.create(school=school, **data)
+def is_lrn(code):
+    return bool(re.fullmatch(r"[0-9]{12}", code))
+
+
+def _code_for(school_id, kind, grade, code, current=None):
+    """The LRN or ID number to save. Anyone without one gets the next free number; a student may lack an LRN only in
+    kindergarten. current is the record being edited: it keeps its number when no other is typed."""
+    School.objects.select_for_update().get(pk=school_id)  # two people cannot take the same one
+    others = Customer.objects.filter(school_id=school_id).exclude(pk=current.pk if current else None)
+    if not code and current and not is_lrn(current.code):
+        code = current.code
+    without_lrn = grade in NO_LRN_GRADES and code in ("", current.code if current else "")
+    if kind == Customer.Kind.STUDENT and not (is_lrn(code) or without_lrn):
+        raise RuleBroken("Enter the student's LRN. It has 12 digits.")
+    if code:
+        if taken := others.filter(code__iexact=code).first():
+            raise RuleBroken(f"{code} already belongs to {taken.name}.")
+        return code
+    return next(_free_ids({c.lower() for c in others.values_list("code", flat=True)}))
+
+
+def _free_ids(taken):
+    """C-000001, C-000002 and so on, starting after as many as are taken (lower case) and skipping those."""
+    return (code for n in count(len(taken) + 1) if (code := f"C-{n:06d}").lower() not in taken)
+
+
+def _for_kind(kind, data):
+    """A student needs a grade level. Nobody else keeps a grade level, a section or a guardian."""
+    if kind != Customer.Kind.STUDENT:
+        return {**data, "grade": "", "section": "", "guardian_name": ""}
+    if not data.get("grade"):
+        raise RuleBroken("Choose the student's grade level.")
+    return data
+
+
+@transaction.atomic
+def create_customer(school, *, kind=Customer.Kind.CUSTOMER, code="", **data):
+    data = _for_kind(kind, data)
+    return Customer.objects.create(school=school, kind=kind, code=_code_for(school.pk, kind, data["grade"], code), **data)
+
+
+@transaction.atomic
+def update_customer(customer, **data):
+    kind = data.get("kind", customer.kind)
+    data = _for_kind(kind, {"grade": customer.grade, **data})
+    data["code"] = _code_for(customer.school_id, kind, data["grade"], data.get("code", customer.code), customer)
+    return update_contact(customer, **data)
+
+
+class ListRefused(Exception):
+    """problems: [(position in the list, counted from 0; what is wrong with it)]."""
+
+    def __init__(self, problems):
+        self.problems = problems
+
+
+def _same_name(name):
+    return " ".join(name.lower().split())
+
+
+@transaction.atomic
+def import_students(user, rows):
+    """All or nothing. A student already on file is found by LRN, or by name while they have no LRN yet, and is updated.
+    An empty guardian or phone keeps what is on file. Students who are not in the list are left alone."""
+    School.objects.select_for_update().get(pk=user.school_id)  # no one can take the same LRN meanwhile
+    on_file = list(Customer.objects.filter(school_id=user.school_id))
+    by_code, by_name = {c.code.lower(): c for c in on_file}, defaultdict(list)
+    for c in on_file:
+        if c.kind == Customer.Kind.STUDENT:
+            by_name[_same_name(c.name)].append(c)
+    free_ids, listed, new, known, problems = _free_ids(set(by_code)), set(), [], [], []
+    found = set()
+
+    def match(row):
+        """The student on file this row is about, or None for a new one."""
+        lrn, namesakes = row["code"], by_name[_same_name(row["name"])]
+        if not lrn and row["grade"] not in NO_LRN_GRADES:
+            raise RuleBroken("Enter the LRN. Only K-1 and K-2 may leave it empty.")
+        key = lrn or _same_name(row["name"])
+        if key in listed:
+            raise RuleBroken(f"{lrn or row['name']} is in the list twice.")
+        listed.add(key)
+        if owner := by_code.get(lrn):
+            if owner.kind != Customer.Kind.STUDENT:
+                raise RuleBroken(f"{lrn} already belongs to {owner.name}, who is not a student.")
+            return owner
+        waiting = [c for c in namesakes if not is_lrn(c.code)]
+        if len(waiting) > 1:
+            raise RuleBroken(f"{len(waiting)} students without an LRN are named {row['name']}. Edit them one by one.")
+        if not lrn and not waiting and namesakes:
+            raise RuleBroken(f"{row['name']} is already on file with LRN {namesakes[0].code}. Put that LRN in the list.")
+        return waiting[0] if waiting else None
+
+    for n, row in enumerate(rows):
+        try:
+            student = match(row)
+            if student and student.pk in found:
+                raise RuleBroken(f"{row['name']} is in the list twice.")
+        except RuleBroken as e:
+            problems.append((n, str(e)))
+            continue
+        if student:
+            known.append(student)
+            found.add(student.pk)
+        else:
+            student = Customer(school_id=user.school_id, kind=Customer.Kind.STUDENT, code=next(free_ids) if not row["code"] else "")
+            new.append(student)
+        student.name, student.grade, student.section = row["name"], row["grade"], row["section"]
+        student.code = row["code"] or student.code
+        student.guardian_name = row["guardian_name"] or student.guardian_name
+        student.phone = row["phone"] or student.phone
+    if problems:
+        raise ListRefused(problems)
+    Customer.objects.bulk_create(new, batch_size=500)
+    Customer.objects.bulk_update(known, ["name", "code", "grade", "section", "guardian_name", "phone"], batch_size=500)
+    record_event(user, f"{user.name} uploaded a student list: {len(new)} added, {len(known)} updated", user.school)
+    return {"added": len(new), "updated": len(known)}
 
 
 def create_supplier(school, **data):
@@ -69,8 +188,13 @@ def void_invoice(user, invoice):
 
 
 @transaction.atomic
-def record_receipt(user, *, amount, method, invoice=None, payer="", description="", reference=""):
-    """invoice must already be known to belong to the user's client."""
+def record_receipt(user, *, method, amount=None, lines=(), invoice=None, customer=None, payer="", description="", reference=""):
+    """invoice and customer must already be known to belong to the user's client. A direct sale may list its items in
+    lines; the amount is then their total."""
+    if lines:
+        amount, description = sum(line["amount"] for line in lines), ", ".join(line["description"] for line in lines)[:200]
+        if amount > LIMIT:
+            raise RuleBroken("The total must be below 10 billion.")
     if invoice:
         # Locked, so two people cannot both take the balance.
         invoice = Invoice.objects.select_for_update(of=("self",)).select_related("customer").get(pk=invoice.pk)
@@ -79,12 +203,16 @@ def record_receipt(user, *, amount, method, invoice=None, payer="", description=
         balance = invoice.total - _paid(invoice.receipts)
         if amount > balance:
             raise RuleBroken(f"Only {balance:,.2f} is still owed on this invoice." if balance else "This invoice is already paid.")
-        payer = payer or invoice.customer.name
+        customer = invoice.customer
+        payer = payer or customer.name
         description = description or f"Invoice INV-{invoice.number:06d}"
-    elif not payer or not description:
+    payer = payer or (customer.name if customer else "")
+    if not payer or not description:
         raise RuleBroken("Enter who paid and what it was for.")
-    return Receipt.objects.create(school_id=user.school_id, number=_next_number(Receipt, user.school_id), invoice=invoice, payer=payer,
-                                  description=description, amount=amount, method=method, reference=reference, received_by=user)
+    receipt = Receipt.objects.create(school_id=user.school_id, number=_next_number(Receipt, user.school_id), invoice=invoice, customer=customer,
+                                     payer=payer, description=description, amount=amount, method=method, reference=reference, received_by=user)
+    ReceiptLine.objects.bulk_create([ReceiptLine(receipt=receipt, **line) for line in lines])
+    return receipt
 
 
 @transaction.atomic

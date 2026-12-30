@@ -182,7 +182,7 @@ def signup_waiting(email, password):
 
 @transaction.atomic
 def approve_signup(*, actor, signup):
-    """Make the school or business (Trial plan) and its first user, then drop the request."""
+    """Make the school (Trial plan) and its first user, then drop the request."""
     from schools import services as school_services
     from schools.models import School
 

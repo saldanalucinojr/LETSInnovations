@@ -62,9 +62,9 @@ def _accounting_role(who, *names):
     return _Permission
 
 
-IsBusinessOwner = _accounting_role("the business owner", roles.BUSINESS_OWNER)
-IsAccountingOffice = _accounting_role("the business owner or a finance officer", roles.BUSINESS_OWNER, roles.FINANCE_OFFICER)
-IsAccountingUser = _accounting_role("a user of the Accounting System", roles.BUSINESS_OWNER, *roles.ACCOUNTING_STAFF)
+IsAccountingAdmin = _accounting_role("the accounting admin", roles.ACCOUNTING_ADMIN)
+IsAccountingOffice = _accounting_role("the accounting admin or a finance officer", roles.ACCOUNTING_ADMIN, roles.FINANCE_OFFICER)
+IsAccountingUser = _accounting_role("a user of the Accounting System", roles.ACCOUNTING_ADMIN, *roles.ACCOUNTING_STAFF)
 
 
 class IsCashier(BasePermission):

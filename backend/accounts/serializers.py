@@ -60,6 +60,17 @@ def is_ph_landline(value):
     return bool(re.fullmatch(r"(0|\+63)(2[0-9]{8}|[3-8][0-9]{8})", digits))
 
 
+def check_landline(value):
+    if not is_ph_landline(value):
+        raise serializers.ValidationError("Enter a Philippine telephone number with its area code, like (02) 8123 4567 or (032) 234 5678.")
+    return value
+
+
+def tin_field():
+    return serializers.RegexField(r"^[0-9]{3}-?[0-9]{3}-?[0-9]{3}(-?[0-9]{3,5})?$", max_length=20,
+                                  error_messages={"invalid": "Enter the TIN, like 123-456-789-000."})
+
+
 def compose_name(attrs, *, creating):
     """When the name parts are sent, build `name` from them. A new record needs either the parts or a full name."""
     if {"first_name", "middle_name", "last_name"} & attrs.keys():
@@ -88,10 +99,7 @@ class SignupSerializer(serializers.Serializer):
     school_name = serializers.CharField(max_length=150)
     school_email = serializers.EmailField(max_length=254)
     school_phone = serializers.CharField(max_length=30)
-    school_tin = serializers.RegexField(
-        r"^[0-9]{3}-?[0-9]{3}-?[0-9]{3}(-?[0-9]{3,5})?$", max_length=20,
-        error_messages={"invalid": "Enter the TIN, like 123-456-789-000."},
-    )
+    school_tin = tin_field()
     school_address = serializers.CharField(max_length=255)
     school_barangay = serializers.CharField(max_length=100)
     school_city = serializers.CharField(max_length=100)
@@ -101,17 +109,14 @@ class SignupSerializer(serializers.Serializer):
 
     def validate(self, data):
         data["name"] = full_name(data["first_name"], data["middle_name"], data["last_name"])
-        kind = "school" if data["product"] == School.Product.SIS else "business"
         if school_selectors.school_name_taken(data["school_name"], data["product"]):
-            raise serializers.ValidationError({"school_name": f"This {kind} already has an account. Ask its {PRODUCT_ADMIN[data['product']].lower()} to add you."})
+            raise serializers.ValidationError({"school_name": f"This school already has an account. Ask its {PRODUCT_ADMIN[data['product']].lower()} to add you."})
         if selectors.signup_school_taken(data["school_name"], data["product"]):
-            raise serializers.ValidationError({"school_name": f"An application for this {kind} is already waiting for approval."})
+            raise serializers.ValidationError({"school_name": "An application for this school is already waiting for approval."})
         return data
 
     def validate_school_phone(self, value):
-        if not is_ph_landline(value):
-            raise serializers.ValidationError("Enter a Philippine telephone number with its area code, like (02) 8123 4567 or (032) 234 5678.")
-        return value
+        return check_landline(value)
 
     def validate_school_email(self, value):
         return value.strip().lower()
@@ -203,7 +208,7 @@ class SchoolUserWriteSerializer(serializers.Serializer):
         return school
 
     def validate(self, data):
-        # The role must belong to the product of the user's school or business, also when they are moved to another one.
+        # The role must belong to the product of the user's school, also when they are moved to another one.
         user = self.context.get("user")
         if "role" in data or "school" in data:
             product = (data.get("school") or user.school).product

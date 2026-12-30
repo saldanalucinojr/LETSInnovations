@@ -19,7 +19,6 @@ const accounting = () => product === "Accounting";
 function setProduct(name) {
   product = name;
   for (const n of dialog.querySelectorAll("[data-acc]")) { n.dataset.sis ??= n.textContent; n.textContent = accounting() ? n.dataset.acc : n.dataset.sis; }
-  for (const n of dialog.querySelectorAll("[data-acc-placeholder]")) { n.dataset.sisPlaceholder ??= n.placeholder; n.placeholder = accounting() ? n.dataset.accPlaceholder : n.dataset.sisPlaceholder; }
   for (const n of dialog.querySelectorAll("[data-for]")) n.hidden = n.dataset.for !== product;
   paintCard();
 }
@@ -29,7 +28,7 @@ function showForm(name) {
   $("auth-mine").hidden = !registering;
   $("panel-login").hidden = registering;
   $("panel-signup").hidden = !registering;
-  dialog.setAttribute("aria-label", !registering ? "Log in" : accounting() ? "Register your business" : "Register your school");
+  dialog.setAttribute("aria-label", registering ? "Register your school" : "Log in");
 }
 document.querySelectorAll("[data-open-login]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); setProduct(b.dataset.product ?? "SIS"); showForm(b.dataset.openLogin || "login"); dialog.showModal(); }));
 dialog.querySelector("[data-close-login]").addEventListener("click", () => dialog.close());
@@ -40,7 +39,7 @@ const steps = [...$("signup-form").querySelectorAll("[data-step]")];
 let step = 0;
 const adminName = () => [$("su-first").value.trim(), $("su-last").value.trim()].filter(Boolean).join(" ");
 function paintCard() {
-  $("mini-school").textContent = $("su-school").value.trim() || (accounting() ? "Your business" : "Your school");
+  $("mini-school").textContent = $("su-school").value.trim() || "Your school";
   $("mini-admin").textContent = adminName() || "Your name appears here";
 }
 function goStep(n) {
@@ -52,7 +51,7 @@ function goStep(n) {
     else li.removeAttribute("aria-current");
   });
   if (n === 2) {
-    $("su-review").replaceChildren(...[["Registering for", accounting() ? "Accounting System" : "School Information System"], [accounting() ? "Business" : "School", $("su-school").value], ["TIN No.", $("su-tin").value], ["Address", ["su-address", "su-barangay", "su-city", "su-province"].map((id) => $(id).value.trim()).filter(Boolean).join(", ")], [accounting() ? "Business email" : "School email", $("su-school-email").value], ["Telephone number", $("su-phone").value], [accounting() ? "Business owner" : "School admin", adminName()], ["Log in with", $("su-email").value]].flatMap(([label, value]) => {
+    $("su-review").replaceChildren(...[["Registering for", accounting() ? "Accounting System" : "School Information System"], ["School", $("su-school").value], ["TIN No.", $("su-tin").value], ["Address", ["su-address", "su-barangay", "su-city", "su-province"].map((id) => $(id).value.trim()).filter(Boolean).join(", ")], ["School email", $("su-school-email").value], ["Telephone number", $("su-phone").value], [accounting() ? "Accounting admin" : "School admin", adminName()], ["Log in with", $("su-email").value]].flatMap(([label, value]) => {
       const dt = document.createElement("dt"), dd = document.createElement("dd");
       dt.textContent = label;
       dd.textContent = value.trim();

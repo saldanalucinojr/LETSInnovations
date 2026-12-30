@@ -63,7 +63,7 @@
           <div class="strip">
             <h3>Accounting System</h3>
             <p role="status" id="acc-say">Record income and expenses, and see what is left. Tap an entry and watch the calculator.</p>
-            <div class="picks" role="group" aria-label="Add to the calculator"><button type="button" data-amount="12500" aria-pressed="false">Sales</button><button type="button" data-amount="-4000" aria-pressed="false">Rent</button><button type="button" data-amount="-1350" aria-pressed="false">Supplies</button></div>
+            <div class="picks" role="group" aria-label="Add to the calculator"><button type="button" data-amount="12500" aria-pressed="false">Tuition</button><button type="button" data-amount="-4000" aria-pressed="false">Rent</button><button type="button" data-amount="-1350" aria-pressed="false">Supplies</button></div>
           </div>
           <button class="badge" type="button" data-open-login="signup" data-product="Accounting" aria-haspopup="dialog" aria-label="Register for the Accounting System">Register</button>
         </li>
@@ -267,11 +267,11 @@
       </section>
     </div>
     <div class="auth-mine" id="auth-mine" hidden>
-    <p class="auth-headline" data-acc="Watch your business take shape">Watch your school take shape</p>
+    <p class="auth-headline">Watch your school take shape</p>
     <p class="auth-lead" data-acc="What you type goes on your application.">What you type appears on your dashboard.</p>
     <div class="auth-mini" aria-hidden="true">
       <b id="mini-school">Your school</b>
-      <span class="auth-badge" data-acc="Business owner">School admin</span>
+      <span class="auth-badge" data-acc="Accounting admin">School admin</span>
       <ul data-for="Accounting"><li>Income</li><li>Expenses</li><li>What is left</li></ul>
       <ul data-for="SIS"><li>Students</li><li>Teachers &amp; Staff</li><li>Academics</li><li>Enrollment</li><li>Reports</li></ul>
       <p id="mini-admin">Your name appears here</p>
@@ -300,14 +300,14 @@
 
     <section class="auth-panel" id="panel-signup" hidden>
       <div id="signup-intro">
-        <ol class="su-steps" id="su-steps" aria-label="Steps"><li aria-current="step" data-acc="Your business">Your school</li><li>Your account</li><li>Check and send</li></ol>
+        <ol class="su-steps" id="su-steps" aria-label="Steps"><li aria-current="step">Your school</li><li>Your account</li><li>Check and send</li></ol>
       </div>
       <form id="signup-form" novalidate>
         <fieldset data-step="0">
-          <legend data-acc="Tell us about your business">Tell us about your school</legend>
-          <p class="auth-hint" data-acc="For businesses and schools new to LETS Innovations. Record invoices, payments and expenses in one place.">For schools new to LETS Innovations. Staff of a school already here are added by its school admin.</p>
-          <label><span data-acc="Business name">School name</span>
-            <input id="su-school" type="text" name="school" placeholder="Lakeside School" data-acc-placeholder="Lakeside Trading" autocomplete="organization" maxlength="150" required>
+          <legend>Tell us about your school</legend>
+          <p class="auth-hint" data-acc="For schools new to LETS Innovations. You do not need the School Information System to use this one.">For schools new to LETS Innovations. Staff of a school already here are added by its school admin.</p>
+          <label>School name
+            <input id="su-school" type="text" name="school" placeholder="Lakeside School" autocomplete="organization" maxlength="150" required>
           </label>
           <label>TIN No.
             <input id="su-tin" type="text" name="tin" placeholder="123-456-789-000" autocomplete="off" inputmode="numeric" maxlength="20" required>
@@ -326,8 +326,8 @@
           <label>Purok/Street
             <input id="su-address" type="text" name="street" placeholder="Purok, house number and street" autocomplete="off" maxlength="255" required>
           </label>
-          <label><span data-acc="Business email">School email</span>
-            <input id="su-school-email" type="email" name="school-email" placeholder="office@lakeside.example" data-acc-placeholder="office@trading.example" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" required>
+          <label>School email
+            <input id="su-school-email" type="email" name="school-email" placeholder="office@lakeside.example" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" required>
           </label>
           <label>Telephone number
             <input id="su-phone" type="tel" name="phone" placeholder="(02) 8123 4567" autocomplete="tel" inputmode="tel" maxlength="30" aria-describedby="su-phone-hint" required>
@@ -338,7 +338,7 @@
 
         <fieldset data-step="1" hidden>
           <legend>Create your account</legend>
-          <p class="auth-hint" data-acc="You become the business owner. This log in opens the Accounting System only, not the School Information System.">You become the school admin. This log in opens the School Information System only, not the Accounting System.</p>
+          <p class="auth-hint" data-acc="You become the accounting admin. This log in opens the Accounting System only, not the School Information System.">You become the school admin. This log in opens the School Information System only, not the Accounting System.</p>
           <div class="su-names">
             <label>Last name
               <input id="su-last" type="text" name="last" placeholder="Santos" autocomplete="family-name" maxlength="70" required>
@@ -351,7 +351,7 @@
             </label>
           </div>
           <label>Your email or username
-            <input id="su-email" type="text" name="email" placeholder="you@school.example" data-acc-placeholder="you@business.example" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+            <input id="su-email" type="text" name="email" placeholder="you@school.example" autocomplete="username" autocapitalize="none" spellcheck="false" required>
           </label>
           <div class="su-pair">
             <label>Password
