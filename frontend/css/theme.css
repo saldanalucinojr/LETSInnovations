@@ -156,6 +156,7 @@ dialog form[hidden] { display: none; }
 .requests { margin-bottom: 1.25rem; }
 .req-list { list-style: none; margin: 0; padding: 0; }
 .req { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) auto auto; gap: .5rem 1.25rem; align-items: center; padding: .8rem 0; border-top: 1px solid var(--line); }
+.req:focus { outline: 2px solid var(--gold); outline-offset: 6px; border-radius: 4px; } /* the one chosen from the bell */
 .req-who { display: grid; min-width: 0; }
 .req-who span { color: var(--ink-soft); font-size: .92rem; overflow-wrap: anywhere; }
 .req time { color: var(--ink-soft); font-size: .9rem; white-space: nowrap; }

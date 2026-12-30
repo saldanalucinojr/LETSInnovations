@@ -1,10 +1,11 @@
-// The top bar bell: how many applications (SIS) or online registrations (Accounting System) wait for a decision, and the newest of them.
+// The top bar bell: how many applications (SIS), online registrations (Accounting System) or new clients (super admin) wait for a decision, and the newest of them.
 import { api } from "./api.js";
 import { ago, el, plural } from "./portal-kit.js";
 
 const EVERY = 15000;
 
-/** open(id): show that one. open(): show the whole list. load() gives {count, latest: [{id, name, grade, transaction_no, created_at}]}.
+/** open(id): show that one. open(): show the whole list. load() gives {count, latest: [{id, name, grade, transaction_no, created_at}]};
+    a line, if an item has one, is shown in place of the grade and number.
     Returns refresh(), for right after a decision. */
 export function startBell({ open, word = "application", load = () => api("GET", "/applications/pending/") }) {
   const bell = document.getElementById("bell");
@@ -33,7 +34,7 @@ export function startBell({ open, word = "application", load = () => api("GET", 
     bell.setAttribute("aria-label", count ? `Notifications, ${plural(count, `pending ${word}`)}` : "Notifications");
     note.textContent = count ? `${plural(count, word)} waiting for approval` : `No new ${word}s`;
     list.replaceChildren(...latest.map((a) => el("li", {}, el("button", { type: "button", onclick: choose(a.id) },
-      el("strong", {}, a.name), el("span", {}, `${a.grade}, no. ${a.transaction_no}`), el("time", { datetime: a.created_at }, ago(Date.parse(a.created_at)))))));
+      el("strong", {}, a.name), el("span", {}, a.line ?? `${a.grade}, no. ${a.transaction_no}`), el("time", { datetime: a.created_at }, ago(Date.parse(a.created_at)))))));
   }
   // A failed check keeps the last number; the next one tries again.
   const refresh = () => load().then(draw).catch(() => {});

@@ -5,11 +5,13 @@ import "./guard.js";
 import { homeFor } from "./home.js";
 import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
+import { startBell } from "./notifications.js";
 import { bars, icon, pie, statCards } from "./charts.js";
 import { strength } from "./strength.js";
 import "./password-eye.js";
 
 const ADMIN_ROLE = { SIS: "School admin", Accounting: "Accounting admin" }; // the first user of a client, by the system it registered for
+const SYSTEM = { SIS: "School Information System", Accounting: "Accounting System" };
 const ROLES = Object.values(ADMIN_ROLE);
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -43,13 +45,14 @@ let current = "dashboard";
 let state = { schools: [], users: [], log: [], requests: [] };
 
 const toTime = (iso) => (iso ? Date.parse(iso) : null);
+const asRequest = (r) => ({ ...r, t: toTime(r.created_at) });
 async function loadAll() {
   const [schools, users, log, requests] = await Promise.all([api("GET", "/schools/"), api("GET", "/users/"), api("GET", "/activity/"), api("GET", "/signup-requests/")]);
   state = {
     schools,
     users: users.map((u) => ({ ...u, schoolId: u.school, last: toTime(u.last_active) })),
     log: log.map((e) => ({ t: toTime(e.created_at), text: e.text })),
-    requests: requests.map((r) => ({ ...r, t: toTime(r.created_at) })),
+    requests: requests.map(asRequest),
   };
 }
 
@@ -131,7 +134,7 @@ function renderRequests() {
   $("requests").hidden = !list.length;
   $("req-note").textContent = `${plural(list.length, "application")} waiting`;
   $("req-list").replaceChildren(...list.map((r) =>
-    el("li", { class: "req" },
+    el("li", { class: "req", id: `req-${r.id}`, tabindex: "-1" },
       el("div", { class: "req-who" }, el("strong", {}, r.school_name, productTag(r)), el("span", {}, r.school_email), el("span", {}, r.school_phone), r.school_tin ? el("span", {}, `TIN ${r.school_tin}`) : "", el("span", {}, [r.school_address, r.school_barangay, r.school_city, r.school_province].filter(Boolean).join(", "))),
       el("div", { class: "req-school" }, r.name, el("span", {}, r.email), r.similar_school ? el("span", { class: "tag" }, `Looks like ${r.similar_school}`) : ""),
       el("time", {}, ago(r.t)),
@@ -296,6 +299,7 @@ async function commit(action, fail) {
     await loadAll();
     fillSchoolFilter();
     render();
+    refreshBell();
     return true;
   } catch (e) {
     if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return location.replace("index.html");
@@ -417,7 +421,6 @@ $("filters").addEventListener("submit", (e) => e.preventDefault());
 $("clear-filters").addEventListener("click", () => { $("q").value = ""; $("f-school").value = ""; $("f-role").value = ""; $("f-status").value = ""; renderUsers(); });
 $("sch-q").addEventListener("input", renderSchools);
 $("sch-status").addEventListener("input", renderSchools);
-document.addEventListener("bell", () => { location.hash = "monitoring"; });
 addEventListener("hashchange", () => show(location.hash.slice(1)));
 
 $("signout").addEventListener("click", async (e) => {
@@ -448,6 +451,7 @@ function fillSchoolFilter() {
   fillSchoolFilter();
   document.body.hidden = false;
   show(location.hash.slice(1));
+  refreshBell = bell();
 })();
 
 
@@ -461,9 +465,28 @@ async function resetPassword(u) {
 
 
 /* ---------- account requests ---------- */
+let refreshBell = () => {};
+/** New clients of both systems. What the bell finds also shows on the page that is open. */
+const bell = () => startBell({
+  load: async () => {
+    const found = (await api("GET", "/signup-requests/")).map(asRequest), ids = (list) => list.map((r) => r.id).join();
+    if (ids(found) !== ids(state.requests)) {
+      state.requests = found;
+      if (current === "dashboard") renderDashboard();
+      if (current === "schools") renderRequests();
+    }
+    return { count: found.length, latest: found.slice(-5).reverse().map((r) => ({ id: r.id, name: r.school_name, line: SYSTEM[r.product], created_at: r.created_at })) };
+  },
+  open: (id) => {
+    if (current !== "schools") { history.pushState(null, "", "#schools"); show("schools"); }
+    const card = $(id ? `req-${id}` : "requests");
+    card?.scrollIntoView({ block: "center" });
+    if (id) card?.focus({ preventScroll: true });
+  },
+});
 async function approveRequest(r) {
   const similar = r.similar_school ? ` Its name looks like ${r.similar_school}, which is already a client.` : "";
-  if (!(await ask(`Approve ${r.school_name}?`, `${r.school_name} is added on the Trial plan, and ${r.name} becomes its ${ADMIN_ROLE[r.product]}, for the ${r.product === "Accounting" ? "Accounting System" : "School Information System"} only. They log in right away with the password they chose.${similar}`, "Approve"))) return;
+  if (!(await ask(`Approve ${r.school_name}?`, `${r.school_name} is added on the Trial plan, and ${r.name} becomes its ${ADMIN_ROLE[r.product]}, for the ${SYSTEM[r.product]} only. They log in right away with the password they chose.${similar}`, "Approve"))) return;
   if (await commit(() => api("POST", `/signup-requests/${r.id}/approve/`), actionFailed)) toast(`${r.school_name} approved.`);
 }
 async function denyRequest(r) {
