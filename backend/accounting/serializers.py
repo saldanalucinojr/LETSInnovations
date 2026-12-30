@@ -6,11 +6,11 @@ from rest_framework import serializers
 from accounts.models import User
 from accounts.roles import ACCOUNTING_STAFF
 from accounts.serializers import LoginIdField, NamePartsFields, NewPasswordField, compose_name, full_name, phone_field
-from accounts.selectors import email_taken
+from accounts.selectors import email_taken, signup_taken
 from cashier.models import GRADE_LEVELS
 from enrollment.models import NO_LRN_GRADES
 
-from .models import Customer, Expense, Method, Registration, Supplier, Supply
+from .models import Customer, Expense, ExpensePayment, Method, Registration, Supplier, Supply
 
 MIN = Decimal("0.01")
 
@@ -31,17 +31,36 @@ def status_of(record, total, paid):
 
 class CustomerSerializer(serializers.ModelSerializer):
     grade = serializers.ChoiceField(choices=GRADE_LEVELS, required=False, allow_blank=True)
+    name = serializers.CharField(max_length=150, required=False, help_text="Or the three parts, which build it.")
+    first_name = serializers.CharField(max_length=70, required=False, allow_blank=True)
+    middle_name = serializers.CharField(max_length=70, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=70, required=False, allow_blank=True)
 
     class Meta:
         model = Customer
-        fields = ["id", "name", "kind", "code", "grade", "section", "guardian_name", "email", "phone", "address", "tin"]
+        fields = ["id", "name", "first_name", "middle_name", "last_name", "kind", "code", "grade", "section", "guardian_name", "email", "phone", "address", "tin"]
+
+    def validate(self, data):
+        if "name" in data and "last_name" not in data:
+            data |= {"first_name": "", "middle_name": "", "last_name": ""}  # a typed full name makes the parts stale
+        else:
+            compose_name(data, creating=not self.partial)
+        return data
 
 
 class CustomerCreateSerializer(CustomerSerializer):
     anyway = serializers.BooleanField(required=False, write_only=True, help_text="Save it even though it looks like one already on file (409).")
 
+    username = LoginIdField(required=False, allow_blank=True, write_only=True, help_text="With password, makes their log in.")
+    password = NewPasswordField(required=False, allow_blank=True)
+
     class Meta(CustomerSerializer.Meta):
-        fields = [*CustomerSerializer.Meta.fields, "anyway"]
+        fields = [*CustomerSerializer.Meta.fields, "username", "password", "anyway"]
+
+    def validate_username(self, value):
+        if value and (email_taken(value) or signup_taken(value)):
+            raise serializers.ValidationError("That username is already taken. Choose another.")
+        return value
 
 
 class CustomerAccountSerializer(CustomerSerializer):
@@ -75,7 +94,7 @@ class StudentRowSerializer(serializers.Serializer):
     phone = serializers.CharField(max_length=30, allow_blank=True, default="")
 
     def validate(self, data):
-        data["name"] = full_name(data.pop("first_name"), data.pop("middle_name"), data.pop("last_name"))
+        data["name"] = full_name(data["first_name"], data["middle_name"], data["last_name"])
         return data
 
 
@@ -109,14 +128,14 @@ class RegistrationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Registration
-        fields = ["id", "number", "name", "code", "grade", "section", "guardian_name", "phone", "email", "address", "consent_name", "created_at", "on_file"]
+        fields = ["id", "number", "name", "first_name", "middle_name", "last_name", "code", "grade", "section", "guardian_name", "phone", "email", "address", "consent_name", "created_at", "on_file"]
 
 
 class RegistrationApproveSerializer(CustomerSerializer):
     update = serializers.BooleanField(default=False, help_text="Change the student on file who has this LRN, not add a new one.")
 
     class Meta(CustomerSerializer.Meta):
-        fields = ["name", "code", "grade", "section", "guardian_name", "phone", "email", "address", "update"]
+        fields = ["name", "first_name", "middle_name", "last_name", "code", "grade", "section", "guardian_name", "phone", "email", "address", "update"]
 
 
 class RegistrationLinkSerializer(serializers.Serializer):
@@ -372,7 +391,30 @@ class CollectedSerializer(serializers.Serializer):
     methods = CountedSliceSerializer(many=True)
 
 
+class ReportExpenseSerializer(serializers.ModelSerializer):
+    """One payment on an expense, as the report lists it."""
+
+    number = serializers.SerializerMethodField()
+    description = serializers.CharField(source="expense.description")
+    category = serializers.CharField(source="expense.category")
+    supplier = serializers.CharField(source="expense.supplier.name", default="")
+    paid_by = serializers.CharField(source="paid_by.name")
+
+    class Meta:
+        model = ExpensePayment
+        fields = ["id", "number", "description", "category", "supplier", "method", "amount", "voided", "paid_by", "created_at"]
+
+    def get_number(self, p) -> str:
+        return f"E-{p.expense.number:06d}"
+
+
 class ReportSerializer(CollectedSerializer):
+    spent = _money(help_text="Paid out on expenses.")
+    spent_count = serializers.IntegerField()
+    spent_voided = serializers.IntegerField()
+    categories = CountedSliceSerializer(many=True)
+    expenses = ReportExpenseSerializer(many=True)
+    net = _money(help_text="Collected less paid out. Below zero when more went out than came in.")
     start = serializers.DateField()
     end = serializers.DateField()
     kinds = CountedSliceSerializer(many=True)

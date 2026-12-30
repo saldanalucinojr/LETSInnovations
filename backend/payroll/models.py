@@ -3,7 +3,7 @@ from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
 
-from accounting.models import Contact, Expense, money_field
+from accounting.models import Contact, Expense, NameParts, money_field
 from schools.models import School
 
 
@@ -11,17 +11,6 @@ class GovernmentNumbers(models.Model):
     sss_no = models.CharField(max_length=20, blank=True, default="")
     philhealth_no = models.CharField(max_length=20, blank=True, default="")
     pagibig_no = models.CharField(max_length=20, blank=True, default="")
-
-    class Meta:
-        abstract = True
-
-
-class NameParts(models.Model):
-    """`name` is built from these and is what every list and payslip shows. Empty on a record saved before the parts were asked for."""
-
-    first_name = models.CharField(max_length=70, blank=True, default="")
-    middle_name = models.CharField(max_length=70, blank=True, default="")
-    last_name = models.CharField(max_length=70, blank=True, default="")
 
     class Meta:
         abstract = True

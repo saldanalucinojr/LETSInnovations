@@ -141,7 +141,7 @@ class CustomerListView(OfficeView):
     @extend_schema(request=CustomerCreateSerializer, responses={201: CustomerSerializer})
     def post(self, request):
         data = _valid(CustomerCreateSerializer, request.data)
-        customer = _apply(services.create_customer, request.user.school, warn=not data.pop("anyway", False), **data)
+        customer = _apply(services.create_customer, request.user.school, warn=not data.pop("anyway", False), actor=request.user, **data)
         return Response(CustomerSerializer(customer).data, status=201)
 
 

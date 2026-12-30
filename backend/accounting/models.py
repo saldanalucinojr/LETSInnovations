@@ -31,7 +31,18 @@ class Contact(models.Model):
         ordering = ["name", "id"]
 
 
-class Customer(Contact):
+class NameParts(models.Model):
+    """`name` is built from these and is what every list and payslip shows. Empty on a record saved before the parts were asked for."""
+
+    first_name = models.CharField(max_length=70, blank=True, default="")
+    middle_name = models.CharField(max_length=70, blank=True, default="")
+    last_name = models.CharField(max_length=70, blank=True, default="")
+
+    class Meta:
+        abstract = True
+
+
+class Customer(Contact, NameParts):
     class Kind(models.TextChoices):
         CUSTOMER = "Customer"
         STUDENT = "Student"
@@ -55,7 +66,7 @@ class Customer(Contact):
         constraints = [models.UniqueConstraint("school", Lower("code"), name="unique_customer_code_per_school")]
 
 
-class Registration(models.Model):
+class Registration(NameParts):
     """What a student sent from the school's online form. Not on file until the office approves it; it is then deleted."""
 
     school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")

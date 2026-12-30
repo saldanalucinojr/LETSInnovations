@@ -394,6 +394,32 @@ class ReportTests(AccountingTestCase):
         self.assertEqual((self.report(self.mine, received_by=far).status_code, self.report(self.mine, received_by="x").status_code), (404, 400))
 
 
+    def test_expenses_paid_in_the_period_are_reported(self):
+        bill = {"category": "Rent", "description": "January rent", "bill_date": "2026-01-05", "due_date": "2026-01-31"}
+        self.post(self.mine, "expenses", **bill, amount="50.00", paid_with="Cash")
+        self.post(self.mine, "expenses", **bill, amount="8.00")  # not paid: no money went out
+        self.post(self.theirs, "expenses", **bill, amount="999.00", paid_with="Cash")
+        r = self.report(self.mine).json()
+        self.assertEqual((r["total"], r["spent"], r["net"], r["spent_count"], len(r["expenses"])), ("35.00", "50.00", "-15.00", 1, 1))
+        self.assertEqual((r["expenses"][0]["number"], r["expenses"][0]["description"], [c["label"] for c in r["categories"]]), ("E-000001", "January rent", ["Rent"]))
+        owner = User.objects.get(email="owner@shop.example").pk
+        self.assertIn(owner, [p["id"] for p in r["people"]])
+        self.assertEqual(self.report(self.mine, received_by=self.users["ana"].pk).json()["spent"], "0.00")
+        self.assertEqual(self.report(self.mine, status="Void").json()["expenses"], [])
+
+    def test_a_student_added_with_name_parts_and_a_typed_log_in(self):
+        student = {"kind": "Student", "grade": "Grade 1", "code": "123456789012", "last_name": "Santos", "first_name": "Ana", "middle_name": "Cruz"}
+        half = self.post(self.mine, "customers", **student, username="ana.santos")
+        self.assertEqual(half.status_code, 400)
+        r = self.post(self.mine, "customers", **student, username="ana.santos", password="correct-horse-battery-9")
+        self.assertEqual((r.status_code, r.json()["name"], r.json()["last_name"], "password" in r.json()), (201, "Santos, Ana Cruz", "Santos", False))
+        user = User.objects.get(email="ana.santos")
+        self.assertEqual((user.role, user.school_id, user.payer.pk), ("Payer", self.shop.pk, r.json()["id"]))
+        taken = self.post(self.mine, "customers", **{**student, "code": "123456789013", "first_name": "Bea"}, username="ana.santos", password="correct-horse-battery-9")
+        self.assertEqual(taken.status_code, 400)
+        renamed = self.mine.patch(f"{API}customers/{r.json()['id']}/", {"name": "Canteen"}, format="json")
+        self.assertEqual((renamed.json()["name"], renamed.json()["last_name"]), ("Canteen", ""))
+
     def test_the_report_can_keep_one_status(self):
         wrong = self.post(self.till, "receipts", payer="A", description="b", method="Cash", amount="7.00").json()
         self.post(self.mine, f"receipts/{wrong['id']}/void", reason="typo")

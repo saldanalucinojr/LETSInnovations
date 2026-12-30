@@ -137,16 +137,30 @@ def _collected(receipts):
 
 
 def collector_or_404(school_id, user_id):
-    """The id of someone who has collected for this school, so nobody else's staff can be asked about."""
-    if not Receipt.objects.filter(school_id=school_id, received_by=user_id).exists():
+    """The id of someone who has collected or paid out for this school, so nobody else's staff can be asked about."""
+    if not (Receipt.objects.filter(school_id=school_id, received_by=user_id).exists() or expense_payments_of(school_id).filter(paid_by=user_id).exists()):
         raise Http404
     return user_id
 
 
+def _spent(school_id, start, end, paid_by=None, status=None):
+    """The money paid out on expenses in the period, like _collected for receipts. Also who paid any of it."""
+    everyone = expense_payments_of(school_id).filter(created_at__gte=_start_of(start), created_at__lt=_start_of(end + timedelta(days=1)))
+    payments = everyone.filter(paid_by=paid_by) if paid_by else everyone
+    if status:
+        payments = payments.filter(voided=status == "Void")
+    live = Q(voided=False)
+    t = payments.aggregate(spent=Coalesce(Sum("amount", filter=live), ZERO), spent_count=Count("pk", filter=live), spent_voided=Count("pk", filter=~live))
+    categories = payments.filter(live).order_by().values("expense__category").annotate(amount=Sum("amount"), count=Count("pk")).order_by("-amount")
+    payers = everyone.filter(live).order_by().values_list("paid_by", "paid_by__name").distinct()
+    return {**t, "categories": [{"label": c["expense__category"], "amount": c["amount"], "count": c["count"]} for c in categories],
+            "expenses": payments.select_related("expense__supplier", "paid_by").order_by("created_at", "id")[:REPORT_MAX_RECEIPTS]}, payers
+
+
 def report_of(school_id, start, end, received_by=None, status=None):
-    """What was collected from start to end, both included, by everyone or by one person (their id).
-    status keeps only the Posted or only the Void receipts. Void ones are never added to a total.
-    people lists everyone who collected in the period, also when one person is chosen."""
+    """What was collected and what was paid out on expenses from start to end, both included, by everyone or by one person
+    (their id). status keeps only the Posted or only the Void records. Void ones are never added to a total.
+    people lists everyone who collected or paid out in the period, also when one person is chosen."""
     everyone = receipts_of(school_id, start, end)
     people = (everyone.filter(voided=False).order_by().values("received_by", "received_by__name")
               .annotate(amount=Sum("amount"), count=Count("pk")).order_by("received_by__name"))
@@ -154,7 +168,13 @@ def report_of(school_id, start, end, received_by=None, status=None):
     if status:
         receipts = receipts.filter(voided=status == "Void")
     kinds = {name: _collected(receipts.filter(invoice__isnull=direct)) for name, direct in (("Invoice payments", False), ("Direct payments", True))}
-    return {**_collected(receipts), "start": start, "end": end,
+    spent, payers = _spent(school_id, start, end, received_by, status)
+    collected = _collected(receipts)
+    people = list(people)
+    known = {p["received_by"] for p in people}
+    people += [{"received_by": pk, "received_by__name": name, "amount": Decimal("0"), "count": 0} for pk, name in payers if pk not in known]
+    people.sort(key=lambda p: p["received_by__name"])
+    return {**collected, **spent, "net": collected["total"] - spent["spent"], "start": start, "end": end,
             "kinds": [{"label": name, "amount": k["total"], "count": k["count"]} for name, k in kinds.items() if k["count"]],
             "people": [{"id": p["received_by"], "label": p["received_by__name"], "amount": p["amount"], "count": p["count"]} for p in people],
             "receipts": receipts.order_by("created_at", "number")[:REPORT_MAX_RECEIPTS]}

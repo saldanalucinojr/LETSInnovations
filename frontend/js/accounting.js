@@ -194,6 +194,8 @@ const payExpenseForm = (x) => formDialog(`Pay ${x.number}`, [
 let sections = []; // those on file, suggested while typing
 /** Who this is. A student has an LRN, a grade level and a guardian; another payer has only an ID number. */
 function personFields(c = {}) {
+  // A student's name is typed in three parts; another payer, such as a company, has one name. The hidden set is not sent.
+  const parts = nameFields(c.name ? c : null), whole = field("Name", { name: "name", required: true, maxlength: 150, value: c.name });
   const kind = el("select", { name: "kind" }, [["Student", "Student"], ["Customer", "Other payer"]].map(([v, t]) => el("option", { value: v, selected: c.kind === v }, t)));
   const code = el("input", { name: "code", maxlength: 20, autocomplete: "off", value: c.kind === "Student" && !hasLrn(c) ? "" : c.code }), codeName = el("span"), phoneName = el("span");
   const grade = el("select", { name: "grade" }, el("option", { value: "" }, "Choose a grade level"), GRADES.map((g) => el("option", { selected: c.grade === g }, g)));
@@ -208,28 +210,34 @@ function personFields(c = {}) {
     code.inputMode = student ? "numeric" : "text";
     code.placeholder = student ? "12 digits" : "Blank gives the next number";
     grade.required = student;
-    place.hidden = guardianBox.hidden = !student;
+    place.hidden = guardianBox.hidden = parts.hidden = !student;
+    whole.hidden = student;
+    for (const box of parts.querySelectorAll("input")) box.disabled = !student;
+    whole.querySelector("input").disabled = student;
   };
   kind.addEventListener("change", show); grade.addEventListener("change", show);
   show();
   return [el("div", { class: "two-up" }, el("label", {}, "This is a", kind), el("label", {}, codeName, code)),
-    field("Name", { name: "name", required: true, maxlength: 150, value: c.name, placeholder: "Last name, First name Middle name" }), place,
+    parts, whole, place,
     guardianBox, el("label", {}, phoneName, el("input", { name: "phone", maxlength: 30, type: "tel", value: c.phone }))];
 }
-const personForm = (start, then) => formDialog("Add student or other payer", personFields({ name: start.name, code: start.code, kind: start.kind }), "Add", async (values) => then(await call("POST", "customers/", values)));
+/** Only when someone is added. Later, "Give log in" on the Students page does it. */
+const newLogin = () => [el("div", { class: "two-up" }, field("Username (optional)", { name: "username", maxlength: 254, autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "Such as ana.reyes" }), passwordField()),
+  el("p", { class: "acc-note" }, "They log in with these to see their own bills and payments, and choose their own password the first time. Leave both blank to give a log in later.")];
+const personForm = (start, then) => formDialog("Add student or other payer", [personFields({ name: start.name, code: start.code, kind: start.kind }), newLogin()], "Add", async (values) => then(await call("POST", "customers/", values)), { wide: true });
 
 function contactForm(kind, c, note, next) {
   const person = kind === "customer", more = [field("Email (optional)", { name: "email", type: "email", maxlength: 254, value: c?.email }), field("TIN (optional)", { name: "tin", maxlength: 20, value: c?.tin })];
   formDialog(`${c ? "Edit" : "Add"} ${person ? "student or other payer" : kind}`, [
     note && el("p", {}, note),
-    person ? personFields(c) : [field("Name", { name: "name", required: true, maxlength: 150, value: c?.name }), field("Phone (optional)", { name: "phone", maxlength: 30, value: c?.phone, type: "tel" })],
+    person ? [personFields(c), !c && newLogin()] : [field("Name", { name: "name", required: true, maxlength: 150, value: c?.name }), field("Phone (optional)", { name: "phone", maxlength: 30, value: c?.phone, type: "tel" })],
     el("div", { class: "two-up" }, more),
     field("Address (optional)", { name: "address", maxlength: 300, value: c?.address }),
   ], "Save", async (values) => {
-    await call(c ? "PATCH" : "POST", c ? `${kind}s/${c.id}/` : `${kind}s/`, values);
-    await done(`${values.name} saved`);
+    const saved = await call(c ? "PATCH" : "POST", c ? `${kind}s/${c.id}/` : `${kind}s/`, values);
+    await done(`${saved.name} saved`);
     next?.();
-  });
+  }, { wide: person });
 }
 
 /** An 80mm slip to hand over: who it is for, the log in, and how to use it. */
@@ -325,7 +333,7 @@ function checkForm(w) {
   ], same ? "Update student" : "Add student", async (values) => {
     const student = await call("POST", `registrations/${w.id}/approve/`, { ...values, update: same && values.code === w.code });
     await decided(`${student.name} ${same ? "updated" : "added"}`);
-  }, { mark: "check" });
+  }, { wide: true, mark: "check" });
 }
 const removeForm = (w) => formDialog(`Remove registration ${w.number}?`, [el("p", {}, `${w.name} is not added, and what they sent is deleted. This cannot be undone. They can register again.`)], "Remove", async () => {
   await call("POST", `registrations/${w.id}/remove/`);
@@ -525,9 +533,8 @@ const PAGES = {
   employees: ["Employees", "user", pay.employees, OFFICE],
   customers: ["Students", "users", studentsPage, OFFICE],
   supplies: ["Supplies", "bag", suppliesPage, OFFICE],
-  suppliers: ["Suppliers", "cart", suppliersPage, OFFICE, false, true],
+  suppliers: ["Suppliers", "cart", suppliersPage, OFFICE, true],
   report: ["Reports", "clipboard", desk.reports, OFFICE],
-  fees: ["Fee Management", "wallet", desk.fees, [FINANCE], true],
   school: ["School details", "school", schoolPage, [ADMIN]],
 };
 
@@ -697,7 +704,7 @@ function invoiceDetail(i) {
 /* ---------- moving between pages ---------- */
 // One line under each name in the menu.
 const HINTS = {
-  collect: "Record tuition and other payments", fees: "Tuition fees and payment schedules", report: "View, download or print by date",
+  collect: "Record tuition and other payments", report: "View, download or print by date",
   overview: "Money in, money out and what is left", invoices: "Bill students and see who has paid", payments: "Find, print or void a receipt", expenses: "Bills to pay and money spent",
   payroll: "Salaries, deductions and payslips", employees: "Staff, positions, salaries and log ins",
   customers: "What each has paid and still owes", supplies: "Items you sell, and how many are left", school: "Address, TIN, telephone and school picture",
@@ -763,7 +770,7 @@ try {
     $("me-name").textContent = inOrder(me.name);
     $("me-role").textContent = me.role;
     $("signed").textContent = `${inOrder(me.name)}, ${me.role}`;
-    $("nav").append(...allowed().filter((key) => !PAGES[key][5]).map((key) => el("a", { href: `#${key}` }, icon(PAGES[key][1], 22), el("strong", {}, PAGES[key][0], PAGES[key][4] && el("small", {}, "Soon")), el("span", {}, HINTS[key]))));
+    $("nav").append(...allowed().filter((key) => !PAGES[key][4]).map((key) => el("a", { href: `#${key}` }, icon(PAGES[key][1], 22), el("strong", {}, PAGES[key][0]), el("span", {}, HINTS[key]))));
     addEventListener("hashchange", () => { scrollTo(0, 0); route(); });
     await route();
     refreshBell = bell();

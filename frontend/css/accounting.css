@@ -42,11 +42,9 @@ html[data-theme="dark"] {
 .acc-nav svg { grid-row: span 2; }
 .acc-nav strong { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
 .acc-nav span { color: #b5d9d0; font-size: .88rem; }
-.acc-nav small { padding: 0 .5rem; border-radius: 999px; background: rgba(255, 255, 255, .18); font-size: .74rem; font-weight: 500; }
 .acc-nav a:hover { background: rgba(255, 255, 255, .1); }
 .acc-nav a[aria-current] { background: var(--mint); color: var(--mint-ink); }
 .acc-nav a[aria-current] span { color: inherit; }
-.acc-nav a[aria-current] small { background: rgba(6, 48, 44, .14); }
 @media (prefers-reduced-motion: reduce) { #menu-toggle .turn { transition: none; } }
 .acc-tools { grid-column-end: -1; display: flex; align-items: center; justify-content: flex-end; gap: .4rem; }
 .acc-tools .theme-toggle { margin-left: 0; }
@@ -121,8 +119,6 @@ html[data-theme="dark"] .acc-late.clear { background: linear-gradient(140deg, va
 .acc-block .ways { margin: 0 0 1rem; }
 .acc-export { display: flex; flex-wrap: wrap; gap: .5rem; }
 .acc-export .btn { flex: 1 1 auto; min-height: 46px; }
-.acc-soon { display: grid; justify-items: start; gap: .8rem; max-width: 38rem; }
-.acc-soon p { margin: 0; color: var(--ink-soft); }
 .acc-log { margin-top: 1rem; }
 .acc-log li { padding: .55rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .acc-log li:first-child { border-top: 0; }
@@ -159,8 +155,13 @@ dialog .thermal { font-weight: 400; }
 @media (min-width: 761px) { .acc-filters.report .acc-export .btn { flex: none; } }
 .report-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .25rem 2rem; margin: 1.25rem 0 1rem; }
 .report-head .report-period { margin: 0; }
-.report-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .75rem; margin: 0; }
-.report-total strong { font-size: 1.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.report-head ~ .acc-block + .acc-block { margin-top: 1rem; }
+.report-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .9rem; width: 100%; margin-top: .6rem; }
+.report-total { display: grid; align-content: start; gap: .3rem; margin: 0; padding: 1.1rem 1.3rem; border: 2px solid var(--in); border-radius: 16px; background: var(--surface); }
+.report-total.out { border-color: var(--out); }
+.report-total.net { border-color: currentColor; background: color-mix(in srgb, var(--in) 12%, var(--surface)); }
+.report-total span { font-weight: 600; }
+.report-total strong { font-size: 2rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .report-total small { color: var(--ink-soft); font-size: .9rem; }
 html[data-theme] .acc-filters :is(input, select) { min-height: 46px; border: 1px solid var(--line); border-radius: 12px; background-color: var(--surface); }
 html[data-theme="dark"] .acc-filters input[type=date] { color-scheme: dark; }

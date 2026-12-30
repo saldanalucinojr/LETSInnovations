@@ -97,13 +97,20 @@ def _for_kind(kind, data):
 
 
 @transaction.atomic
-def create_customer(school, *, kind=Customer.Kind.CUSTOMER, code="", warn=False, **data):
-    """warn: raise LooksDuplicate when the name is already on file."""
+def create_customer(school, *, kind=Customer.Kind.CUSTOMER, code="", warn=False, actor=None, username="", password="", **data):
+    """warn: raise LooksDuplicate when the name is already on file. username and password, typed by actor, make their log in."""
+    if bool(username) != bool(password):
+        raise RuleBroken("Type both the username and the password, or leave both blank.")
     data = _for_kind(kind, data)
     code = _code_for(school.pk, kind, data["grade"], code)
     if warn:
         warn_of_namesake(Customer.objects.filter(school=school), data["name"], "Someone")
-    return Customer.objects.create(school=school, kind=kind, code=code, **data)
+    customer = Customer.objects.create(school=school, kind=kind, code=code, **data)
+    if username:
+        customer.user, _ = account_services.create_school_user(
+            actor=actor, name=customer.name, email=username, password=password, school=school, role=roles.PAYER)
+        customer.save(update_fields=["user"])
+    return customer
 
 
 @transaction.atomic
@@ -197,7 +204,7 @@ def approve_registration(user, pk, *, update, code="", **data):
     data["kind"] = Customer.Kind.STUDENT
     student = Customer.objects.filter(school_id=user.school_id, kind=Customer.Kind.STUDENT, code=code, removed_at=None).first() if update and code else None
     if student:
-        update_customer(student, code=code, **{k: v for k, v in data.items() if v}, **consent)
+        update_customer(student, code=code, **{k: v for k, v in data.items() if v or k == "middle_name"}, **consent)
     else:
         student = create_customer(user.school, code=code, **data, **consent)
     registration.delete()
@@ -268,13 +275,14 @@ def import_students(user, rows):
             student = Customer(school_id=user.school_id, kind=Customer.Kind.STUDENT, code=next(free_ids) if not row["code"] else "")
             new.append(student)
         student.name, student.grade, student.section = row["name"], row["grade"], row["section"]
+        student.first_name, student.middle_name, student.last_name = row["first_name"], row["middle_name"], row["last_name"]
         student.code = row["code"] or student.code
         student.guardian_name = row["guardian_name"] or student.guardian_name
         student.phone = row["phone"] or student.phone
     if problems:
         raise ListRefused(problems)
     Customer.objects.bulk_create(new, batch_size=500)
-    Customer.objects.bulk_update(known, ["name", "code", "grade", "section", "guardian_name", "phone"], batch_size=500)
+    Customer.objects.bulk_update(known, ["name", "first_name", "middle_name", "last_name", "code", "grade", "section", "guardian_name", "phone"], batch_size=500)
     name_logins(known)
     record_event(user, f"{user.name} uploaded a student list: {len(new)} added, {len(known)} updated", user.school)
     return {"added": len(new), "updated": len(known)}
