@@ -40,9 +40,15 @@ def _code_for(school_id, kind, grade, code, current=None):
         raise RuleBroken("Enter the student's LRN. It has 12 digits.")
     if code:
         if taken := others.filter(code__iexact=code).first():
-            raise RuleBroken(f"{code} already belongs to {taken.name}.")
+            raise RuleBroken(_taken(code, taken))
         return code
     return next(_free_ids({c.lower() for c in others.values_list("code", flat=True)}))
+
+
+def _taken(code, owner):
+    if owner.removed_at:
+        return f"{code} belongs to {owner.name}, who was removed. On the Students page, set Show to Removed and bring them back."
+    return f"{code} already belongs to {owner.name}."
 
 
 def _free_ids(taken):
@@ -99,6 +105,33 @@ def give_login(user, customer):
 
 
 @transaction.atomic
+def remove_customer(user, customer):
+    """Their log in is deleted either way. Someone with a bill or a payment, void ones too, is only taken off the lists,
+    so those records keep their name; anyone else is deleted. Returns True when the record was kept.
+    customer must already be known to belong to the user's client."""
+    customer = Customer.objects.select_for_update().get(pk=customer.pk)  # no bill or payment can be added meanwhile
+    kept, login, name = customer.invoices.exists() or Receipt.objects.filter(customer=customer).exists(), customer.user, customer.name
+    if kept:
+        customer.user, customer.removed_at = None, timezone.now()
+        customer.save(update_fields=["user", "removed_at"])
+    else:
+        customer.delete()
+    if login:
+        login.delete()
+    record_event(user, f"{user.name} removed {name} from the students and other payers", user.school)
+    return kept
+
+
+@transaction.atomic
+def restore_customer(user, customer):
+    """customer must already be known to belong to the user's client. The office gives them a new log in if they need one."""
+    customer.removed_at = None
+    customer.save(update_fields=["removed_at"])
+    record_event(user, f"{user.name} brought back {customer.name} to the students and other payers", user.school)
+    return customer
+
+
+@transaction.atomic
 def submit_registration(school, data):
     """From the public form. The school is the one in the link. It is not told whether the LRN is already on file."""
     school = School.objects.select_for_update().get(pk=school.pk)  # one at a time, so the limit below holds
@@ -127,7 +160,7 @@ def approve_registration(user, pk, *, update, code="", **data):
     registration = _lock_registration(user.school_id, pk)
     consent = {"consent_name": registration.consent_name, "consent_at": registration.created_at}
     data["kind"] = Customer.Kind.STUDENT
-    student = Customer.objects.filter(school_id=user.school_id, kind=Customer.Kind.STUDENT, code=code).first() if update and code else None
+    student = Customer.objects.filter(school_id=user.school_id, kind=Customer.Kind.STUDENT, code=code, removed_at=None).first() if update and code else None
     if student:
         update_customer(student, code=code, **{k: v for k, v in data.items() if v}, **consent)
     else:
@@ -162,7 +195,7 @@ def import_students(user, rows):
     on_file = list(Customer.objects.filter(school_id=user.school_id))
     by_code, by_name = {c.code.lower(): c for c in on_file}, defaultdict(list)
     for c in on_file:
-        if c.kind == Customer.Kind.STUDENT:
+        if c.kind == Customer.Kind.STUDENT and not c.removed_at:
             by_name[_same_name(c.name)].append(c)
     free_ids, listed, new, known, problems = _free_ids(set(by_code)), set(), [], [], []
     found = set()
@@ -177,6 +210,8 @@ def import_students(user, rows):
             raise RuleBroken(f"{lrn or row['name']} is in the list twice.")
         listed.add(key)
         if owner := by_code.get(lrn):
+            if owner.removed_at:
+                raise RuleBroken(_taken(lrn, owner))
             if owner.kind != Customer.Kind.STUDENT:
                 raise RuleBroken(f"{lrn} already belongs to {owner.name}, who is not a student.")
             return owner

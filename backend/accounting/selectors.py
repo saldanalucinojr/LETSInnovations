@@ -1,7 +1,7 @@
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
-from django.db.models import Count, DecimalField, F, Max, OuterRef, Prefetch, Q, Subquery, Sum, Value
+from django.db.models import Count, DecimalField, Exists, F, Max, OuterRef, Prefetch, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce, Lower, TruncMonth
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -19,17 +19,23 @@ MONTHS = 6  # how far back the overview looks, this month included
 
 
 def customers_of(school_id):
-    return Customer.objects.filter(school_id=school_id)
+    """The students and other payers on file, without those the office removed."""
+    return Customer.objects.filter(school_id=school_id, removed_at=None)
+
+
+def removed_customers_of(school_id):
+    return Customer.objects.filter(school_id=school_id, removed_at__isnull=False)
 
 
 def with_account(customers):
-    """total_paid counts every receipt; owes is what is left on their invoices. Void ones never count."""
+    """total_paid counts every receipt; owes is what is left on their invoices. Void ones count only for has_records."""
     def total(model, key, field):
         rows = model.objects.filter(voided=False, **{key: OuterRef("pk")}).order_by().values(key)
         return Coalesce(Subquery(rows.annotate(t=Sum(field)).values("t")), ZERO)
 
     return customers.annotate(total_paid=total(Receipt, "customer", "amount"),
-                              owes=total(Invoice, "customer", "total") - total(Receipt, "invoice__customer", "amount"))
+                              owes=total(Invoice, "customer", "total") - total(Receipt, "invoice__customer", "amount"),
+                              has_records=Exists(Invoice.objects.filter(customer=OuterRef("pk"))) | Exists(Receipt.objects.filter(customer=OuterRef("pk"))))
 
 
 def account_of_payer_or_404(user):

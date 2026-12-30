@@ -1,5 +1,6 @@
 // The Payment Collection page of the Accounting System: the same payment slip as the school cashier (cashier.css), for students and other payers.
 import { icon } from "./charts.js";
+import { CATEGORIES } from "./fees.js";
 import { methodTiles } from "./slip.js";
 import { today } from "./time.js";
 
@@ -19,8 +20,9 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
   const load = async () => { [people, invoices, mine] = await Promise.all([call("GET", "customers/"), call("GET", "invoices/?owed=1"), call("GET", "receipts/")]); };
   await load();
 
-  let who = held.who; // someone on file, or {name} for a walk-in
   let invoice = invoices.find((i) => i.id === held.invoice?.id) ?? null; // the invoice being paid; otherwise the items below are a sale
+  // someone on file, or {name} for a walk-in. Read again, as the office may have changed or removed them; a bill of someone removed can still be paid
+  let who = held.who?.id ? people.find((c) => c.id === held.who.id) ?? (invoice && held.who) : held.who;
   let items = held.items; // {description, cents}
 
   /* ---------- search boxes that suggest as you type ---------- */
@@ -85,12 +87,13 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
 
   /* ---------- 2: what it is for ---------- */
   const billed = (i) => i.lines.map((l) => l.description).join(", ");
-  const what = combo("till-what", "Type what it is for, such as Tuition or Books", (text) => {
+  const what = combo("till-what", "Type or pick: Tuition Fee, PE Uniform, Textbooks", (text) => {
     const q = text.toLowerCase(), bills = who?.id ? owedBy(who) : [];
     const used = [...new Set(mine.filter((r) => !r.invoice_id).flatMap((r) => (r.lines.length ? r.lines : [r]).map((l) => l.description.replace(/ \(.*\)$/, ""))))]; // what was typed before
+    const match = (d) => d.toLowerCase().includes(q) && d.toLowerCase() !== q, recent = used.filter(match).slice(0, 6), listed = new Set(recent.map((d) => d.toLowerCase()));
     return { options: invoice ? [] : [
       ...(items.length ? [] : bills.filter((i) => `${i.number} ${billed(i)}`.toLowerCase().includes(q)).map((i) => ({ title: `${i.number}: ${billed(i)}`, small: `${money(i.balance)} still owed, ${i.status === "Overdue" ? "was due" : "due"} ${day(i.due_date)}`, pick: () => pickInvoice(i) }))),
-      ...used.filter((d) => d.toLowerCase().includes(q) && d.toLowerCase() !== q).slice(0, 6).map((d) => ({ title: d, pick: () => { what.input.value = d; amount.focus(); } })),
+      ...[...recent, ...CATEGORIES.filter((c) => c !== "Other" && match(c) && !listed.has(c.toLowerCase()))].map((d) => ({ title: d, pick: () => { what.input.value = d; amount.focus(); } })),
     ], none: !invoice && items.length && bills.length && !q && "To pay an invoice, post these items first. An invoice gets its own receipt." };
   });
   // Enter keeps what was typed; a suggestion is taken only when the arrow keys are on it.

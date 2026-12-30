@@ -502,7 +502,7 @@ class StaffTests(AccountingTestCase):
         self.assertNotIn("Ana", str(self.mine.get(f"{API}activity/").json()))
 
 
-class PayerLoginTests(AccountingTestCase):
+class PayerTestCase(AccountingTestCase):
     LRN = "123456789012"
 
     def setUp(self):
@@ -525,6 +525,8 @@ class PayerLoginTests(AccountingTestCase):
         user.save()
         return self.client_for(user)
 
+
+class PayerLoginTests(PayerTestCase):
     def test_the_office_gives_a_log_in_and_the_payer_must_choose_a_password(self):
         given = self.give(self.ana)
         self.assertEqual(given.status_code, 200, given.content)
@@ -586,3 +588,58 @@ class PayerLoginTests(AccountingTestCase):
         row = {"lrn": self.LRN, "last_name": "De la Cruz", "first_name": "Annie", "grade": "Grade 2"}
         self.assertEqual(self.post(self.mine, "customers/import", students=[row]).status_code, 200)
         self.assertEqual(User.objects.get(payer=self.ana["id"]).name, "De la Cruz, Annie")
+
+
+class RemoveCustomerTests(PayerTestCase):
+    def remove(self, person, client=None):
+        return (client or self.officer).delete(f"{API}customers/{person['id']}/")
+
+    def names(self, query=""):
+        return [c["name"] for c in self.officer.get(f"{API}customers/{query}").json()]
+
+    def test_someone_without_records_is_deleted_with_their_log_in(self):
+        self.give(self.ana)
+        self.assertEqual(self.remove(self.ana).json(), {"kept": False})
+        self.assertFalse(Customer.objects.filter(pk=self.ana["id"]).exists())
+        self.assertFalse(User.objects.filter(email=self.LRN).exists())
+        self.assertEqual((self.names(), self.names("?removed=1")), (["Canteen"], []))
+        self.assertTrue(AuditEvent.objects.filter(school=self.shop, text__contains="removed De la Cruz, Ana").exists())
+
+    def test_someone_with_a_bill_leaves_the_lists_but_the_bill_stays_and_can_be_paid(self):
+        bill, client = self.bill(self.ana), self.payer(self.ana)
+        self.assertEqual({c["name"]: c["has_records"] for c in self.officer.get(f"{API}customers/").json()}, {"De la Cruz, Ana": True, "Canteen": False})
+        self.assertEqual(self.remove(self.ana).json(), {"kept": True})
+        self.assertEqual((self.names(), self.names("?removed=1")), (["Canteen"], ["De la Cruz, Ana"]))
+        self.assertIn(client.get(f"{API}my-account/").status_code, (401, 403))
+        self.assertFalse(User.objects.filter(email=self.LRN).exists())
+        paid = self.post(self.officer, "receipts", invoice_id=bill["id"], amount="100.00", method="Cash")
+        self.assertEqual((paid.status_code, paid.json()["payer"]), (201, "De la Cruz, Ana"))
+        for path, data in (("invoices", {"customer_id": self.ana["id"], "issue_date": str(self.today), "due_date": str(self.today),
+                                         "lines": [{"description": "Books", "quantity": "1", "unit_price": "5"}]}),
+                           ("receipts", {"customer_id": self.ana["id"], "amount": "5", "method": "Cash", "description": "Books"}),
+                           (f"customers/{self.ana['id']}/login", {})):
+            self.assertEqual(self.post(self.officer, path, **data).status_code, 404, path)
+
+    def test_the_lrn_of_someone_removed_says_to_bring_them_back(self):
+        self.bill(self.ana)
+        self.remove(self.ana)
+        again = self.post(self.officer, "customers", name="De la Cruz, Ana", kind="Student", grade="Grade 2", code=self.LRN)
+        self.assertEqual(again.status_code, 400)
+        self.assertIn("who was removed", again.content.decode())
+        row = {"lrn": self.LRN, "last_name": "De la Cruz", "first_name": "Ana", "grade": "Grade 2"}
+        listed = self.post(self.officer, "customers/import", students=[row])
+        self.assertEqual(listed.status_code, 400)
+        self.assertIn("who was removed", listed.content.decode())
+        self.assertEqual(self.post(self.officer, f"customers/{self.ana['id']}/restore").status_code, 200)
+        self.assertEqual((self.names(), self.names("?removed=1")), (["Canteen", "De la Cruz, Ana"], []))
+        self.assertEqual(self.give(self.ana).json()["email"], self.LRN)
+        self.assertEqual(self.post(self.officer, "customers/import", students=[row]).json(), {"added": 0, "updated": 1})
+
+    def test_only_the_office_of_the_same_school_removes_or_brings_back(self):
+        self.bill(self.ana)
+        self.assertEqual(self.remove(self.ana, self.theirs).status_code, 404)
+        self.assertEqual(self.remove(self.ana, self.payer(self.ana)).status_code, 403)
+        self.assertEqual(self.remove(self.ana, self.mine).status_code, 200)
+        self.assertEqual(self.post(self.theirs, f"customers/{self.ana['id']}/restore").status_code, 404)
+        self.assertEqual(self.theirs.get(f"{API}customers/?removed=1").json(), [])
+        self.assertEqual(self.remove(self.ana).status_code, 404)  # already removed

@@ -1,4 +1,4 @@
-from drf_spectacular.utils import extend_schema, inline_serializer
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers
 from rest_framework.permissions import SAFE_METHODS, AllowAny
 from rest_framework.response import Response
@@ -117,9 +117,10 @@ class ReportView(OfficeView):
 
 
 class CustomerListView(OfficeView):
-    @extend_schema(responses=CustomerAccountSerializer(many=True))
+    @extend_schema(parameters=[OpenApiParameter("removed", bool, description="1 lists those the office removed instead.")], responses=CustomerAccountSerializer(many=True))
     def get(self, request):
-        customers = selectors.with_account(selectors.customers_of(request.user.school_id)).select_related("user")
+        listed = selectors.removed_customers_of if request.query_params.get("removed") == "1" else selectors.customers_of
+        customers = selectors.with_account(listed(request.user.school_id)).select_related("user")
         return Response(CustomerAccountSerializer(customers, many=True).data)
 
     @extend_schema(request=CustomerSerializer, responses={201: CustomerSerializer})
@@ -227,6 +228,18 @@ class CustomerDetailView(OfficeView):
         customer = selectors.get_or_404(selectors.customers_of(request.user.school_id), pk)
         _apply(services.update_customer, customer, **_valid(CustomerSerializer, request.data, partial=True))
         return Response(CustomerSerializer(customer).data)
+
+    @extend_schema(responses={200: inline_serializer("CustomerRemoved", {"kept": serializers.BooleanField(help_text="They had bills or payments, so they can be brought back.")})})
+    def delete(self, request, pk):
+        customer = selectors.get_or_404(selectors.customers_of(request.user.school_id), pk)
+        return Response({"kept": services.remove_customer(request.user, customer)})
+
+
+class CustomerRestoreView(OfficeView):
+    @extend_schema(request=None, responses=CustomerSerializer)
+    def post(self, request, pk):
+        customer = selectors.get_or_404(selectors.removed_customers_of(request.user.school_id), pk)
+        return Response(CustomerSerializer(services.restore_customer(request.user, customer)).data)
 
 
 class SupplierListView(OfficeView):

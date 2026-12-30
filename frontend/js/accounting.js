@@ -28,6 +28,8 @@ const call = (method, path, body) => api(method, `/accounting/${path}`, body);
 const cents = (v) => Math.round(Number(v) * 100);
 const month = (iso, style = "short") => new Date(`${iso}T00:00`).toLocaleDateString("en-US", { month: style });
 const link = (label, onclick, name, bad) => el("button", { type: "button", class: `link${bad ? " bad" : ""}`, onclick, "aria-label": name && `${label} ${name}` }, label);
+/** The same, drawn as an icon with the words as its tooltip. */
+const iconLink = (drawing, ...args) => { const b = link(...args); b.classList.add("ico"); b.dataset.tip = args[0]; b.replaceChildren(icon(drawing, 20)); return b; };
 const button = (label, onclick, cls = "btn btn-coral") => el("button", { type: "button", class: cls, onclick }, label);
 const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 const mark = (name) => { const s = icon(name, 24); s.classList.add("acc-mark"); return s; };
@@ -215,6 +217,19 @@ function contactForm(kind, c, note, next) {
   });
 }
 
+/** An 80mm slip to hand over: who it is for, the log in, and how to use it. */
+const loginSlip = (given) => el("div", { class: "receipt thermal" }, el("div", { class: "slip-login" },
+  el("p", {}, "Username", el("strong", {}, given.email)), el("p", {}, "Temporary password", el("strong", {}, given.temporary_password))));
+/** The slip as it will print. The server gives the password once, so closing this is the last anyone sees of it. */
+function openLoginSlip(title, given) {
+  const dialog = el("dialog", { id: "receipt-dialog", class: "login-dialog", "aria-label": title, onclose: () => dialog.remove() },
+    el("h2", {}, title), el("p", {}, "Print this and hand it to the student, their parent or the payer. The password is shown only now. At the first log in they choose their own."),
+    loginSlip(given), el("div", { class: "dlg-actions receipt-actions" }, el("button", { type: "button", class: "btn btn-outline", "data-close": true }, "Close"), button("Print", () => printSlip(loginSlip(given)), "btn")));
+  lockDialog(dialog);
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 /** A student or other payer logs in to see their own bills and payments, and nothing else. */
 const loginForm = (c) => formDialog(c.login ? `Reset password for ${inOrder(c.name)}?` : `Give ${inOrder(c.name)} a log in?`, [
   el("p", {}, c.login ? `They log in as ${c.login}. They are logged out everywhere and get a new temporary password. Their old one stops working.`
@@ -222,9 +237,21 @@ const loginForm = (c) => formDialog(c.login ? `Reset password for ${inOrder(c.na
 ], c.login ? "Reset password" : "Give log in", async () => {
   const given = await call("POST", `customers/${c.id}/login/`);
   await done(c.login ? `New password for ${inOrder(c.name)}` : `${inOrder(c.name)} can log in`);
-  showCredentials({ title: c.login ? `New password for ${inOrder(c.name)}` : `Log in for ${inOrder(c.name)}`, user: given, password: given.temporary_password,
-    note: "Give these to the student, their parent or the payer yourself. The password is shown only now. At the first log in they choose their own." });
+  openLoginSlip(c.login ? `New password for ${inOrder(c.name)}` : `Log in for ${inOrder(c.name)}`, given);
 });
+
+/** What happens depends on whether they have records, so the window says which. */
+const removePerson = (c) => formDialog(`Remove ${inOrder(c.name)}?`, [
+  c.has_records ? [
+    el("p", {}, "They leave your lists and can no longer be billed. Their bills and receipts stay in your records and reports."),
+    Number(c.owes) > 0 && el("p", { class: "acc-warn" }, `They still owe ${money(c.owes)}. Those bills stay on the Invoices page until they are paid or voided.`),
+    el("p", {}, "You can bring them back: set Show to Removed."),
+  ] : el("p", {}, "They have no bills or payments, so their details are deleted. This cannot be undone."),
+  c.login && el("p", {}, "Their log in is deleted too."),
+], "Remove", async () => { await call("DELETE", `customers/${c.id}/`); await done(`${inOrder(c.name)} removed`); }, { danger: true });
+const bringBack = async (c) => {
+  try { await call("POST", `customers/${c.id}/restore/`); await done(`${inOrder(c.name)} is back on your list`); } catch (err) { toast(problem(err)); }
+};
 
 /* ---------- students who register themselves ---------- */
 /** The school's QR code and link. Closing the window reloads the page behind it, to show who registered meanwhile. */
@@ -471,21 +498,22 @@ const PAGES = {
 
 const shown = { kind: "Student", grade: "", section: "", text: "" }; // the filters, kept while moving between pages
 async function studentsPage() {
-  const [rows, waiting] = await Promise.all([call("GET", "customers/"), call("GET", "registrations/")]), list = el("div");
+  const [rows, gone, waiting] = await Promise.all([call("GET", "customers/"), call("GET", "customers/?removed=1"), call("GET", "registrations/")]), list = el("div");
   sections = [...new Set(rows.map((c) => c.section).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const pick = (options, value) => el("select", {}, options.map(([v, t]) => el("option", { value: v, selected: v === value }, t)));
   if (!sections.includes(shown.section)) shown.section = "";
-  const kind = pick([["Student", "Students"], ["Customer", "Other payers"], ["", "Everyone"]], shown.kind), grade = pick([["", "All grade levels"], ...GRADES.map((g) => [g, g])], shown.grade);
+  const kind = pick([["Student", "Students"], ["Customer", "Other payers"], ["", "Everyone"], ["Removed", "Removed"]], shown.kind), grade = pick([["", "All grade levels"], ...GRADES.map((g) => [g, g])], shown.grade);
   const section = pick([["", "All sections"], ...sections.map((s) => [s, s])], shown.section), find = el("input", { type: "search", placeholder: "Name, LRN, guardian or phone", value: shown.text });
   const show = () => {
     Object.assign(shown, { kind: kind.value, grade: grade.value, section: section.value, text: find.value });
     grade.disabled = section.disabled = kind.value === "Customer";
-    const seen = rows.filter((c) => (!kind.value || c.kind === kind.value) && (grade.disabled || ((!grade.value || c.grade === grade.value) && (!section.value || c.section === section.value))) && has(find.value, c.name, c.code, c.guardian_name, c.phone, c.email));
-    list.replaceChildren(el("p", { class: "acc-sumline" }, `${seen.length.toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")} on file`), table([
+    const removed = kind.value === "Removed", from = removed ? gone : rows;
+    const seen = from.filter((c) => (removed || !kind.value || c.kind === kind.value) && (grade.disabled || ((!grade.value || c.grade === grade.value) && (!section.value || c.section === section.value))) && has(find.value, c.name, c.code, c.guardian_name, c.phone, c.email));
+    list.replaceChildren(el("p", { class: "acc-sumline" }, `${seen.length.toLocaleString("en-US")} of ${from.length.toLocaleString("en-US")} ${removed ? "removed" : "on file"}`), table([
       ["Name", (c) => [el("span", { class: "u-name" }, c.name), el("span", { class: "u-email" }, idOf(c))]], ["Grade and section", (c) => (c.kind === "Student" ? classOf(c) || "Not set" : "Other payer")],
       ["Guardian", (c) => [c.guardian_name || (c.phone ? "" : "None"), c.phone && el("span", { class: "u-email" }, c.phone)]], ["Total paid", (c) => money(c.total_paid), true], ["Still owes", (c) => money(c.owes), true],
-      ["", (c) => el("div", { class: "row-actions" }, link("Take payment", () => { startWith(c); goCollect(); }, `from ${c.name}`), link("Edit", () => contactForm("customer", c), c.name), link(c.login ? "Reset password" : "Give log in", () => loginForm(c), `${c.login ? "for" : "to"} ${c.name}`))],
-    ], seen, rows.length ? "Nobody matches these filters." : "No students yet. Show the QR code so they register themselves, upload your list, or add them one by one."));
+      ["", (c) => el("div", { class: "row-actions" }, removed ? link("Bring back", () => bringBack(c), c.name) : [iconLink("cash", "Take payment", () => { startWith(c); goCollect(); }, `from ${c.name}`), iconLink("edit", "Edit", () => contactForm("customer", c), c.name), iconLink(c.login ? "key" : "userplus", c.login ? "Reset password" : "Give log in", () => loginForm(c), `${c.login ? "for" : "to"} ${c.name}`), iconLink("trash", "Remove", () => removePerson(c), c.name, true)])],
+    ], seen, removed && !gone.length ? "Nobody here. Someone you remove who has bills or payments is listed here." : from.length ? "Nobody matches these filters." : "No students yet. Show the QR code so they register themselves, upload your list, or add them one by one."));
   };
   for (const box of [kind, grade, section]) box.addEventListener("change", show);
   find.addEventListener("input", show);

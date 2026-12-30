@@ -40,10 +40,11 @@ class CustomerSerializer(serializers.ModelSerializer):
 class CustomerAccountSerializer(CustomerSerializer):
     total_paid = _money(read_only=True)
     owes = _money(read_only=True)
+    has_records = serializers.BooleanField(read_only=True, help_text="Has a bill or a payment, void ones too, so removing them keeps the record.")
     login = serializers.CharField(source="user.email", default="", read_only=True, help_text="Empty until the office gives them a log in.")
 
     class Meta(CustomerSerializer.Meta):
-        fields = [*CustomerSerializer.Meta.fields, "total_paid", "owes", "login"]
+        fields = [*CustomerSerializer.Meta.fields, "total_paid", "owes", "has_records", "login"]
 
 
 class PayerSerializer(serializers.ModelSerializer):

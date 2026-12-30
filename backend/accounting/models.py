@@ -48,6 +48,8 @@ class Customer(Contact):
     consent_at = models.DateTimeField(null=True, blank=True, editable=False)
     # Their log in, once the office gives them one. It opens only their own bills and payments.
     user = models.OneToOneField(settings.AUTH_USER_MODEL, null=True, blank=True, editable=False, on_delete=models.SET_NULL, related_name="payer")
+    # Set when the office removed someone who has bills or payments: off every list, but the records keep their name.
+    removed_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta(Contact.Meta):
         constraints = [models.UniqueConstraint("school", Lower("code"), name="unique_customer_code_per_school")]

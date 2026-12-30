@@ -20,6 +20,7 @@ urlpatterns = [
     path("accounting/registrations/<int:pk>/remove/", views.RegistrationRemoveView.as_view()),
     path("accounting/customers/<int:pk>/", views.CustomerDetailView.as_view()),
     path("accounting/customers/<int:pk>/login/", views.CustomerLoginView.as_view()),
+    path("accounting/customers/<int:pk>/restore/", views.CustomerRestoreView.as_view()),
     path("accounting/my-account/", views.OwnAccountView.as_view()),
     path("accounting/suppliers/", views.SupplierListView.as_view()),
     path("accounting/suppliers/<int:pk>/", views.SupplierDetailView.as_view()),

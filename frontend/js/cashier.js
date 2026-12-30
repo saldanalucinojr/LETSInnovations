@@ -13,7 +13,7 @@ import { makeFiles } from "./files.js";
 import { methodTiles, printReport, printSlip as printNode } from "./slip.js";
 import { detailsButton } from "./student-details.js";
 
-const CATEGORIES = ["Tuition Fee", "Enrollment Fee", "Registration Fee", "Miscellaneous Fee", "Science Laboratory Fee", "Computer Laboratory Fee", "Library Fee", "Medical Fee", "Student ID Fee", "Student Insurance", "School Development Fee", "Technology Fee", "Guidance Fee", "Sports Fee", "Internet Fee", "School Uniform", "PE Uniform", "Textbooks", "Learning Modules", "School Supplies", "School Activities", "Graduation Fee", "Recognition Fee", "Educational Field Trip", "School Transportation", "School Publication Fee", "Competition Fee", "Other"];
+import { CATEGORIES } from "./fees.js";
 const METHODS = ["Cash", "GCash", "Maya", "Bank transfer", "E-Wallet"];
 const REPORT_METHODS = [...METHODS, "Card"]; // Card is retired but old receipts still carry it
 const $ = (id) => document.getElementById(id);
