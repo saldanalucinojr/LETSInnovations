@@ -6,7 +6,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts import services as account_services
-from accounts.permissions import IsAccountingAdmin, IsAccountingUser, IsPayer
+from accounts.permissions import IsAccountingAdmin, IsAccountingUser, IsEmployee, IsPayer
 from accounts.selectors import recent_events_of_school
 from accounts.serializers import AuditEventSerializer, SchoolUserSerializer
 from enrollment.selectors import is_open
@@ -40,7 +40,10 @@ from .serializers import (
     StudentListSerializer,
     StudentRowSerializer,
     SummarySerializer,
+    StockChangeSerializer,
     SupplierSerializer,
+    SupplyEditSerializer,
+    SupplySerializer,
 )
 
 LIST_COLUMNS = {"lrn": "LRN", "last_name": "Last name", "first_name": "First name", "middle_name": "Middle name", "grade": "Grade level",
@@ -101,10 +104,10 @@ class BusinessView(AdminWritesView):
 
 class BusinessLogoView(AdminWritesView, LogoView):
     """The same logo as in the school system. It has its own address because these log ins open /accounting/ only.
-    A student or other payer sees it too."""
+    A student, another payer and an employee see it too."""
 
     def get_permissions(self):
-        return [(IsAccountingUser | IsPayer)()] if self.request.method in SAFE_METHODS else super().get_permissions()
+        return [(IsAccountingUser | IsPayer | IsEmployee)()] if self.request.method in SAFE_METHODS else super().get_permissions()
 
 
 class ReportView(OfficeView):
@@ -259,6 +262,39 @@ class SupplierDetailView(OfficeView):
         supplier = selectors.get_or_404(selectors.suppliers_of(request.user.school_id), pk)
         services.update_contact(supplier, **_valid(SupplierSerializer, request.data, partial=True))
         return Response(SupplierSerializer(supplier).data)
+
+
+class SupplyListView(OfficeView):
+    @extend_schema(responses=SupplySerializer(many=True))
+    def get(self, request):
+        return Response(SupplySerializer(selectors.supplies_of(request.user.school_id), many=True).data)
+
+    @extend_schema(request=SupplySerializer, responses={201: SupplySerializer})
+    def post(self, request):
+        supply = _apply(services.create_supply, request.user, **_valid(SupplySerializer, request.data))
+        return Response(SupplySerializer(supply).data, status=201)
+
+
+class SupplyDetailView(OfficeView):
+    def supply(self, pk):
+        return selectors.get_or_404(selectors.supplies_of(self.request.user.school_id), pk)
+
+    @extend_schema(request=SupplyEditSerializer, responses=SupplyEditSerializer)
+    def patch(self, request, pk):
+        data = _valid(SupplyEditSerializer, request.data, partial=True)
+        return Response(SupplySerializer(_apply(services.update_supply, request.user, self.supply(pk), **data)).data)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, pk):
+        services.remove_supply(request.user, self.supply(pk))
+        return Response(status=204)
+
+
+class SupplyStockView(OfficeView):
+    @extend_schema(request=StockChangeSerializer, responses=SupplySerializer)
+    def post(self, request, pk):
+        supply = selectors.get_or_404(selectors.supplies_of(request.user.school_id), pk)
+        return Response(SupplySerializer(_apply(services.change_stock, request.user, supply, **_valid(StockChangeSerializer, request.data))).data)
 
 
 class InvoiceListView(OfficeView):

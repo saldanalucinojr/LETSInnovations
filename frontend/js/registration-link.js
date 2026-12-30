@@ -5,7 +5,7 @@ import { el } from "./portal-kit.js";
 import { qrCanvas } from "./qr.js";
 
 /** A picture to print or post: the school, what the code is for, the code, and the address for people who cannot scan. */
-async function poster(school, url) {
+async function poster(school, url, title) {
   await document.fonts.ready;
   const W = 1200, M = 90, canvas = el("canvas", { width: W, height: 10 }), g = canvas.getContext("2d");
   const font = (size, weight) => { g.font = `${weight} ${size}px Outfit, sans-serif`; };
@@ -16,7 +16,7 @@ async function poster(school, url) {
     return lines.map((text) => ({ text: text.trim(), size, weight }));
   };
   const words = (t) => t.split(/(?<= )/), letters = (t) => [...t];
-  const above = [...wrap(school, 76, 600, words), { text: "Student registration", size: 52, weight: 400 }];
+  const above = [...wrap(school, 76, 600, words), { text: title, size: 52, weight: 400 }];
   const below = [{ text: "Scan with your phone camera to register", size: 44, weight: 500 }, ...wrap(url.replace(/^https?:\/\//, ""), 32, 400, letters)];
   const tall = (lines) => lines.reduce((n, l) => n + l.size * 1.3, 0);
   const code = qrCanvas(url, 1), side = Math.floor((W - 2 * M) / code.width) * code.width;
@@ -37,9 +37,9 @@ async function poster(school, url) {
 }
 
 /** say: shows a short message. onToggle(open) and onYear(year): only for the school admin, who alone may open or close
- * the form and choose the school year it is for. page is the public form; opened and closed say what happens then. */
+ * the form and choose the school year it is for. title: when it is not for students. page is the public form; opened and closed say what happens then. */
 export function registrationLink({
-  say, onToggle = null, onYear = null, page = "enroll.html",
+  say, onToggle = null, onYear = null, page = "enroll.html", title = "",
   opened = "Families scan this code or open the link to register a student. Each registration appears in Enrollment, under Online applications.",
   closed = `The form is closed. People who scan the code or open the link are told to contact your school.${onToggle ? "" : " Your school admin can open it in Settings."}`,
 }) {
@@ -51,14 +51,14 @@ export function registrationLink({
     catch { input.select(); say("Press Ctrl+C to copy the link"); }
   } }, "Copy link");
   const download = el("button", { class: "btn btn-outline", type: "button", onclick: async () => {
-    try { save(await poster(now.school, input.value), `${now.slug}-registration-qr.png`); say("QR code downloaded"); }
+    try { save(await poster(now.school, input.value, title || "Student registration"), `${now.slug}-${title ? `${title.toLowerCase().replaceAll(" ", "-")}` : "registration"}-qr.png`); say("QR code downloaded"); }
     catch { say("The QR code could not be downloaded. Try again."); }
   } }, "Download QR code");
   const toggle = onToggle && el("button", { class: "btn", type: "button", onclick: () => onToggle(!now.open) });
   const thisYear = new Date().getFullYear();
   const year = onYear && el("select", { onchange: () => onYear(year.value) }, el("option", { value: "" }, "The current school year"),
     ...Array.from({ length: 5 }, (_, i) => `${thisYear - 1 + i}-${thisYear + i}`).map((y) => el("option", { value: y }, y)));
-  const root = el("section", { class: "panel", "aria-labelledby": "or-h" }, el("div", { class: "panel-head" }, el("h2", { id: "or-h" }, "Online registration"), state),
+  const root = el("section", { class: "panel", "aria-labelledby": "or-h" }, el("div", { class: "panel-head" }, el("h2", { id: "or-h" }, title || "Online registration"), state),
     el("div", { class: "reg-share" }, code, el("div", {}, text, el("div", { class: "reg-link" }, input, copy, download, toggle || ""),
       year ? el("label", { class: "reg-year" }, "Registration is for school year", year) : "",
       year ? el("p", { class: "panel-note" }, "A student approved for this year cannot register again until you change it.") : "")));

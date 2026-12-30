@@ -660,7 +660,7 @@ class UrlAccessTests(ApiTestCase):
     """Typing a URL by hand must never get anyone further than their log in allows."""
 
     PUBLIC = {"/api/v1/auth/csrf/", "/api/v1/auth/login/", "/api/v1/auth/refresh/", "/api/v1/auth/logout/", "/api/v1/auth/signup/", "/api/v1/enroll/<slug:slug>/",
-              "/api/v1/accounting/register/<slug:slug>/"}
+              "/api/v1/accounting/register/<slug:slug>/", "/api/v1/accounting/register-employee/<slug:slug>/"}
     METHODS = ("get", "post", "patch", "delete")
 
     def csrf(self, client):
@@ -693,6 +693,7 @@ class UrlAccessTests(ApiTestCase):
         }
         shop = School.objects.create(name="Corner Shop", product=School.Product.ACCOUNTING)
         own[make_user("payer@shop.example", shop, "Payer")] = ("/api/v1/accounting/my-account/", "/api/v1/accounting/logo/")
+        own[make_user("employee@shop.example", shop, "Employee")] = ("/api/v1/accounting/my-payslips/", "/api/v1/accounting/logo/")
         for user, allowed in own.items():
             client = APIClient()
             sign_in_as(client, user)

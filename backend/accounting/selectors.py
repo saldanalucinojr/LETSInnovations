@@ -11,7 +11,7 @@ from accounts import selectors as account_selectors
 from accounts.roles import ACCOUNTING_STAFF
 from schools.models import School
 
-from .models import Customer, Expense, ExpensePayment, Invoice, Receipt, Registration, Supplier
+from .models import Customer, Expense, ExpensePayment, Invoice, Receipt, Registration, Supplier, Supply
 
 ZERO = Value(Decimal("0.00"), output_field=DecimalField(max_digits=12, decimal_places=2))
 REPORT_MAX_RECEIPTS = 5000  # the totals always count them all
@@ -62,6 +62,10 @@ def registrations_of(school_id):
 
 def suppliers_of(school_id):
     return Supplier.objects.filter(school_id=school_id)
+
+
+def supplies_of(school_id):
+    return Supply.objects.filter(school_id=school_id)
 
 
 def with_paid(invoices):

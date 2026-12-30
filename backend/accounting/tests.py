@@ -10,7 +10,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
-from accounting.models import Customer, Invoice, Receipt
+from accounting.models import Customer, Invoice, Receipt, Supply
 from accounts.models import AuditEvent, User
 from accounts.tests import make_user, sign_in_as
 from schools.models import School
@@ -643,3 +643,66 @@ class RemoveCustomerTests(PayerTestCase):
         self.assertEqual(self.post(self.theirs, f"customers/{self.ana['id']}/restore").status_code, 404)
         self.assertEqual(self.theirs.get(f"{API}customers/?removed=1").json(), [])
         self.assertEqual(self.remove(self.ana).status_code, 404)  # already removed
+
+
+class SupplyTests(AccountingTestCase):
+    def setUp(self):
+        super().setUp()
+        self.officer = self.client_for(make_user("fin@shop.example", self.shop, "Finance officer"))
+        self.holder = self.post(self.officer, "supplies", name="ID holder", price="25.00", quantity=10).json()
+
+    def sell(self, quantity, amount, supply=None, client=None, **line):
+        return self.post(client or self.officer, "receipts", payer="Walk-in", method="Cash",
+                         lines=[{"description": "ID holder", "amount": amount, "supply_id": supply or self.holder["id"], "quantity": quantity, **line}])
+
+    def left(self):
+        return Supply.objects.get(pk=self.holder["id"]).quantity
+
+    def test_a_sale_takes_from_the_stock_and_voiding_puts_it_back_once(self):
+        r = self.sell(3, "75.00")
+        self.assertEqual((r.status_code, r.json()["description"], self.left()), (201, "ID holder (3 pcs)", 7))
+        for status in (200, 400):
+            self.assertEqual(self.post(self.mine, f"receipts/{r.json()['id']}/void", reason="Returned").status_code, status)
+            self.assertEqual(self.left(), 10)
+
+    def test_other_items_leave_the_stock_alone(self):
+        r = self.post(self.officer, "receipts", payer="Ana", method="Cash", lines=[
+            {"description": "Tuition Fee", "amount": "500.00"}, {"description": "x", "amount": "25.00", "supply_id": self.holder["id"]}])
+        self.assertEqual((r.json()["amount"], r.json()["description"], self.left()), ("525.00", "Tuition Fee, ID holder", 9))
+
+    def test_never_more_than_is_left_even_over_two_lines(self):
+        self.assertEqual(self.sell(11, "275.00").status_code, 400)
+        line = {"description": "ID holder", "amount": "150.00", "supply_id": self.holder["id"], "quantity": 6}
+        self.assertEqual(self.post(self.officer, "receipts", payer="Ana", method="Cash", lines=[line, line]).status_code, 400)
+        self.assertEqual((self.left(), Receipt.objects.count()), (10, 0))
+
+    def test_an_old_price_is_refused(self):
+        url = f"{API}supplies/{self.holder['id']}/"
+        r = self.officer.patch(url, {"price": "30.00", "quantity": 999}, format="json")
+        self.assertEqual((r.json()["price"], r.json()["quantity"]), ("30.00", 10))  # the stock has its own address
+        self.assertEqual((self.sell(1, "25.00").status_code, self.sell(1, "30.00").status_code, self.left()), (400, 201, 9))
+
+    def test_stock_is_added_and_taken_out_with_a_reason(self):
+        path = f"supplies/{self.holder['id']}/stock"
+        self.assertEqual(self.post(self.officer, path, change=5).json()["quantity"], 15)
+        self.assertEqual([self.post(self.officer, path, **d).status_code for d in ({"change": -2}, {"change": 0}, {"change": -16, "reason": "Lost"}, {"change": 1_000_000})], [400] * 4)
+        self.assertEqual(self.post(self.mine, path, change=-2, reason="Damaged").json()["quantity"], 13)
+        self.assertTrue(AuditEvent.objects.filter(text__contains="took out 2 ID holder (Damaged), 13 now in stock").exists())
+
+    def test_a_name_is_used_once(self):
+        self.assertEqual(self.post(self.mine, "supplies", name="id HOLDER", price="1").status_code, 400)
+        self.assertEqual(self.post(self.theirs, "supplies", name="ID holder", price="1").status_code, 201)
+
+    def test_a_removed_supply_stays_on_its_receipts(self):
+        receipt = self.sell(2, "50.00").json()
+        self.assertEqual(self.officer.delete(f"{API}supplies/{self.holder['id']}/").status_code, 204)
+        self.assertEqual(self.sell(1, "25.00").status_code, 400)
+        self.assertEqual(self.mine.get(f"{API}receipts/").json()[0]["lines"], [{"description": "ID holder (2 pcs)", "amount": "50.00"}])
+        self.assertEqual(self.post(self.mine, f"receipts/{receipt['id']}/void", reason="Wrong").status_code, 200)
+
+    def test_another_school_never_reaches_it(self):
+        url = f"{API}supplies/{self.holder['id']}/"
+        self.assertEqual(self.theirs.get(f"{API}supplies/").json(), [])
+        self.assertEqual([self.theirs.patch(url, {"price": "1"}, format="json").status_code, self.theirs.delete(url).status_code,
+                          self.theirs.post(url + "stock/", {"change": 1}, format="json").status_code], [404] * 3)
+        self.assertEqual((self.sell(1, "25.00", client=self.theirs).status_code, self.left()), (400, 10))

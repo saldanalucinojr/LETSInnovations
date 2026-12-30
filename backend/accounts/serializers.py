@@ -232,7 +232,7 @@ def government_number(label, *lengths):
     def check(value):
         if value and not (re.fullmatch(r"[0-9 -]+", value) and len(re.sub(r"[ -]", "", value)) in lengths):
             size = " or ".join(filter(None, [", ".join(map(str, lengths[:-1])), str(lengths[-1])]))
-            raise serializers.ValidationError(f"A {label} has {size} digits.")
+            raise serializers.ValidationError(f"The {label} has {size} digits.")
     return serializers.CharField(max_length=20, required=False, allow_blank=True, validators=[check])
 
 

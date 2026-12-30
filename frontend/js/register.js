@@ -1,4 +1,5 @@
-// A school's student registration form for the Accounting System, opened from its QR code or link.
+// A school's registration forms for the Accounting System, opened from their QR code or link: register.html for students,
+// register-employee.html for employees.
 // The server decides which school the link belongs to. Nothing is on file until that school's office adds it.
 import { api, ApiError } from "./api.js";
 import { addCancel, message, sendProblem } from "./enroll-page.js";
@@ -7,8 +8,9 @@ import { $, el } from "./portal-kit.js";
 import "./dialogs.js"; // draggable windows
 
 const slug = new URLSearchParams(location.search).get("school") ?? "";
-const path = `/accounting/register/${encodeURIComponent(slug)}/`;
-const GROUPS = [
+const employee = document.body.dataset.form === "employee";
+const path = `/accounting/${employee ? "register-employee" : "register"}/${encodeURIComponent(slug)}/`;
+const STUDENT = [
   ["Student", [
     { name: "last_name", label: "Last name", max: 70, required: true },
     { name: "first_name", label: "First name", max: 70, required: true },
@@ -24,6 +26,32 @@ const GROUPS = [
     { name: "address", label: "Home address", max: 300, wide: true },
   ]],
 ];
+const EMPLOYEE = [
+  ["About you", [
+    { name: "last_name", label: "Last name", max: 70, required: true },
+    { name: "first_name", label: "First name", max: 70, required: true },
+    { name: "middle_name", label: "Middle name", max: 70 },
+    { name: "position", label: "Position", max: 80, required: true, hint: "Your job at the school, such as Teacher or Guard" },
+    { name: "phone", label: "Phone", type: "tel", max: 30, required: true },
+    { name: "email", label: "Email", type: "email", max: 254 },
+    { name: "address", label: "Home address", max: 300, required: true, wide: true },
+  ]],
+  ["Government numbers", [
+    { name: "sss_no", label: "SSS number", max: 20, inputmode: "numeric", hint: "10 digits" },
+    { name: "philhealth_no", label: "PhilHealth number", max: 20, inputmode: "numeric", hint: "12 digits" },
+    { name: "pagibig_no", label: "Pag-IBIG number", max: 20, inputmode: "numeric", hint: "12 digits" },
+    { name: "tin", label: "TIN", max: 20, inputmode: "numeric", hint: "9 or 12 digits. Leave blank any number you do not have yet" },
+  ]],
+];
+const WORDS = employee ? {
+  title: "Employee registration", who: "Employee", again: "Register another employee",
+  consent: (school) => `I am the person named in this form. I agree that ${school} may collect and use the information in it for its employee and payroll records.`,
+  sent: "Show this number at the school's office, or take a screenshot of it. The office uses it to find your registration.", closed: "Go to the school's office. They can add you.",
+} : {
+  title: "Student registration", who: "Student", again: "Register another student",
+  consent: (school) => `I am the student's parent or guardian, or the student and at least 18 years old. I agree that ${school} may collect and use the information in this form for its student and payment records.`,
+  sent: "Show this number at the school's payment office, or take a screenshot of it. The office uses it to find your registration.", closed: "Go to the school's payment office. They can add the student for you.",
+};
 const inputs = {}, labels = {};
 let school = "";
 
@@ -46,7 +74,7 @@ function point(name) {
 
 /** What is wrong with the first field that needs a correction, or "". */
 function check() {
-  inputs.lrn.value = inputs.lrn.value.replace(/[\s-]/g, ""); // often copied with spaces or dashes
+  if (inputs.lrn) inputs.lrn.value = inputs.lrn.value.replace(/[\s-]/g, ""); // often copied with spaces or dashes
   const wrong = ([k, i]) => (i.required && !i.value.trim()) || !i.validity.valid || (k === "lrn" && i.value && !/^\d{12}$/.test(i.value));
   const [name, input] = Object.entries(inputs).find(wrong) ?? [];
   if (!name) return "";
@@ -56,14 +84,14 @@ function check() {
 }
 
 function start() {
-  document.title = `Student registration, ${school}`;
+  document.title = `${WORDS.title}, ${school}`;
   $("en-school").textContent = school;
-  $("en-fields").replaceChildren(...GROUPS.map(([title, fields]) => el("fieldset", { class: "ef-group" }, el("legend", {}, title), el("div", { class: "ef-grid" }, ...fields.map(field)))));
-  inputs.grade.addEventListener("change", () => { // new kindergarten pupils may not have an LRN yet
+  $("en-fields").replaceChildren(...(employee ? EMPLOYEE : STUDENT).map(([title, fields]) => el("fieldset", { class: "ef-group" }, el("legend", {}, title), el("div", { class: "ef-grid" }, ...fields.map(field)))));
+  inputs.grade?.addEventListener("change", () => { // new kindergarten pupils may not have an LRN yet
     inputs.lrn.required = !["K-1", "K-2"].includes(inputs.grade.value);
     labels.lrn.querySelector("small").hidden = inputs.lrn.required;
   });
-  $("en-consent-text").textContent = `I am the student's parent or guardian, or the student and at least 18 years old. I agree that ${school} may collect and use the information in this form for its student and payment records.`;
+  $("en-consent-text").textContent = WORDS.consent(school);
   addCancel("index.html");
   $("en-form").hidden = false;
 }
@@ -89,9 +117,9 @@ $("en-form").addEventListener("submit", async (e) => {
   }
   message("Registration sent",
     el("dl", { class: "en-slip" }, el("dt", {}, "Registration no."), el("dd", { class: "en-number" }, sent.number),
-      el("dt", {}, "Student"), el("dd", {}, [inputs.first_name.value, inputs.last_name.value].join(" ")), el("dt", {}, "School"), el("dd", {}, school)),
-    "Show this number at the school's payment office, or take a screenshot of it. The office uses it to find your registration.",
-    el("p", { class: "en-copy" }, el("button", { class: "btn btn-outline", type: "button", onclick: () => location.reload() }, "Register another student")));
+      el("dt", {}, WORDS.who), el("dd", {}, [inputs.first_name.value, inputs.last_name.value].join(" ")), el("dt", {}, "School"), el("dd", {}, school)),
+    WORDS.sent,
+    el("p", { class: "en-copy" }, el("button", { class: "btn btn-outline", type: "button", onclick: () => location.reload() }, WORDS.again)));
 });
 
 (async () => {
@@ -104,6 +132,6 @@ $("en-form").addEventListener("submit", async (e) => {
       : message("The form could not load", "Check your connection, then reload this page.");
   }
   school = info.school;
-  if (!info.open) return message(`${school} is not taking online registrations`, "Go to the school's payment office. They can add the student for you.");
+  if (!info.open) return message(`${school} is not taking online registrations`, WORDS.closed);
   start();
 })();

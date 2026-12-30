@@ -1,0 +1,281 @@
+from decimal import Decimal as D
+
+from django.test import SimpleTestCase
+from rest_framework.test import APIClient
+
+from accounting.models import Expense
+from accounting.tests import API, AccountingTestCase
+from accounts.models import AuditEvent, User
+from accounts.tests import make_user
+from payroll import rates
+from payroll.models import Employee, Payroll, Payslip
+from schools.models import School
+
+
+class RateTests(SimpleTestCase):
+    def test_sss_follows_the_table_of_circular_2024_006(self):
+        for salary, credit, employee, employer in [
+            ("4000", 5000, "250", "510"), ("5249.99", 5000, "250", "510"), ("5250", 5500, "275", "560"), ("14749.99", 14500, "725", "1460"),
+            ("14750", 15000, "750", "1530"), ("20249.99", 20000, "1000", "2030"), ("20250", 20500, "1025", "2080"), ("25000", 25000, "1250", "2530"),
+            ("34749.99", 34500, "1725", "3480"), ("34750", 35000, "1750", "3530"), ("200000", 35000, "1750", "3530"),
+        ]:
+            got = rates.contributions(D(salary))
+            self.assertEqual((rates.salary_credit(D(salary)), got["sss"], got["sss_employer"]), (credit, D(employee), D(employer)), salary)
+
+    def test_philhealth_and_pagibig_have_a_floor_and_a_ceiling(self):
+        for salary, philhealth, pagibig, pagibig_employer in [("8000", "250", "160", "160"), ("1500", "250", "15", "30"), ("25000", "625", "200", "200"), ("150000", "2500", "200", "200")]:
+            got = rates.contributions(D(salary))
+            self.assertEqual((got["philhealth"], got["philhealth_employer"], got["pagibig"], got["pagibig_employer"]), (D(philhealth), D(philhealth), D(pagibig), D(pagibig_employer)), salary)
+
+    def test_tax_follows_the_bir_tables(self):
+        for taxable, part, tax in [
+            ("20833", "Whole month", "0"), ("20933", "Whole month", "15"), ("33333", "Whole month", "1875"), ("66667", "Whole month", "8541.80"),
+            ("166667", "Whole month", "33541.80"), ("666667", "Whole month", "183541.80"), ("10417", "First half", "0"), ("16667", "Second half", "937.50"),
+            ("33333", "First half", "4270.70"), ("83333", "First half", "16770.70"), ("333433", "First half", "91805.70"), ("-50", "First half", "0"),
+        ]:
+            self.assertEqual(rates.withholding_tax(D(taxable), part), D(tax), (taxable, part))
+
+    def test_two_halves_make_the_whole(self):
+        self.assertEqual((rates.share(D("250.01"), "First half"), rates.share(D("250.01"), "Second half")), (D("125.00"), D("125.01")))
+
+
+class PayrollTestCase(AccountingTestCase):
+    def setUp(self):
+        super().setUp()
+        self.officer = self.client_for(make_user("fin@shop.example", self.shop, "Finance officer"))
+
+    def hire(self, name="Reyes, Ana", salary="30000", client=None, **data):
+        r = self.post(client or self.officer, "employees", name=name, position="Teacher", monthly_salary=salary, **data)
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json()
+
+    def prepare(self, part="First half", month="2027-01-05", client=None, pay_date="2027-01-31"):
+        return self.post(client or self.officer, "payrolls", month=month, part=part, pay_date=pay_date)
+
+    def edit(self, slip, client=None, **data):
+        return (client or self.officer).patch(f"{API}payslips/{slip['id']}/", data, format="json")
+
+    def finalize(self, payroll, client=None, **data):
+        return self.post(client or self.mine, f"payrolls/{payroll['id']}/finalize", seen=payroll["updated_at"], **data)
+
+    def employee_client(self, employee):
+        self.post(self.officer, f"employees/{employee['id']}/login")
+        user = User.objects.get(payroll_employee=employee["id"])
+        user.must_change_password = False
+        user.save()
+        return self.client_for(user)
+
+
+class PayrollTests(PayrollTestCase):
+    def test_a_payslip_is_computed_from_the_monthly_salary(self):
+        self.hire()
+        r = self.prepare("Whole month")
+        self.assertEqual(r.status_code, 201, r.content)
+        p = r.json()
+        self.assertEqual((p["number"], p["start"], p["end"], p["status"]), ("PR-0001", "2027-01-01", "2027-01-31", "Draft"))
+        [s] = p["payslips"]
+        # taxable 30,000 - 1,500 - 750 - 200 = 27,550, so 15% of 6,717
+        self.assertEqual([s[k] for k in ("basic", "sss", "philhealth", "pagibig", "tax", "net")], ["30000.00", "1500.00", "750.00", "200.00", "1007.55", "26542.45"])
+        self.assertEqual({g["agency"]: g["total"] for g in p["government"]}, {"SSS": "4530.00", "PhilHealth": "1500.00", "Pag-IBIG": "400.00", "BIR withholding tax": "1007.55"})
+
+    def test_what_the_office_types_changes_the_pay_and_the_tax(self):
+        self.hire()
+        [s] = self.prepare("Whole month").json()["payslips"]
+        r = self.edit(s, absences="1000", overtime="2000", allowance="500", loans="300", other_deductions="100", note="Uniform", net="999999", tax="0")
+        self.assertEqual(r.status_code, 200, r.content)
+        [s] = r.json()["payslips"]
+        # taxable 28,550: the allowance is not taxed; tax and net cannot be typed
+        self.assertEqual((s["gross"], s["tax"], s["net"], s["note"]), ("31500.00", "1157.55", "27492.45", "Uniform"))
+        for bad in ({"absences": "30000.01"}, {"loans": "40000"}, {"loans": "-1"}):
+            self.assertEqual(self.edit(s, **bad).status_code, 400, bad)
+
+    def test_a_minimum_wage_earner_pays_no_tax(self):
+        self.hire(minimum_wage=True)
+        self.assertEqual(self.prepare("Whole month").json()["payslips"][0]["tax"], "0.00")
+
+    def test_two_halves_take_one_month_of_contributions(self):
+        self.hire(salary="20501")
+        first, second = (self.prepare(part).json() for part in ("First half", "Second half"))
+        self.assertEqual((first["end"], second["start"], second["end"]), ("2027-01-15", "2027-01-16", "2027-01-31"))
+        a, b = first["payslips"][0], second["payslips"][0]
+        for field, whole in (("basic", "20501"), ("sss", "1025"), ("sss_employer", "2080"), ("philhealth", "512.53"), ("pagibig", "200")):
+            self.assertEqual(D(a[field]) + D(b[field]), D(whole), field)
+
+    def test_nobody_is_paid_twice_for_the_same_days(self):
+        self.assertEqual(self.prepare().status_code, 400)  # no employees yet
+        self.hire()
+        first = self.prepare().json()
+        self.assertEqual(self.prepare("Whole month").status_code, 400)
+        self.assertEqual(self.prepare("Second half").status_code, 201)
+        self.hire("Late, Leo")
+        self.assertEqual([s["name"] for s in self.prepare().json()["payslips"]], ["Late, Leo"])
+        self.finalize(first)
+        self.post(self.mine, f"payrolls/{first['id']}/void")
+        self.assertEqual([s["name"] for s in self.prepare().json()["payslips"]], ["Reyes, Ana"])
+
+    def test_only_the_admin_finalizes_and_only_what_they_saw(self):
+        self.hire()
+        p = self.prepare("Whole month").json()
+        self.assertEqual(self.finalize(p, self.officer).status_code, 403)
+        self.edit(p["payslips"][0], overtime="5000")
+        self.assertEqual(self.finalize(p).status_code, 400)  # it changed after the admin opened it
+        p = self.mine.get(f"{API}payrolls/{p['id']}/").json()
+        r = self.finalize(p, paid_with="Bank")
+        self.assertEqual((r.status_code, r.json()["status"]), (200, "Final"), r.content)
+        self.assertEqual(self.finalize(p).status_code, 400)
+        self.assertEqual(self.edit(p["payslips"][0], overtime="1").status_code, 400)
+        self.assertEqual(self.officer.delete(f"{API}payslips/{p['payslips'][0]['id']}/").status_code, 400)
+        self.assertEqual(self.officer.delete(f"{API}payrolls/{p['id']}/").status_code, 400)
+        self.assertEqual(self.post(self.officer, f"payrolls/{p['id']}/void").status_code, 403)
+
+    def test_a_final_payroll_is_an_expense_and_voiding_it_takes_both_back(self):
+        self.hire()
+        p = self.prepare("Whole month").json()
+        self.finalize(p, paid_with="Cash")
+        government, salaries = self.mine.get(f"{API}expenses/").json()
+        self.assertEqual((salaries["category"], salaries["amount"], salaries["status"]), ("Salaries", "26542.45", "Paid"))
+        self.assertEqual((government["category"], government["amount"], government["due_date"], government["balance"]), ("Taxes and fees", "7437.55", "2027-02-10", "7437.55"))
+        self.assertEqual(self.summary()["months"][-1]["spent"], "26542.45")
+        self.assertEqual(self.post(self.mine, f"expenses/{government['id']}/void").status_code, 400)  # only with its payroll
+        self.assertEqual(self.post(self.mine, f"payrolls/{p['id']}/void").json()["status"], "Void")
+        self.assertEqual(set(Expense.objects.values_list("voided", flat=True)), {True})
+        self.assertEqual((self.summary()["months"][-1]["spent"], self.summary()["payable"]), ("0.00", "0.00"))
+        self.assertEqual(self.post(self.mine, f"payrolls/{p['id']}/void").status_code, 400)
+
+    def test_a_new_salary_changes_drafts_but_never_a_final_payroll(self):
+        ana = self.hire()
+        final = self.prepare("First half").json()
+        self.finalize(final)
+        draft = self.prepare("Second half").json()
+        self.assertEqual(self.officer.patch(f"{API}employees/{ana['id']}/", {"monthly_salary": "40000"}, format="json").status_code, 200)
+        basics = [self.mine.get(f"{API}payrolls/{p['id']}/").json()["payslips"][0]["basic"] for p in (final, draft)]
+        self.assertEqual(basics, ["15000.00", "20000.00"])
+        self.assertEqual(self.finalize(draft).status_code, 400)  # it is not what the admin saw
+        self.assertTrue(AuditEvent.objects.filter(text__endswith="changed the salary of Reyes, Ana").exists())
+
+    def test_someone_is_taken_out_of_a_draft_and_a_draft_is_deleted(self):
+        self.hire(), self.hire("Cruz, Ben")
+        p = self.prepare().json()
+        left = self.officer.delete(f"{API}payslips/{p['payslips'][0]['id']}/").json()
+        self.assertEqual([s["name"] for s in left["payslips"]], ["Reyes, Ana"])
+        self.assertEqual(self.officer.delete(f"{API}payslips/{left['payslips'][0]['id']}/").status_code, 400)
+        self.assertEqual(self.officer.delete(f"{API}payrolls/{p['id']}/").status_code, 204)
+        self.assertEqual((Payroll.objects.count(), Payslip.objects.count()), (0, 0))
+
+    def test_deductions_above_the_pay_stop_the_payroll(self):
+        self.hire(salary="400")
+        p = self.prepare("Whole month").json()
+        self.assertEqual(self.finalize(p).status_code, 400)
+        self.assertEqual(Expense.objects.count(), 0)
+
+    def test_bad_payrolls_are_refused(self):
+        self.hire()
+        for bad in ({"part": "Weekly"}, {"month": "soon"}, {"pay_date": "2026-12-31"}):
+            self.assertEqual(self.post(self.officer, "payrolls", **{"month": "2027-01-01", "part": "First half", "pay_date": "2027-01-15", **bad}).status_code, 400, bad)
+
+
+class EmployeeTests(PayrollTestCase):
+    def test_ids_run_per_school_and_bad_details_are_refused(self):
+        self.assertEqual([self.hire()["code"], self.hire("Cruz, Ben")["code"], self.hire(client=self.theirs)["code"]], ["EMP-0001", "EMP-0002", "EMP-0001"])
+        for bad in ({"monthly_salary": "0"}, {"position": ""}, {"sss_no": "123"}, {"tin": "abc"}):
+            self.assertEqual(self.post(self.officer, "employees", **{"name": "X, Y", "position": "Guard", "monthly_salary": "15000", **bad}).status_code, 400, bad)
+
+    def test_an_employee_logs_in_and_sees_only_their_own_final_payslips(self):
+        ana, ben = self.hire(), self.hire("Cruz, Ben", "90000")
+        given = self.post(self.officer, f"employees/{ana['id']}/login").json()
+        self.assertEqual(given["email"], "emp-0001")
+        login = APIClient().post("/api/v1/auth/login/", {"email": "EMP-0001", "password": given["temporary_password"]}, format="json")
+        self.assertEqual((login.status_code, login.json()["role"], login.json()["must_change_password"]), (200, "Employee", True))
+        client = self.employee_client(ana)
+        p = self.prepare().json()
+        self.assertEqual(client.get(f"{API}my-payslips/").json()["payslips"], [])  # a draft is not shown
+        self.finalize(p)
+        mine = client.get(f"{API}my-payslips/").json()
+        self.assertEqual((mine["employee"]["name"], [(s["name"], s["number"]) for s in mine["payslips"]]), ("Reyes, Ana", [("Reyes, Ana", "PR-0001")]))
+        self.assertEqual(client.get(f"{API}logo/").status_code, 204)  # allowed, but there is none
+        for path in ("employees", "payrolls", f"payrolls/{p['id']}", "customers", "expenses", "summary", "business", "my-account", "employee-registrations"):
+            self.assertEqual(client.get(f"{API}{path}/").status_code, 403, path)
+        self.assertEqual(client.get("/api/v1/school/").status_code, 403)
+        self.post(self.mine, f"payrolls/{p['id']}/void")
+        self.assertEqual(client.get(f"{API}my-payslips/").json()["payslips"], [])
+        self.assertEqual(self.officer.get(f"{API}my-payslips/").status_code, 403)
+        self.assertEqual(ben["code"], "EMP-0002")
+
+    def test_removing_keeps_payslips_and_deletes_the_log_in(self):
+        ana, ben = self.hire(), self.hire("Cruz, Ben")
+        self.post(self.officer, f"employees/{ana['id']}/login")
+        p = self.prepare().json()
+        self.officer.delete(f"{API}payslips/{next(s['id'] for s in p['payslips'] if s['name'] == 'Cruz, Ben')}/")
+        self.assertEqual([self.officer.delete(f"{API}employees/{e['id']}/").json()["kept"] for e in (ana, ben)], [True, False])
+        self.assertFalse(User.objects.filter(email__iexact="EMP-0001").exists())
+        self.assertEqual(self.officer.get(f"{API}employees/").json(), [])
+        self.assertEqual([e["name"] for e in self.officer.get(f"{API}employees/?removed=1").json()], ["Reyes, Ana"])
+        self.assertEqual(self.post(self.officer, f"employees/{ana['id']}/restore").status_code, 200)
+        self.assertEqual(len(self.officer.get(f"{API}employees/").json()), 1)
+
+    def test_one_school_never_reaches_another(self):
+        ana = self.hire()
+        p = self.prepare().json()
+        slip = p["payslips"][0]
+        self.assertEqual((self.theirs.get(f"{API}employees/").json(), self.theirs.get(f"{API}payrolls/").json()), ([], []))
+        for method, path in (("get", f"payrolls/{p['id']}"), ("delete", f"payrolls/{p['id']}"), ("post", f"payrolls/{p['id']}/void"), ("patch", f"employees/{ana['id']}"),
+                             ("delete", f"employees/{ana['id']}"), ("post", f"employees/{ana['id']}/login"), ("post", f"employees/{ana['id']}/restore"),
+                             ("patch", f"payslips/{slip['id']}"), ("delete", f"payslips/{slip['id']}")):
+            self.assertEqual(getattr(self.theirs, method)(f"{API}{path}/", {}, format="json").status_code, 404, path)
+        self.assertEqual(self.finalize(p, self.theirs).status_code, 404)
+        self.assertEqual(APIClient().get(f"{API}payrolls/").status_code, 401)
+
+
+class EmployeeRegistrationTests(PayrollTestCase):
+    def setUp(self):
+        super().setUp()
+        School.objects.filter(pk__in=(self.shop.pk, self.other.pk)).update(employee_registration_open=True)
+
+    def send(self, **data):
+        return self.post(APIClient(), f"register-employee/{self.shop.slug}", **{
+            "last_name": "Reyes", "first_name": "Ana", "position": "Teacher", "phone": "0917 123 4567", "address": "1 Rizal St, Pasig", "sss_no": "34-1234567-8",
+            "consent": True, "consent_name": "Ana Reyes", **data})
+
+    def approve(self, w, client=None, **changes):
+        data = {k: w[k] for k in ("name", "position", "phone", "email", "address", "sss_no", "philhealth_no", "pagibig_no", "tin")}
+        return self.post(client or self.officer, f"employee-registrations/{w['id']}/approve", **{**data, "monthly_salary": "25000", **changes})
+
+    def waiting(self, client=None):
+        return (client or self.officer).get(f"{API}employee-registrations/").json()
+
+    def test_a_registration_waits_until_the_office_adds_it_with_a_salary(self):
+        sent = self.send(monthly_salary="999999")
+        self.assertEqual(sent.status_code, 201, sent.content)
+        [w] = self.waiting()
+        self.assertEqual((w["number"], w["name"], w["on_file"], "monthly_salary" in w), (sent.json()["number"], "Reyes, Ana", "", False))
+        self.assertEqual(self.approve(w, monthly_salary="").status_code, 400)
+        self.assertEqual(self.approve(w).status_code, 201)
+        e = Employee.objects.get()
+        self.assertEqual((e.code, e.monthly_salary, e.sss_no, e.consent_name), ("EMP-0001", D("25000"), "34-1234567-8", "Ana Reyes"))
+        self.assertEqual((self.waiting(), self.approve(w).status_code), ([], 400))
+        self.send()
+        self.assertEqual(self.waiting()[0]["on_file"], "EMP-0001")
+
+    def test_the_form_refuses_what_is_missing_or_wrong(self):
+        for bad in ({"last_name": ""}, {"position": ""}, {"phone": "call me"}, {"sss_no": "123"}, {"consent": False}, {"consent_name": ""}, {"address": ""}):
+            self.assertEqual(self.send(**bad).status_code, 400, bad)
+        self.assertEqual(self.send(website="http://spam.example").status_code, 201)  # a bot is not told
+        self.assertEqual(self.waiting(), [])
+
+    def test_only_the_admin_opens_the_form_and_it_is_apart_from_the_student_form(self):
+        path = f"{API}employee-registrations/link/"
+        self.assertEqual(self.officer.patch(path, {"open": False}, format="json").status_code, 403)
+        self.assertEqual(self.mine.patch(path, {"open": False}, format="json").json()["open"], False)
+        School.objects.filter(pk=self.shop.pk).update(registration_open=True)
+        self.assertEqual(self.send().status_code, 400)
+        self.assertEqual(APIClient().get(f"{API}register-employee/{self.shop.slug}/").json(), {"school": "Corner Shop", "open": False})
+
+    def test_registrations_stay_in_their_school(self):
+        self.send()
+        [w] = self.waiting()
+        self.assertEqual(self.waiting(self.theirs), [])
+        self.assertEqual((self.approve(w, self.theirs).status_code, self.post(self.theirs, f"employee-registrations/{w['id']}/remove").status_code), (400, 400))
+        self.assertEqual(self.post(self.officer, f"employee-registrations/{w['id']}/remove").status_code, 204)
+        self.assertEqual(self.waiting(), [])
+        sis = School.objects.create(name="Some School", employee_registration_open=True)
+        self.assertEqual(APIClient().get(f"{API}register-employee/{sis.slug}/").status_code, 404)

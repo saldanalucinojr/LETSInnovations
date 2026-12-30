@@ -218,6 +218,7 @@ const ROLE_INFO = [
   ["Accounting admin", "Runs the Accounting System for one school and adds its staff. Cannot open the School Information System.", "Yes"],
   ["Finance officer", "Takes payments, prints and voids receipts, and handles invoices and expenses for one school. Does not add staff.", "Yes"],
   ["Payer", "A student or other payer of the Accounting System. Sees only their own bills and payments.", "Yes"],
+  ["Employee", "Someone a school pays through the Accounting System. Sees only their own payslips.", "Yes"],
   ["School Cashier", "Takes payments, prints and voids receipts for one school. Does not add students.", "Yes"],
   ["Registrar", "Registers walk-ins, approves registrations and edits student profiles for one school, but cannot set sections. Never sees payments.", "Yes"],
   ["Teacher", "Sees the school's students.", "Yes"],

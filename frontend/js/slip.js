@@ -37,7 +37,7 @@ export function printSlip(slip) {
   window.print();
 }
 
-/** Prints a collection report on A4. doc: {title, lines, summary, tables, logo?}, the same one the downloads use. */
+/** Prints a report on A4. doc: {title, lines, summary, tables, logo?, landscape?}, the same one the downloads use. */
 export async function printReport(doc, format) {
   const root = document.getElementById("print-root");
   const make = (tag, className, ...kids) => { const n = document.createElement(tag); n.className = className; n.append(...kids); return n; };
@@ -47,7 +47,7 @@ export async function printReport(doc, format) {
   await doc.logo?.decode().catch(() => {}); // a picture not loaded yet would print blank
   document.body.classList.add("printing-report");
   const page = document.createElement("style");
-  page.textContent = "@page { size: A4; margin: 12mm; }"; // the receipt's page margin is global, so override it just for this print
+  page.textContent = `@page { size: A4${doc.landscape ? " landscape" : ""}; margin: 12mm; }`; // the receipt's page margin is global, so override it just for this print
   document.head.append(page);
   addEventListener("afterprint", () => { page.remove(); document.body.classList.remove("printing-report"); root.replaceChildren(); }, { once: true });
   window.print();

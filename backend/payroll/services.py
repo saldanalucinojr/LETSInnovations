@@ -1,0 +1,265 @@
+from calendar import monthrange
+from datetime import date, timedelta
+
+from django.db import transaction
+from django.utils import timezone
+
+from accounting.models import Expense, ExpensePayment
+from accounting.services import LIMIT, RuleBroken, name_logins, next_number, create_expense, update_contact
+from accounts import roles, selectors as account_selectors, services as account_services
+from accounts.services import record_event
+from enrollment.services import MAX_PENDING, new_transaction_no
+from schools.models import School
+
+from . import rates, selectors
+from .models import Employee, EmployeeRegistration, Payroll, Payslip
+
+
+def _lock_school(school_id):
+    """Always the first lock, so two changes at once wait for each other and never deadlock."""
+    School.objects.select_for_update().get(pk=school_id)
+
+
+# ---------- employees ----------
+@transaction.atomic
+def create_employee(school, **data):
+    _lock_school(school.pk)  # two people cannot take the same ID
+    taken = set(Employee.objects.filter(school=school).values_list("code", flat=True))
+    n = len(taken) + 1
+    while f"EMP-{n:04d}" in taken:
+        n += 1
+    return Employee.objects.create(school=school, code=f"EMP-{n:04d}", **data)
+
+
+@transaction.atomic
+def update_employee(user, employee, **data):
+    """employee must already be known to belong to the user's school. A new salary also changes the drafts they are in."""
+    _lock_school(user.school_id)
+    old = Employee.objects.get(pk=employee.pk)
+    update_contact(employee, **data)
+    name_logins([employee])
+    if employee.monthly_salary != old.monthly_salary:
+        record_event(user, f"{user.name} changed the salary of {employee.name}", user.school)  # no amounts: LETS sees these entries too
+    if (employee.monthly_salary, employee.minimum_wage) != (old.monthly_salary, old.minimum_wage):
+        for slip in Payslip.objects.filter(employee=employee, payroll__status=Payroll.Status.DRAFT).select_related("payroll"):
+            slip.monthly_salary, slip.minimum_wage = employee.monthly_salary, employee.minimum_wage
+            _compute(slip).save()
+            slip.payroll.save(update_fields=["updated_at"])
+    return employee
+
+
+@transaction.atomic
+def give_login(user, employee):
+    """The log in of an employee, made the first time: their employee ID is the log in name. Someone who has one gets a
+    new password instead. Returns (login, temporary password); the password is visible only now.
+    employee must already be known to belong to the user's school."""
+    _lock_school(user.school_id)  # two people cannot each make one
+    employee = Employee.objects.get(pk=employee.pk)
+    if employee.user_id:
+        return employee.user, account_services.reset_user_password(actor=user, user=employee.user)
+    employee.user, temporary = account_services.create_school_user(
+        actor=user, name=employee.name, email=account_selectors.free_login(employee.code), school=user.school, role=roles.EMPLOYEE)
+    employee.save(update_fields=["user"])
+    return employee.user, temporary
+
+
+@transaction.atomic
+def remove_employee(user, employee):
+    """Their log in is deleted either way. Someone with a payslip is only taken off the lists, so the payrolls keep their
+    name; anyone else is deleted. Returns True when the record was kept.
+    employee must already be known to belong to the user's school."""
+    _lock_school(user.school_id)  # no payslip can be added meanwhile
+    employee = Employee.objects.get(pk=employee.pk)
+    kept, login, name = employee.payslips.exists(), employee.user, employee.name
+    if kept:
+        employee.user, employee.removed_at = None, timezone.now()
+        employee.save(update_fields=["user", "removed_at"])
+    else:
+        employee.delete()
+    if login:
+        login.delete()
+    record_event(user, f"{user.name} removed {name} from the employees", user.school)
+    return kept
+
+
+@transaction.atomic
+def restore_employee(user, employee):
+    """employee must already be known to belong to the user's school."""
+    employee.removed_at = None
+    employee.save(update_fields=["removed_at"])
+    record_event(user, f"{user.name} brought back {employee.name} to the employees", user.school)
+    return employee
+
+
+# ---------- employees who register themselves ----------
+@transaction.atomic
+def set_registration_open(*, actor, school, is_open):
+    if school.employee_registration_open != is_open:
+        school.employee_registration_open = is_open
+        school.save(update_fields=["employee_registration_open"])
+        record_event(actor, f"Employee registration was {'opened' if is_open else 'closed'} at {school.name}", school)
+    return school
+
+
+def is_open(school):
+    return school.employee_registration_open and school.status == School.Status.ACTIVE
+
+
+@transaction.atomic
+def submit_registration(school, data):
+    """From the public form. The school is the one in the link."""
+    school = School.objects.select_for_update().get(pk=school.pk)  # one at a time, so the limit below holds
+    waiting = EmployeeRegistration.objects.filter(school=school)
+    if not is_open(school):
+        raise RuleBroken("Employee registration is closed. Contact the school.")
+    if waiting.count() >= MAX_PENDING:
+        raise RuleBroken("The school cannot take more online registrations right now. Contact the school.")
+    number = new_transaction_no()
+    while waiting.filter(number=number).exists():
+        number = new_transaction_no()
+    return EmployeeRegistration.objects.create(school=school, number=number, **data)
+
+
+def _lock_registration(school_id, pk):
+    _lock_school(school_id)
+    registration = EmployeeRegistration.objects.filter(school_id=school_id, pk=pk).first()
+    if registration is None:
+        raise RuleBroken("Someone else already checked this registration.")
+    return registration
+
+
+@transaction.atomic
+def approve_registration(user, pk, **data):
+    """data is the registration as the office corrected it, with the salary the office typed."""
+    registration = _lock_registration(user.school_id, pk)
+    employee = create_employee(user.school, **data, consent_name=registration.consent_name, consent_at=registration.created_at)
+    registration.delete()
+    return employee
+
+
+@transaction.atomic
+def remove_registration(user, pk):
+    registration = _lock_registration(user.school_id, pk)
+    record_event(user, f"{user.name} removed the employee registration of {registration.name}", user.school)
+    registration.delete()
+
+
+# ---------- payroll ----------
+def _compute(slip):
+    """Fills in everything the office does not type."""
+    part = slip.payroll.part
+    slip.basic = rates.share(slip.monthly_salary, part)
+    if slip.absences > slip.basic:
+        raise RuleBroken(f"The absences of {slip.employee.name} are more than the salary for this period.")
+    for field, amount in rates.contributions(slip.monthly_salary).items():
+        setattr(slip, field, rates.share(amount, part))
+    slip.gross = slip.basic - slip.absences + slip.overtime + slip.allowance
+    if slip.gross > LIMIT:
+        raise RuleBroken("The pay must be below 10 billion.")
+    taxable = slip.gross - slip.allowance - slip.sss - slip.philhealth - slip.pagibig
+    slip.tax = rates.ZERO if slip.minimum_wage else rates.withholding_tax(taxable, part)
+    slip.net = slip.gross - slip.sss - slip.philhealth - slip.pagibig - slip.tax - slip.loans - slip.other_deductions
+    return slip
+
+
+def _period(month, part):
+    last = date(month.year, month.month, monthrange(month.year, month.month)[1])
+    return (month.replace(day=16 if part == Payroll.Part.SECOND else 1), month.replace(day=15) if part == Payroll.Part.FIRST else last)
+
+
+def _lock_payroll(payroll, status):
+    _lock_school(payroll.school_id)
+    payroll = Payroll.objects.get(pk=payroll.pk)
+    if payroll.status != status:
+        raise RuleBroken({Payroll.Status.DRAFT: "This payroll is already final.", Payroll.Status.FINAL: "Only a final payroll can be voided."}[status]
+                         if payroll.status != Payroll.Status.VOID else "This payroll is already void.")
+    return payroll
+
+
+@transaction.atomic
+def create_payroll(user, *, month, part, pay_date):
+    """A draft for every employee who is not yet in a payroll that covers any of these days."""
+    start, end = _period(month, part)
+    number = next_number(Payroll, user.school_id)  # locks the school, so two people cannot both add the same employee
+    paid = Payslip.objects.filter(payroll__school_id=user.school_id, payroll__start__lte=end, payroll__end__gte=start).exclude(payroll__status=Payroll.Status.VOID)
+    employees = selectors.employees_of(user.school_id)
+    if not employees.exists():
+        raise RuleBroken("Add your employees first.")
+    employees = list(employees.exclude(pk__in=paid.values("employee")))
+    if not employees:
+        raise RuleBroken("Every employee is already in a payroll for these dates.")
+    payroll = Payroll.objects.create(school_id=user.school_id, number=number, part=part, start=start, end=end, pay_date=pay_date, created_by=user)
+    Payslip.objects.bulk_create([_compute(Payslip(payroll=payroll, employee=e, monthly_salary=e.monthly_salary, minimum_wage=e.minimum_wage)) for e in employees])
+    return payroll
+
+
+@transaction.atomic
+def update_payslip(slip, **data):
+    """slip must already be known to belong to the user's school."""
+    payroll = _lock_payroll(slip.payroll, Payroll.Status.DRAFT)
+    slip = Payslip.objects.select_related("employee").get(pk=slip.pk)
+    slip.payroll = payroll
+    for field, value in data.items():
+        setattr(slip, field, value)
+    if _compute(slip).net < 0:
+        raise RuleBroken(f"The deductions are more than the pay by {-slip.net:,.2f}.")
+    slip.save()
+    payroll.save(update_fields=["updated_at"])
+    return slip
+
+
+@transaction.atomic
+def remove_payslip(slip):
+    """Takes the employee out of a draft."""
+    payroll = _lock_payroll(slip.payroll, Payroll.Status.DRAFT)
+    if payroll.payslips.count() == 1:
+        raise RuleBroken("This is the only employee in the payroll. Delete the draft instead.")
+    slip.delete()
+    payroll.save(update_fields=["updated_at"])
+
+
+@transaction.atomic
+def delete_draft(user, payroll):
+    payroll = _lock_payroll(payroll, Payroll.Status.DRAFT)
+    record_event(user, f"{user.name} deleted the draft payroll {payroll.start:%b %d} to {payroll.end:%b %d, %Y}", user.school)
+    payroll.delete()
+
+
+@transaction.atomic
+def finalize_payroll(user, payroll, *, seen, paid_with=""):
+    """seen is the updated_at of the payroll on the admin's screen: what they approve is what they looked at.
+    Records two expenses: the take-home pay, and what goes to the government, which is paid later on the Expenses page."""
+    payroll = _lock_payroll(payroll, Payroll.Status.DRAFT)
+    if payroll.updated_at != seen:
+        raise RuleBroken("This payroll was changed while you had it open. Close this window and check it again.")
+    slips = list(payroll.payslips.select_related("employee"))
+    if short := [s.employee.name for s in slips if s.net < 0]:
+        raise RuleBroken(f"The deductions are more than the pay for {'; '.join(short[:3])}. Edit or take them out first.")
+    net, government = sum(s.net for s in slips), sum(r["total"] for r in selectors.government_shares(slips))
+    if max(net, government) > LIMIT:
+        raise RuleBroken("The payroll total must be below 10 billion.")
+    period = f"{payroll.start:%b %d} to {payroll.end:%b %d, %Y}"
+    if net:
+        payroll.salaries = create_expense(user, paid_with=paid_with, category=Expense.Category.SALARIES, description=f"Payroll PR-{payroll.number:04d}, {period}",
+                                          bill_date=payroll.pay_date, due_date=payroll.pay_date, amount=net)
+    # The agencies have different deadlines in the next month. The 10th is the earliest of them.
+    due = (payroll.end.replace(day=28) + timedelta(days=4)).replace(day=10)
+    payroll.government = create_expense(user, category=Expense.Category.TAXES, description=f"SSS, PhilHealth, Pag-IBIG and tax for payroll PR-{payroll.number:04d}, {period}",
+                                        bill_date=payroll.pay_date, due_date=max(due, payroll.pay_date), amount=government)
+    payroll.status, payroll.finalized_by, payroll.finalized_at = Payroll.Status.FINAL, user, timezone.now()
+    payroll.save()
+    record_event(user, f"Payroll PR-{payroll.number:04d} was finalized by {user.name}", user.school)
+    return payroll
+
+
+@transaction.atomic
+def void_payroll(user, payroll):
+    """Its two expenses and their payments become void with it, and employees no longer see its payslips."""
+    payroll = _lock_payroll(payroll, Payroll.Status.FINAL)
+    expenses = [pk for pk in (payroll.salaries_id, payroll.government_id) if pk]
+    list(Expense.objects.select_for_update().filter(pk__in=expenses).order_by("pk"))  # no payment can be added meanwhile
+    ExpensePayment.objects.filter(expense__in=expenses).update(voided=True)
+    Expense.objects.filter(pk__in=expenses).update(voided=True)
+    payroll.status = Payroll.Status.VOID
+    payroll.save()
+    record_event(user, f"Payroll PR-{payroll.number:04d} was voided by {user.name}", user.school)

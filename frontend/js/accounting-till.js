@@ -16,14 +16,14 @@ export const startWith = (person) => Object.assign(held, { who: person, invoice:
 
 /** kit: the helpers of accounting.js. Returns what a page there returns. */
 export async function till({ el, call, money, plain, cents, count, day, sumOf, byMethod, buildSlip, print, openReceipt, addPerson, qrButton, problem, toast }) {
-  let people, invoices, mine;
-  const load = async () => { [people, invoices, mine] = await Promise.all([call("GET", "customers/"), call("GET", "invoices/?owed=1"), call("GET", "receipts/")]); };
+  let people, invoices, mine, supplies;
+  const load = async () => { [people, invoices, mine, supplies] = await Promise.all([call("GET", "customers/"), call("GET", "invoices/?owed=1"), call("GET", "receipts/"), call("GET", "supplies/")]); };
   await load();
 
   let invoice = invoices.find((i) => i.id === held.invoice?.id) ?? null; // the invoice being paid; otherwise the items below are a sale
   // someone on file, or {name} for a walk-in. Read again, as the office may have changed or removed them; a bill of someone removed can still be paid
   let who = held.who?.id ? people.find((c) => c.id === held.who.id) ?? (invoice && held.who) : held.who;
-  let items = held.items; // {description, cents}
+  let items = held.items; // {description, cents}, and for a supply also {supply_id, quantity}
 
   /* ---------- search boxes that suggest as you type ---------- */
   function combo(id, placeholder, choices) {
@@ -86,18 +86,23 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
   });
 
   /* ---------- 2: what it is for ---------- */
+  /** The supply whose name is typed, picked or not, so its stock is never missed. */
+  const supply = () => (invoice ? undefined : supplies.find((s) => s.name.toLowerCase() === what.input.value.trim().toLowerCase()));
+  const left = (s) => s.quantity - items.reduce((t, i) => t + (i.supply_id === s.id ? i.quantity : 0), 0);
   const billed = (i) => i.lines.map((l) => l.description).join(", ");
-  const what = combo("till-what", "Type or pick: Tuition Fee, PE Uniform, Textbooks", (text) => {
+  const what = combo("till-what", "Type or pick: Tuition Fee, ID holder, Textbooks", (text) => {
     const q = text.toLowerCase(), bills = who?.id ? owedBy(who) : [];
     const used = [...new Set(mine.filter((r) => !r.invoice_id).flatMap((r) => (r.lines.length ? r.lines : [r]).map((l) => l.description.replace(/ \(.*\)$/, ""))))]; // what was typed before
-    const match = (d) => d.toLowerCase().includes(q) && d.toLowerCase() !== q, recent = used.filter(match).slice(0, 6), listed = new Set(recent.map((d) => d.toLowerCase()));
+    const match = (d) => d.toLowerCase().includes(q) && d.toLowerCase() !== q, recent = used.filter(match).slice(0, 6), listed = new Set(recent.map((d) => d.toLowerCase())), sold = new Set(supplies.map((s) => s.name.toLowerCase()));
     return { options: invoice ? [] : [
       ...(items.length ? [] : bills.filter((i) => `${i.number} ${billed(i)}`.toLowerCase().includes(q)).map((i) => ({ title: `${i.number}: ${billed(i)}`, small: `${money(i.balance)} still owed, ${i.status === "Overdue" ? "was due" : "due"} ${day(i.due_date)}`, pick: () => pickInvoice(i) }))),
-      ...[...recent, ...CATEGORIES.filter((c) => c !== "Other" && match(c) && !listed.has(c.toLowerCase()))].map((d) => ({ title: d, pick: () => { what.input.value = d; amount.focus(); } })),
+      ...supplies.filter((s) => match(s.name)).slice(0, q ? 12 : 6).map((s) => ({ title: s.name, small: `${money(s.price)} each, ${left(s) > 0 ? `${left(s).toLocaleString("en-US")} left` : "none left"}`, pick: () => { what.input.value = s.name; drawKind(); pieces.focus(); pieces.select(); } })),
+      ...[...recent, ...CATEGORIES.filter((c) => c !== "Other" && match(c) && !listed.has(c.toLowerCase()))].filter((d) => !sold.has(d.toLowerCase())).map((d) => ({ title: d, pick: () => { what.input.value = d; drawKind(); amount.focus(); } })),
     ], none: !invoice && items.length && bills.length && !q && "To pay an invoice, post these items first. An invoice gets its own receipt." };
   });
   // Enter keeps what was typed; a suggestion is taken only when the arrow keys are on it.
-  what.input.addEventListener("enter", (e) => { const on = what.input.hasAttribute("aria-activedescendant"); if (e.detail && (on || !what.input.value.trim())) what.choose(e.detail); else amount.focus(); });
+  what.input.addEventListener("enter", (e) => { const on = what.input.hasAttribute("aria-activedescendant"); if (e.detail && (on || !what.input.value.trim())) what.choose(e.detail); else (supply() ? pieces : amount).focus(); });
+  what.input.addEventListener("input", () => drawKind());
   const billName = el("strong"), billMeta = el("span");
   const bill = el("div", { class: "picked" }, el("div", {}, billName, billMeta), el("button", { type: "button", class: "btn btn-outline btn-sm", onclick: () => { dropInvoice(); draw(); what.input.focus(); } }, "Change"));
   const purpose = el("div", {}, what.input, what.list);
@@ -107,6 +112,21 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
   /* ---------- 3 and 4: the amount and the items ---------- */
   const amount = el("input", { id: "till-amount", class: "amount", inputmode: "decimal", autocomplete: "off", placeholder: "0.00", oninput: () => drawTotal() });
   const details = el("input", { id: "till-details", maxlength: 90, autocomplete: "off", placeholder: "For example: first quarter" });
+  const pieces = el("input", { id: "till-pieces", type: "number", min: "1", step: "1", value: "1", inputmode: "numeric", autocomplete: "off", oninput: () => drawKind() });
+  const piecesHint = el("small", { id: "till-left" });
+  pieces.setAttribute("aria-describedby", "till-left");
+  let stocked = false;
+  /** A supply asks how many, and the amount follows from its price. Anything else asks for the amount. */
+  function drawKind() {
+    const s = supply();
+    piecesField.hidden = !s; detailsField.hidden = !!s || !!invoice; amount.readOnly = !!s;
+    if (s) {
+      amount.value = Number(pieces.value) > 0 ? ((cents(s.price) * Number(pieces.value)) / 100).toFixed(2) : "";
+      piecesHint.textContent = `${money(s.price)} each, ${left(s) > 0 ? `${left(s).toLocaleString("en-US")} left` : "none left"}`;
+      details.value = "";
+    } else if (stocked) { pieces.value = "1"; if (!invoice) amount.value = ""; }
+    stocked = !!s;
+  }
   const error = el("p", { class: "form-error", role: "alert" });
   const fail = (text, box) => { error.textContent = text; box.focus(); return false; };
   function typed() { // the amount in cents, or false after saying what is wrong
@@ -117,18 +137,23 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
   function addItem() {
     const name = what.input.value.trim(), extra = details.value.trim();
     if (!name) return fail("Enter what this item is for.", what.input);
+    const s = supply(), many = Number(pieces.value);
+    if (s && left(s) < 1) return fail(`There is no ${s.name} left. Add stock on the Supplies page.`, what.input);
+    if (s && !(Number.isInteger(many) && many > 0)) return fail("Enter how many, like 1 or 2.", pieces);
+    if (s && many > left(s)) return fail(`Only ${left(s).toLocaleString("en-US")} ${s.name} left.`, pieces);
     const value = typed();
     if (!value) return false;
     if (items.length >= 20) return fail("A receipt can hold up to 20 items. Post this one, then start another.", amount);
-    items.push({ description: extra ? `${name} (${extra})` : name, cents: value });
+    items.push(s ? { description: many === 1 ? s.name : `${s.name} (${many.toLocaleString("en-US")} pcs)`, cents: value, supply_id: s.id, quantity: many } : { description: extra ? `${name} (${extra})` : name, cents: value });
     what.input.value = amount.value = details.value = error.textContent = "";
     draw();
     return true;
   }
   const addButton = el("button", { type: "button", class: "btn btn-outline", onclick: () => { if (addItem()) what.input.focus(); } }, "Add to receipt");
   const detailsField = el("div", { class: "field" }, el("label", { for: "till-details" }, "Details (optional)"), details);
+  const piecesField = el("div", { class: "field", hidden: true }, el("label", { for: "till-pieces" }, "Quantity"), pieces, piecesHint);
   // Enter adds the item. It never posts the receipt by accident.
-  for (const box of [amount, details]) box.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (!invoice && addItem()) what.input.focus(); } });
+  for (const box of [amount, details, pieces]) box.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (!invoice && addItem()) what.input.focus(); } });
 
   const rows = el("tbody"), total = el("td", { class: "num" });
   const itemsBox = el("div", { class: "items" }, el("table", { class: "items-table" }, el("caption", { class: "sr" }, "Items on this receipt"),
@@ -161,7 +186,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
       // An item typed but not yet added is added now, so nothing entered is left out.
       if ((what.input.value.trim() || amount.value.trim() || details.value.trim()) && !addItem()) return;
       if (!items.length) return fail("Add at least one item to the receipt.", what.input);
-      sale = { customer_id: who.id ?? null, payer: who.name, lines: items.map((i) => ({ description: i.description, amount: (i.cents / 100).toFixed(2) })) };
+      sale = { customer_id: who.id ?? null, payer: who.name, lines: items.map((i) => ({ description: i.description, amount: (i.cents / 100).toFixed(2), ...(i.supply_id && { supply_id: i.supply_id, quantity: i.quantity }) })) };
     }
     error.textContent = "";
     post.disabled = true;
@@ -176,12 +201,15 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
       toast(`Posted receipt ${receipt.number}`);
       await load(); // what is still owed has changed
       draw();
-    } catch (err) { error.textContent = problem(err); } finally { post.disabled = false; }
+    } catch (err) {
+      error.textContent = problem(err);
+      if (err.status === 400) load().then(drawKind).catch(() => {}); // the stock or a price may have changed
+    } finally { post.disabled = false; }
   } },
   el("div", { class: "field step" }, el("label", { for: "till-who" }, "Student or other payer"), picked, search),
   el("div", { class: "field step" }, el("label", { for: "till-what" }, "What is the payment for?"), bill, purpose),
   el("div", { class: "field step" }, el("span", { class: "step-title" }, "How much?"),
-    el("div", { class: "add-row" }, el("div", { class: "field" }, el("label", { for: "till-amount" }, "Amount"), amount), detailsField, addButton)),
+    el("div", { class: "add-row" }, el("div", { class: "field" }, el("label", { for: "till-amount" }, "Amount"), amount), piecesField, detailsField, addButton)),
   itemsStep,
   el("fieldset", { class: "field step" }, el("legend", {}, "Mode of payment ", methodName), tiles),
   el("div", { class: "field" }, el("label", { for: "till-ref" }, "Reference no. (optional)"), reference),
@@ -219,7 +247,8 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
     picked.hidden = !who; search.hidden = !!who;
     if (who) { pickedName.textContent = who.name; pickedMeta.textContent = who.id ? [idOf(who), classOf(who)].filter(Boolean).join(", ") : "Walk-in, on this receipt only"; }
     bill.hidden = !invoice; purpose.hidden = !!invoice;
-    detailsField.hidden = addButton.hidden = itemsStep.hidden = !!invoice;
+    addButton.hidden = itemsStep.hidden = !!invoice;
+    drawKind();
     if (invoice) { billName.textContent = `${invoice.number}: ${billed(invoice)}`; billMeta.textContent = `${money(invoice.balance)} still owed. Take all of it or a part.`; }
     itemsBox.classList.toggle("has-items", items.length > 0);
     rows.replaceChildren(...items.map((i, n) => el("tr", {}, el("td", { class: "item-name" }, i.description), el("td", { class: "num" }, plain(i.cents / 100)),

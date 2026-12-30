@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "files",
     "enrollment",
     "accounting",
+    "payroll",
 ]
 
 MIDDLEWARE = [

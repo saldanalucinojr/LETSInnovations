@@ -1,12 +1,10 @@
 // The page of a student or other payer of the Accounting System: their bills, what they paid and what is left. It only reads.
-import { api, apiFile } from "./api.js";
-import "./guard.js";
+import { api } from "./api.js";
 import { buildSlip, count, day, el, methodName, money, plain, status, when } from "./accounting-kit.js";
 import { classOf, idOf } from "./accounting-till.js";
-import { icon } from "./charts.js";
 import { lockDialog } from "./dialogs.js";
-import { homeFor } from "./home.js";
 import { inOrder } from "./names.js";
+import { ownPage } from "./own-page.js";
 
 const $ = (id) => document.getElementById(id);
 const open = (i) => Number(i.balance) > 0;
@@ -73,33 +71,4 @@ async function load() {
   }
 }
 
-const root = document.documentElement;
-const nameTheme = () => $("theme-toggle").setAttribute("aria-label", root.dataset.theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
-$("theme-toggle").addEventListener("click", () => {
-  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
-  localStorage.setItem("lets-theme", root.dataset.theme);
-  nameTheme();
-});
-nameTheme();
-$("signout").append(icon("logout"));
-$("signout").addEventListener("click", async () => {
-  try { await api("POST", "/auth/logout/"); } catch { /* cookies already gone or expired */ }
-  location.href = "index.html";
-});
-
-try {
-  const me = await api("GET", "/auth/me/");
-  if (me.must_change_password) location.replace("change-password.html");
-  else if (homeFor(me) !== "my-payments.html") location.replace(homeFor(me));
-  else {
-    $("business").textContent = me.school_name;
-    const name = inOrder(me.name);
-    $("avatar").textContent = name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-    $("avatar").setAttribute("aria-label", name);
-    const [logo] = await Promise.all([apiFile("/accounting/logo/").catch(() => null), load()]);
-    if (logo?.size) { $("logo").src = URL.createObjectURL(logo); $("logo").hidden = false; }
-    document.body.hidden = false;
-  }
-} catch {
-  location.replace("index.html");
-}
+ownPage("my-payments.html", load);

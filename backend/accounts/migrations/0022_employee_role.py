@@ -1,0 +1,10 @@
+from django.db import migrations
+
+
+def add(apps, schema_editor):
+    apps.get_model("auth", "Group").objects.get_or_create(name="Employee")
+
+
+class Migration(migrations.Migration):
+    dependencies = [("accounts", "0021_payer_role")]
+    operations = [migrations.RunPython(add, migrations.RunPython.noop)]

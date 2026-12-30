@@ -14,6 +14,7 @@ import { classOf, hasLrn, idName, idOf, startWith, till } from "./accounting-til
 import { uploadForm } from "./accounting-import.js";
 import { GRADES } from "./grades.js";
 import { deskPages } from "./accounting-desk.js";
+import { payrollPages } from "./accounting-payroll.js";
 import { registrationLink } from "./registration-link.js";
 import { startBell } from "./notifications.js";
 
@@ -221,9 +222,9 @@ function contactForm(kind, c, note, next) {
 const loginSlip = (given) => el("div", { class: "receipt thermal" }, el("div", { class: "slip-login" },
   el("p", {}, "Username", el("strong", {}, given.email)), el("p", {}, "Temporary password", el("strong", {}, given.temporary_password))));
 /** The slip as it will print. The server gives the password once, so closing this is the last anyone sees of it. */
-function openLoginSlip(title, given) {
+function openLoginSlip(title, given, who = "the student, their parent or the payer") {
   const dialog = el("dialog", { id: "receipt-dialog", class: "login-dialog", "aria-label": title, onclose: () => dialog.remove() },
-    el("h2", {}, title), el("p", {}, "Print this and hand it to the student, their parent or the payer. The password is shown only now. At the first log in they choose their own."),
+    el("h2", {}, title), el("p", {}, `Print this and hand it to ${who}. The password is shown only now. At the first log in they choose their own.`),
     loginSlip(given), el("div", { class: "dlg-actions receipt-actions" }, el("button", { type: "button", class: "btn btn-outline", "data-close": true }, "Close"), button("Print", () => printSlip(loginSlip(given)), "btn")));
   lockDialog(dialog);
   document.body.append(dialog);
@@ -253,43 +254,47 @@ const bringBack = async (c) => {
   try { await call("POST", `customers/${c.id}/restore/`); await done(`${inOrder(c.name)} is back on your list`); } catch (err) { toast(problem(err)); }
 };
 
-/* ---------- students who register themselves ---------- */
+/* ---------- students and employees who register themselves ---------- */
+const STUDENT_LINK = { path: "registrations/link/", page: "register.html", opened: "Students or their parents scan this code and fill in their own details. Each one then waits on the Students page until you check and add it.", start: "registrations" };
+const EMPLOYEE_LINK = { path: "employee-registrations/link/", page: "register-employee.html", title: "Employee registration",
+  opened: "Employees scan this code and fill in their own details. Each one then waits on the Employees page until you check it and type the salary.", start: "employee registrations" };
 /** The school's QR code and link. Closing the window reloads the page behind it, to show who registered meanwhile. */
-async function showQr() {
+async function showQr({ path, page, title, opened, start }) {
   const said = el("p", { class: "acc-note", role: "status" }), say = (text) => { said.textContent = text; }; // the page's own messages are behind this window
   const panel = registrationLink({
-    say, page: "register.html",
+    say, page, title, opened,
     onToggle: me.role === ADMIN && (async (open) => {
-      try { panel.set(await call("PATCH", "registrations/link/", { open })); say(`Online registration ${open ? "opened" : "closed"}`); } catch (err) { say(problem(err)); }
+      try { panel.set(await call("PATCH", path, { open })); say(`${title ?? "Online registration"} ${open ? "opened" : "closed"}`); } catch (err) { say(problem(err)); }
     }),
-    opened: "Students or their parents scan this code and fill in their own details. Each one then waits on the Students page until you check and add it.",
-    closed: `The form is closed. People who scan the code are sent to your office.${me.role === ADMIN ? " Open it to start taking registrations." : " Your accounting admin can open it."}`,
+    closed: `The form is closed. People who scan the code are sent to your office.${me.role === ADMIN ? ` Open it to start taking ${start}.` : " Your accounting admin can open it."}`,
   });
-  try { panel.set(await call("GET", "registrations/link/")); } catch (err) { return toast(problem(err)); }
+  try { panel.set(await call("GET", path)); } catch (err) { return toast(problem(err)); }
   const dialog = el("dialog", { class: "wide", "aria-labelledby": "or-h", onclose: () => { dialog.remove(); route(); } }, panel.root);
   panel.root.append(said, el("div", { class: "dlg-actions" }, el("button", { type: "button", class: "btn btn-outline", "data-close": true }, "Close")));
   lockDialog(dialog);
   document.body.append(dialog);
   dialog.showModal();
 }
-const qrButton = () => el("button", { type: "button", class: "btn btn-outline", onclick: showQr }, icon("qr", 20), "Registration QR code");
+const qrButton = (which = STUDENT_LINK) => el("button", { type: "button", class: "btn btn-outline", onclick: () => showQr(which) }, icon("qr", 20), "Registration QR code");
 
-// The bell is on every page. After a decision only the pages that list students are read again, so nothing half typed elsewhere is lost.
+// The bell is on every page. After a decision only the pages that list students or employees are read again, so nothing half typed elsewhere is lost.
 let refreshBell, refreshPage = null;
 const decided = async (text) => {
   refreshBell();
-  if (location.hash === "#customers") await route(); else await refreshPage?.().catch(() => {}); // it is saved; the old list only stays a little longer
+  if (["#customers", "#employees"].includes(location.hash)) await route(); else await refreshPage?.().catch(() => {}); // it is saved; the old list only stays a little longer
   toast(text);
 };
 let registrations = [];
 const bell = () => startBell({ word: "registration",
   load: async () => {
-    registrations = await call("GET", "registrations/");
-    return { count: registrations.length, latest: registrations.slice(-5).reverse().map((w) => ({ ...w, grade: classOf(w), transaction_no: w.number })) };
+    const [students, employees] = await Promise.all([call("GET", "registrations/"), call("GET", "employee-registrations/")]);
+    registrations = [...students.map((w) => ({ id: `s${w.id}`, page: "customers", check: () => checkForm(w), line: `${classOf(w)}, no. ${w.number}`, name: w.name, created_at: w.created_at })),
+      ...employees.map((w) => ({ id: `e${w.id}`, page: "employees", check: () => pay.checkEmployee(w), line: `Employee, ${w.position}, no. ${w.number}`, name: w.name, created_at: w.created_at }))].sort((a, b) => a.created_at.localeCompare(b.created_at));
+    return { count: registrations.length, latest: registrations.slice(-5).reverse() };
   },
   open: (id) => {
-    const w = registrations.find((r) => r.id === id);
-    if (w) checkForm(w); else if (location.hash === "#customers") { scrollTo(0, 0); route(); } else location.hash = "customers";
+    const w = registrations.find((r) => r.id === id), page = registrations.at(-1)?.page ?? "customers"; // see all: the page of the newest
+    if (w) w.check(); else if (location.hash === `#${page}`) { scrollTo(0, 0); route(); } else location.hash = page;
   } });
 
 /** The details as the student typed them, for the office to correct before they go on file. */
@@ -318,7 +323,7 @@ const voidForm = (title, text, label, path, said, reason) => formDialog(title, [
 ], label, async (values) => { await call("POST", path, values); await done(said); }, { danger: true });
 const STAYS = "It stays in your records, marked void. This cannot be undone.";
 const voidInvoice = (i) => voidForm(`Void ${i.number}?`, STAYS, "Void invoice", `invoices/${i.id}/void/`, `${i.number} is void`);
-const voidReceipt = (r) => voidForm(`Void ${r.number}?`, `${money(r.amount)} from ${r.payer} is taken out of your totals. ${STAYS}`, "Void receipt", `receipts/${r.id}/void/`, `${r.number} is void`, true);
+const voidReceipt = (r) => voidForm(`Void ${r.number}?`, `${money(r.amount)} from ${r.payer} is taken out of your totals. Supplies sold on it go back in stock. ${STAYS}`, "Void receipt", `receipts/${r.id}/void/`, `${r.number} is void`, true);
 const voidExpense = (x) => voidForm(`Void ${x.number}?`, STAYS, "Void expense", `expenses/${x.id}/void/`, `${x.number} is void`);
 const voidExpensePayment = (x, p) => voidForm("Void this payment?", `${money(p.amount)} by ${p.method} will be owed again on ${x.number}. This cannot be undone.`, "Void payment", `expense-payments/${p.id}/void/`, "Payment is void");
 
@@ -402,8 +407,10 @@ const sumOf = (receipts) => receipts.reduce((t, r) => t + (r.voided ? 0 : cents(
 const ways = (rows) => rows.length > 0 && el("ul", { class: "ways" }, rows.map(([m, v]) => el("li", {}, el("span", {}, m), el("strong", {}, money(v)))));
 
 const desk = deskPages({ el, call, table, button, status, money, plain, count, when, day, mark, big, note, methodName, business: () => business, logo: logoPicture, toast });
+const pay = payrollPages({ el, call, table, button, link, iconLink, status, money, plain, count, when, day, has, field, select, methods: METHODS, formDialog, problem, done, decided, toast, note, isAdmin: () => me.role === ADMIN,
+  business: () => business, logo: logoPicture, openLoginSlip, qrButton: () => qrButton(EMPLOYEE_LINK), route });
 const goCollect = () => { location.hash = "collect"; };
-// key: [title, icon, load, roles, not built yet]. The menu keeps this order, and the first one is the home page.
+// key: [title, icon, load, roles, not built yet, opened from another page and not in the menu]. The menu keeps this order, and the first one is the home page.
 const PAGES = {
   overview: ["Overview", "home", async () => {
     const [s, invoices] = await Promise.all([call("GET", "summary/"), call("GET", "invoices/")]);
@@ -475,11 +482,14 @@ const PAGES = {
     rows.length ? "No expense matches these filters." : "No expenses yet. Record your bills and spending here."));
     kind.addEventListener("change", show); state.addEventListener("change", show); find.addEventListener("input", show);
     show();
-    return { subtitle: "Bills to pay and money already spent.", actions: [button("New expense", expenseForm)],
+    return { subtitle: "Bills to pay and money already spent.", actions: [button("Suppliers", () => { location.hash = "suppliers"; }, "btn btn-outline"), button("New expense", expenseForm)],
       body: [el("div", { class: "acc-filters" }, el("label", {}, "Category", kind), el("label", {}, "Status", state), el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
   }, OFFICE],
+  payroll: ["Payroll", "bank", pay.payroll, OFFICE],
+  employees: ["Employees", "user", pay.employees, OFFICE],
   customers: ["Students", "users", studentsPage, OFFICE],
-  suppliers: ["Suppliers", "bag", suppliersPage, OFFICE],
+  supplies: ["Supplies", "bag", suppliesPage, OFFICE],
+  suppliers: ["Suppliers", "cart", suppliersPage, OFFICE, false, true],
   report: ["Reports", "clipboard", desk.reports, OFFICE],
   fees: ["Fee Management", "wallet", desk.fees, [FINANCE], true],
   staff: ["Staff", "userplus", async () => {
@@ -528,6 +538,44 @@ async function studentsPage() {
       el("div", { class: "acc-filters four" }, el("label", {}, "Show", kind), el("label", {}, "Grade level", grade), el("label", {}, "Section", section), el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
 }
 
+/* ---------- supplies: what the school sells at the counter, and how many are left ---------- */
+const priceField = (value) => field("Price each", { name: "price", type: "number", step: "0.01", min: "0.01", required: true, value, inputmode: "decimal" });
+const piecesField = (label, name, attrs) => field(label, { name, type: "number", step: "1", min: "1", max: "1000000", required: true, inputmode: "numeric", ...attrs });
+const supplyForm = (s) => formDialog(s ? `Edit ${s.name}` : "Add supply", [
+  field("Name", { name: "name", required: true, maxlength: 100, value: s?.name, placeholder: "ID sling, ID holder, PE uniform (Medium)" }),
+  s ? [priceField(s.price), el("p", { class: "acc-note" }, "To change how many are left, use Add stock or Take out.")]
+    : el("div", { class: "two-up" }, priceField(), piecesField("Quantity in stock", "quantity", { min: "0" })),
+], s ? "Save" : "Add supply", async (values) => {
+  const saved = await call(s ? "PATCH" : "POST", s ? `supplies/${s.id}/` : "supplies/", values);
+  await done(`${saved.name} saved`);
+});
+const addStock = (s) => formDialog(`Add stock of ${s.name}`, [
+  el("p", {}, `${s.quantity.toLocaleString("en-US")} in stock now.`), piecesField("How many are you adding?", "change"),
+  el("p", { class: "acc-note" }, "This does not record what you paid for them. Enter the cost on the Expenses page."),
+], "Add stock", async ({ change }) => { const now = await call("POST", `supplies/${s.id}/stock/`, { change }); await done(`${now.name}: ${now.quantity.toLocaleString("en-US")} in stock`); });
+const takeOut = (s) => formDialog(`Take out ${s.name}`, [
+  el("p", {}, `${s.quantity.toLocaleString("en-US")} in stock now. Use this for items that are lost, damaged or given away. A sale on Payment Collection takes them out by itself.`),
+  piecesField("How many?", "pieces", { max: s.quantity }), field("Why", { name: "reason", required: true, maxlength: 100, placeholder: "Damaged" }),
+], "Take out", async ({ pieces, reason }) => { const now = await call("POST", `supplies/${s.id}/stock/`, { change: -pieces, reason }); await done(`${now.name}: ${now.quantity.toLocaleString("en-US")} in stock`); });
+const removeSupply = (s) => formDialog(`Remove ${s.name}?`, [
+  s.quantity > 0 && el("p", { class: "acc-warn" }, `You still have ${s.quantity.toLocaleString("en-US")} in stock.`),
+  el("p", {}, "It leaves this list and the counter, and its stock count is deleted. This cannot be undone. Receipts that sold it stay as they are."),
+], "Remove", async () => { await call("DELETE", `supplies/${s.id}/`); await done(`${s.name} removed`); }, { danger: true });
+
+async function suppliesPage() {
+  const rows = await call("GET", "supplies/"), list = el("div"), find = el("input", { type: "search", placeholder: "Name of the item" });
+  const show = () => list.replaceChildren(table([
+    ["Item", (s) => el("span", { class: "u-name" }, s.name)], ["Price each", (s) => money(s.price), true],
+    ["In stock", (s) => (s.quantity ? el("strong", { class: "stock" }, s.quantity.toLocaleString("en-US")) : el("span", { class: "st st-overdue" }, "None left")), true],
+    ["", (s) => el("div", { class: "row-actions" }, link("Add stock", () => addStock(s), `of ${s.name}`), s.quantity > 0 && link("Take out", () => takeOut(s), s.name),
+      iconLink("edit", "Edit", () => supplyForm(s), s.name), iconLink("trash", "Remove", () => removeSupply(s), s.name, true))],
+  ], rows.filter((s) => has(find.value, s.name)), rows.length ? "No item matches your search." : "No supplies yet. Add what you sell, such as ID slings and ID holders, with the price and how many you have."));
+  find.addEventListener("input", show);
+  show();
+  return { subtitle: "Items you sell. Each sale on Payment Collection takes them off the stock.", actions: [button("Add supply", () => supplyForm())],
+    body: [el("div", { class: "acc-filters" }, el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
+}
+
 async function suppliersPage() {
   const rows = await call("GET", "suppliers/"), list = el("div"), find = el("input", { type: "search", placeholder: "Name, phone or email" });
   const show = () => list.replaceChildren(table([
@@ -536,7 +584,7 @@ async function suppliersPage() {
   ], rows.filter((c) => has(find.value, c.name, c.phone, c.email)), rows.length ? "No supplier matches your search." : "No suppliers yet. Add the people and companies you buy from."));
   find.addEventListener("input", show);
   show();
-  return { subtitle: "The people and companies you buy from.", actions: [button("Add supplier", () => contactForm("supplier"))], body: [el("div", { class: "acc-filters" }, el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
+  return { subtitle: "The people and companies you buy from.", actions: [button("All expenses", () => { location.hash = "expenses"; }, "btn btn-outline"), button("Add supplier", () => contactForm("supplier"))], body: [el("div", { class: "acc-filters" }, el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
 }
 
 async function schoolPage() {
@@ -635,7 +683,8 @@ function invoiceDetail(i) {
 const HINTS = {
   collect: "Record tuition and other payments", fees: "Tuition fees and payment schedules", report: "View, download or print by date",
   overview: "Money in, money out and what is left", invoices: "Bill students and see who has paid", payments: "Find, print or void a receipt", expenses: "Bills to pay and money spent",
-  customers: "What each has paid and still owes", suppliers: "The people and companies you buy from", staff: "Finance officers and their log ins", school: "Address, TIN, telephone and logo",
+  payroll: "Salaries, deductions and payslips", employees: "Who you pay, and their log ins",
+  customers: "What each has paid and still owes", supplies: "Items you sell, and how many are left", staff: "Finance officers and their log ins", school: "Address, TIN, telephone and logo",
 };
 const allowed = () => Object.keys(PAGES).filter((key) => PAGES[key][3].includes(me.role));
 const menu = $("menu"), menuButton = $("menu-toggle");
@@ -652,7 +701,7 @@ let asked = 0;
 async function route() {
   const name = allowed().includes(location.hash.slice(1)) ? location.hash.slice(1) : allowed()[0];
   const [title, , load] = PAGES[name], mine = ++asked;
-  $("nav").querySelectorAll("a").forEach((a) => (a.hash === `#${name}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  $("nav").querySelectorAll("a").forEach((a) => (a.hash === `#${name === "suppliers" ? "expenses" : name}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   $("here").replaceChildren(icon(PAGES[name][1], 18), title);
   try {
     const page = await load();
@@ -696,7 +745,7 @@ try {
     $("avatar").textContent = initials(inOrder(me.name));
     $("avatar").setAttribute("aria-label", `${inOrder(me.name)}, ${me.role}`);
     $("avatar").title = `${inOrder(me.name)}, ${me.role}`;
-    $("nav").append(...allowed().map((key) => el("a", { href: `#${key}` }, icon(PAGES[key][1], 22), el("strong", {}, PAGES[key][0], PAGES[key][4] && el("small", {}, "Soon")), el("span", {}, HINTS[key]))));
+    $("nav").append(...allowed().filter((key) => !PAGES[key][5]).map((key) => el("a", { href: `#${key}` }, icon(PAGES[key][1], 22), el("strong", {}, PAGES[key][0], PAGES[key][4] && el("small", {}, "Soon")), el("span", {}, HINTS[key]))));
     addEventListener("hashchange", () => { scrollTo(0, 0); route(); });
     await route();
     refreshBell = bell();

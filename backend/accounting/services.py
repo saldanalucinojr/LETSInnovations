@@ -4,7 +4,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from itertools import count
 
 from django.db import transaction
-from django.db.models import Max, Sum
+from django.db.models import F, Max, Sum
 from django.utils import timezone
 
 from accounts import roles, selectors as account_selectors, services as account_services
@@ -15,9 +15,10 @@ from enrollment.selectors import is_open
 from enrollment.services import MAX_PENDING, new_transaction_no
 from schools.models import School
 
-from .models import Customer, Expense, ExpensePayment, Invoice, InvoiceLine, Receipt, ReceiptLine, Registration, Supplier
+from .models import Customer, Expense, ExpensePayment, Invoice, InvoiceLine, Receipt, ReceiptLine, Registration, Supplier, Supply
 
 LIMIT = Decimal("9999999999.99")
+MAX_STOCK = 1_000_000
 
 
 class RuleBroken(Exception):
@@ -77,11 +78,11 @@ def update_customer(customer, **data):
     data = _for_kind(kind, {"grade": customer.grade, **data})
     data["code"] = _code_for(customer.school_id, kind, data["grade"], data.get("code", customer.code), customer)
     update_contact(customer, **data)
-    _name_logins([customer])
+    name_logins([customer])
     return customer
 
 
-def _name_logins(customers):
+def name_logins(customers):
     """A log in shows the name on file."""
     names = {c.user_id: c.name for c in customers if c.user_id}
     users = [u for u in User.objects.filter(pk__in=names) if u.name != names[u.pk]]
@@ -244,13 +245,91 @@ def import_students(user, rows):
         raise ListRefused(problems)
     Customer.objects.bulk_create(new, batch_size=500)
     Customer.objects.bulk_update(known, ["name", "code", "grade", "section", "guardian_name", "phone"], batch_size=500)
-    _name_logins(known)
+    name_logins(known)
     record_event(user, f"{user.name} uploaded a student list: {len(new)} added, {len(known)} updated", user.school)
     return {"added": len(new), "updated": len(known)}
 
 
 def create_supplier(school, **data):
     return Supplier.objects.create(school=school, **data)
+
+
+def _free_supply_name(school_id, name, current=None):
+    School.objects.select_for_update().get(pk=school_id)  # two people cannot add the same one
+    if Supply.objects.filter(school_id=school_id, name__iexact=name).exclude(pk=current).exists():
+        raise RuleBroken(f"{name} is already on your list.")
+
+
+@transaction.atomic
+def create_supply(user, *, name, price, quantity=0):
+    _free_supply_name(user.school_id, name)
+    supply = Supply.objects.create(school_id=user.school_id, name=name, price=price, quantity=quantity)
+    record_event(user, f"{user.name} added {name} to the supplies, {quantity:,} in stock", user.school)
+    return supply
+
+
+@transaction.atomic
+def update_supply(user, supply, **data):
+    """The name and the price. The stock changes only by change_stock, so a sale made meanwhile is never overwritten.
+    supply must already be known to belong to the user's client."""
+    if "name" in data:
+        _free_supply_name(user.school_id, data["name"], supply.pk)
+    old = supply.price
+    for field, value in data.items():
+        setattr(supply, field, value)
+    if data:
+        supply.save(update_fields=list(data))
+    if supply.price != old:
+        record_event(user, f"{user.name} changed the price of {supply.name} from {old:,.2f} to {supply.price:,.2f}", user.school)
+    return supply
+
+
+@transaction.atomic
+def change_stock(user, supply, *, change, reason=""):
+    """change is how many were added, or taken out when below zero. supply must already belong to the user's client."""
+    School.objects.select_for_update().get(pk=user.school_id)  # before the stock, as in record_receipt
+    supply = Supply.objects.select_for_update().filter(pk=supply.pk).first()
+    if supply is None:
+        raise RuleBroken("Someone else removed this from the supplies.")
+    if change < 0 and not reason:
+        raise RuleBroken("Enter why you take them out.")
+    if supply.quantity + change < 0:
+        raise RuleBroken(f"Only {supply.quantity:,} left.")
+    if supply.quantity + change > MAX_STOCK:
+        raise RuleBroken(f"The stock can be up to {MAX_STOCK:,}.")
+    supply.quantity += change
+    supply.save(update_fields=["quantity"])
+    what = f"added {change:,}" if change > 0 else f"took out {-change:,}"
+    record_event(user, f"{user.name} {what} {supply.name}{f' ({reason})' if reason else ''}, {supply.quantity:,} now in stock", user.school)
+    return supply
+
+
+@transaction.atomic
+def remove_supply(user, supply):
+    """Receipts keep the name and the amount of what was sold. supply must already belong to the user's client."""
+    record_event(user, f"{user.name} removed {supply.name} from the supplies", user.school)
+    supply.delete()
+
+
+def _take_from_stock(school_id, lines):
+    """Checks the lines that sell a supply, takes them off the stock and names them. The amount was worked out on the
+    counter's screen, so a price changed meanwhile is refused: the payer was told the old one."""
+    ids = {line["supply_id"] for line in lines if line.get("supply_id")}
+    supplies = {s.pk: s for s in Supply.objects.select_for_update().filter(school_id=school_id, pk__in=ids).order_by("pk")}  # two counters cannot sell the last one
+    for line in lines:
+        if not (pk := line.pop("supply_id", None)):
+            line.pop("quantity", None)
+            continue
+        supply, quantity = supplies.get(pk), line["quantity"]
+        if supply is None:
+            raise RuleBroken(f"{line['description']} is no longer in the supplies. Remove it from the receipt.")
+        if quantity > supply.quantity:
+            raise RuleBroken(f"Only {supply.quantity:,} {supply.name} left." if supply.quantity else f"There is no {supply.name} left.")
+        if line["amount"] != supply.price * quantity:
+            raise RuleBroken(f"The price of {supply.name} is now {supply.price:,.2f}. Remove it from the receipt and add it again.")
+        supply.quantity -= quantity
+        line["supply"], line["description"] = supply, supply.name if quantity == 1 else f"{supply.name} ({quantity:,} pcs)"
+    Supply.objects.bulk_update(supplies.values(), ["quantity"])
 
 
 def update_contact(contact, **data):
@@ -260,7 +339,7 @@ def update_contact(contact, **data):
     return contact
 
 
-def _next_number(model, school_id):
+def next_number(model, school_id):
     """Numbers run without gaps per client. Rows are never deleted, so the highest one is the last one used."""
     School.objects.select_for_update().get(pk=school_id)  # two people cannot take the same number
     return (model.objects.filter(school_id=school_id).aggregate(n=Max("number"))["n"] or 0) + 1
@@ -277,7 +356,7 @@ def create_invoice(user, *, customer, issue_date, due_date, lines, notes=""):
     total = sum(r.amount for r in rows)
     if not 0 < total <= LIMIT:
         raise RuleBroken("The invoice total must be above zero and below 10 billion.")
-    invoice = Invoice.objects.create(school_id=user.school_id, number=_next_number(Invoice, user.school_id), customer=customer,
+    invoice = Invoice.objects.create(school_id=user.school_id, number=next_number(Invoice, user.school_id), customer=customer,
                                      issue_date=issue_date, due_date=due_date, notes=notes, total=total, created_by=user)
     for row in rows:
         row.invoice = invoice
@@ -302,6 +381,9 @@ def record_receipt(user, *, method, amount=None, lines=(), invoice=None, custome
     """invoice and customer must already be known to belong to the user's client. A direct sale may list its items in
     lines; the amount is then their total."""
     if lines:
+        lines = [dict(line) for line in lines]
+        School.objects.select_for_update().get(pk=user.school_id)  # always before the stock, so two counters never wait for each other
+        _take_from_stock(user.school_id, lines)
         amount, description = sum(line["amount"] for line in lines), ", ".join(line["description"] for line in lines)[:200]
         if amount > LIMIT:
             raise RuleBroken("The total must be below 10 billion.")
@@ -319,7 +401,7 @@ def record_receipt(user, *, method, amount=None, lines=(), invoice=None, custome
     payer = payer or (customer.name if customer else "")
     if not payer or not description:
         raise RuleBroken("Enter who paid and what it was for.")
-    receipt = Receipt.objects.create(school_id=user.school_id, number=_next_number(Receipt, user.school_id), invoice=invoice, customer=customer,
+    receipt = Receipt.objects.create(school_id=user.school_id, number=next_number(Receipt, user.school_id), invoice=invoice, customer=customer,
                                      payer=payer, description=description, amount=amount, method=method, reference=reference, received_by=user)
     ReceiptLine.objects.bulk_create([ReceiptLine(receipt=receipt, **line) for line in lines])
     return receipt
@@ -327,18 +409,21 @@ def record_receipt(user, *, method, amount=None, lines=(), invoice=None, custome
 
 @transaction.atomic
 def void_receipt(user, receipt, reason):
+    School.objects.select_for_update().get(pk=user.school_id)  # before the stock, as in record_receipt
     receipt = Receipt.objects.select_for_update().get(pk=receipt.pk)
     if receipt.voided:
         raise RuleBroken("This receipt is already void.")
     receipt.voided, receipt.void_reason = True, f"{reason} ({timezone.localdate():%Y-%m-%d})"[:200]
     receipt.save(update_fields=["voided", "void_reason"])
+    for line in receipt.lines.exclude(supply=None).order_by("supply_id"):
+        Supply.objects.filter(pk=line.supply_id).update(quantity=F("quantity") + line.quantity)
     record_event(user, f"Receipt R-{receipt.number:06d} was voided by {user.name}: {reason}", user.school)
 
 
 @transaction.atomic
 def create_expense(user, *, paid_with="", **data):
     """data["supplier"] must already belong to the user's client. paid_with is set when it was paid on the spot."""
-    expense = Expense.objects.create(school_id=user.school_id, number=_next_number(Expense, user.school_id), created_by=user, **data)
+    expense = Expense.objects.create(school_id=user.school_id, number=next_number(Expense, user.school_id), created_by=user, **data)
     if paid_with:
         ExpensePayment.objects.create(school_id=user.school_id, expense=expense, amount=expense.amount, method=paid_with, paid_by=user)
     return expense
@@ -361,6 +446,8 @@ def void_expense(user, expense):
     expense = Expense.objects.select_for_update().get(pk=expense.pk)
     if expense.voided:
         raise RuleBroken("This expense is already void.")
+    if hasattr(expense, "payroll_salaries") or hasattr(expense, "payroll_government"):
+        raise RuleBroken("This expense comes from a payroll. The accounting admin voids it on the Payroll page.")
     if _paid(expense.payments):
         raise RuleBroken("This expense has payments. Void them first.")
     expense.voided = True

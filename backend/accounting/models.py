@@ -80,6 +80,20 @@ class Supplier(Contact):
     school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
 
 
+class Supply(models.Model):
+    """Something the school sells at the counter, such as an ID holder, and how many are left."""
+
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
+    name = models.CharField(max_length=100)
+    price = money_field()
+    quantity = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = [Lower("name"), "id"]
+        constraints = [models.UniqueConstraint("school", Lower("name"), name="unique_supply_name_per_school")]
+
+
 class Invoice(models.Model):
     """A bill sent to a customer. Never edited or deleted: a mistake is voided."""
 
@@ -144,6 +158,9 @@ class ReceiptLine(models.Model):
     receipt = models.ForeignKey(Receipt, on_delete=models.CASCADE, related_name="lines")
     description = models.CharField(max_length=200)
     amount = money_field()
+    # Set when it was taken from stock, so voiding the receipt can put it back.
+    supply = models.ForeignKey(Supply, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    quantity = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         ordering = ["id"]

@@ -10,7 +10,7 @@ from accounts.selectors import email_taken
 from cashier.models import GRADE_LEVELS
 from enrollment.models import NO_LRN_GRADES
 
-from .models import Customer, Expense, Method, Registration, Supplier
+from .models import Customer, Expense, Method, Registration, Supplier, Supply
 
 MIN = Decimal("0.01")
 
@@ -134,9 +134,37 @@ class SupplierSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "email", "phone", "address", "tin"]
 
 
+class SupplySerializer(serializers.ModelSerializer):
+    price = _money(min_value=MIN)
+    quantity = serializers.IntegerField(min_value=0, max_value=1_000_000, required=False, help_text="Only when adding it. Afterwards the stock address changes it.")
+
+    class Meta:
+        model = Supply
+        fields = ["id", "name", "price", "quantity"]
+
+
+class SupplyEditSerializer(SupplySerializer):
+    class Meta(SupplySerializer.Meta):
+        read_only_fields = ["quantity"]
+
+    quantity = serializers.IntegerField(read_only=True)
+
+
+class StockChangeSerializer(serializers.Serializer):
+    change = serializers.IntegerField(min_value=-1_000_000, max_value=1_000_000, help_text="How many were added; below zero, how many were taken out.")
+    reason = serializers.CharField(max_length=100, required=False, allow_blank=True)
+
+    def validate_change(self, value):
+        if not value:
+            raise serializers.ValidationError("Enter how many.")
+        return value
+
+
 class ReceiptLineSerializer(serializers.Serializer):
     description = serializers.CharField(max_length=200)
     amount = _money(min_value=MIN)
+    supply_id = serializers.IntegerField(required=False, allow_null=True, write_only=True, help_text="Set to take it from the stock of the supplies.")
+    quantity = serializers.IntegerField(min_value=1, max_value=1_000_000, default=1, write_only=True)
 
 
 class ReceiptSerializer(serializers.Serializer):
