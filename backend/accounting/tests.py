@@ -790,7 +790,7 @@ class SupplyTests(AccountingTestCase):
 
 
 class TrialTests(AccountingTestCase):
-    """On Trial some pages are locked; after its 30 days the rest is for looking only."""
+    """Everything is open for 30 days; after that only what Overview shows."""
 
     def setUp(self):
         super().setUp()
@@ -803,19 +803,24 @@ class TrialTests(AccountingTestCase):
     def status(self, path, method="get", **data):
         return getattr(self.mine, method)(f"{API}{path}", data, format="json").status_code
 
-    def test_the_four_pages_work_and_the_rest_is_locked(self):
-        for path in ("business/", "summary/", "invoices/", "receipts/", "customers/", "supplies/", "registrations/", "employees/", "staff/", "activity/"):
+    PAGES = ("receipts/", "customers/", "supplies/", "registrations/", "employees/", "staff/", "expenses/", "suppliers/", "payrolls/",
+             "activity/", "employee-registrations/")
+
+    def test_everything_is_open_during_the_trial(self):
+        self.set_trial(0)  # the last day
+        for path in (*self.PAGES, "business/", "summary/", "invoices/", f"report/?start={self.today}&end={self.today}"):
             self.assertEqual(self.status(path), 200, path)
         self.assertEqual(self.status("customers/", "post", name="Juan"), 201)
-        for path in ("expenses/", "suppliers/", "report/", "payrolls/"):
+
+    def test_after_the_trial_only_overview_is_left(self):
+        self.set_trial(-1)
+        for path in ("business/", "summary/", "invoices/"):
+            self.assertEqual(self.status(path), 200, path)
+        for path in (*self.PAGES, f"report/?start={self.today}&end={self.today}"):
             self.assertEqual(self.status(path), 403, path)
-        for path in ("invoices/", "supplies/"):
+        for path in ("customers/", "invoices/"):
             self.assertEqual(self.status(path, "post"), 403, path)
         self.assertEqual(self.status("business/", "patch", tin="123-456-789-000"), 403)
-
-    def test_after_the_trial_it_is_look_only_but_they_may_still_ask(self):
-        self.set_trial(-1)
-        self.assertEqual((self.status("customers/"), self.status("customers/", "post", name="Juan")), (200, 403))
         r = self.mine.post(f"{API}upgrade-request/")
         self.assertEqual((r.status_code, r.json()["upgrade_requested"], r.json()["trial_over"]), (200, True, True))
 

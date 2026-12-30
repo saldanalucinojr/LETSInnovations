@@ -46,6 +46,7 @@ html[data-theme="dark"] {
 .acc-nav span { color: #b5d9d0; font-size: .88rem; }
 .acc-nav a.locked:not([aria-current]) { opacity: .6; }
 .acc-nav strong svg { flex: none; }
+.acc-tools .bell[hidden] { display: none; }
 .plan-note { display: flex; justify-content: space-between; align-items: center; gap: .6rem 1rem; flex-wrap: wrap; margin-bottom: 1rem; padding: .7rem 1.1rem; border: 1px solid var(--edge); border-radius: 16px; background: var(--surface); }
 .plan-note[hidden] { display: none; }
 .plan-note.over { border: 2px solid var(--coral); }

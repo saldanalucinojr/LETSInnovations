@@ -30,7 +30,7 @@ class School(models.Model):
     province = models.CharField(max_length=100, blank=True, default="")
     plan = models.CharField(max_length=20, choices=Plan.choices, default=Plan.TRIAL)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
-    trial_ends_on = models.DateField(null=True, blank=True)  # Accounting System only: the last day a Trial records anything
+    trial_ends_on = models.DateField(null=True, blank=True)  # Accounting System only: the last day of the Trial
     upgrade_requested_at = models.DateTimeField(null=True, blank=True)  # the school asked for the Standard plan
     unseen = models.BooleanField(default=False, db_default=False)  # registered by themselves; the super admin has not looked yet
     last_receipt_no = models.PositiveIntegerField(default=0)  # per-school receipt counter, bumped under a row lock
@@ -45,7 +45,7 @@ class School(models.Model):
 
     @property
     def limited(self):
-        """On a Trial of the Accounting System: some pages are locked. The School Information System has no such limit."""
+        """On a Trial of the Accounting System, which ends. The School Information System has no such limit."""
         return self.product == self.Product.ACCOUNTING and self.plan == self.Plan.TRIAL
 
     @property

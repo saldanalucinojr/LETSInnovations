@@ -466,7 +466,7 @@ const PAGES = {
     const waiting = invoices.filter((i) => Number(i.balance) > 0).sort((a, b) => a.due_date.localeCompare(b.due_date)).slice(0, 5);
     return {
       subtitle: `What came in, what went out, and what is still unpaid. ${name} so far.`,
-      actions: [!business.limited && button("New invoice", invoiceForm, "btn btn-outline"), button("Take a payment", goCollect)].filter(Boolean),
+      actions: business.trial_over ? [] : [button("New invoice", invoiceForm, "btn btn-outline"), button("Take a payment", goCollect)],
       body: el("div", { class: "acc-cards" },
         el("section", { class: "acc-card w4" }, el("h2", {}, `Money in, ${name}`), mark("up"), big(money(now.received)), note(`${money(s.today)} of it today`)),
         el("section", { class: "acc-card w4" }, el("h2", {}, `Money out, ${name}`), mark("down"), big(money(now.spent)), note(lastMonth(s.months, "spent"))),
@@ -713,8 +713,7 @@ const HINTS = {
 };
 const allowed = () => Object.keys(PAGES).filter((key) => PAGES[key][3].includes(me.role));
 /* ---------- the Trial plan ---------- */
-const TRIAL_PAGES = ["overview", "collect", "customers", "employees"];
-const locked = (key) => business.limited && !TRIAL_PAGES.includes(key);
+const locked = (key) => business.trial_over && key !== "overview"; // everything is open for the 30 days
 async function requestStandard() {
   try {
     business = await call("POST", "upgrade-request/");
@@ -729,11 +728,11 @@ function paintPlan() {
   note.hidden = !business.limited;
   if (!business.limited) return;
   note.classList.toggle("over", business.trial_over);
-  note.replaceChildren(el("p", {}, business.trial_over ? "Your Trial has ended. You can view your records, but not change them."
+  note.replaceChildren(el("p", {}, business.trial_over ? "Your Trial has ended. Only Overview is open."
     : left === 0 ? "Today is the last day of your Trial." : left === null ? "You are on the Trial plan." : `Trial: ${count(left, "day")} left.`), askStandard("btn btn-outline"));
 }
 const lockedPage = (title) => ({ subtitle: "", actions: [], body: el("div", { class: "acc-block lock-page" }, icon("lock", 40),
-  el("h2", {}, `${title} is in the Standard plan`), el("p", {}, "Your Trial has Overview, Payment Collection, Students and Employees."), askStandard("btn btn-coral")) });
+  el("h2", {}, `${title} is in the Standard plan`), el("p", {}, "Your 30-day Trial has ended. Only Overview is open. Nothing has been deleted."), askStandard("btn btn-coral")) });
 const menu = $("menu"), menuButton = $("menu-toggle");
 function openMenu(open) {
   $("nav").hidden = !open;
@@ -789,18 +788,19 @@ try {
   else {
     $("business").textContent = me.school_name;
     business = await call("GET", "business/");
-    logoSpot(me.role === ADMIN && !business.limited); // changing the picture is a School details setting
+    logoSpot(me.role === ADMIN && !business.trial_over); // changing the picture is a School details setting
     await showLogo();
     paintPlan();
     $("avatar").textContent = initials(inOrder(me.name));
     $("me-name").textContent = inOrder(me.name);
     $("me-role").textContent = me.role;
     $("signed").textContent = `${inOrder(me.name)}, ${me.role}`;
-    const listed = allowed().filter((key) => !PAGES[key][4]).sort((a, b) => locked(a) - locked(b)); // what a Trial can open comes first
+    const listed = allowed().filter((key) => !PAGES[key][4]); // Overview, the one page left after a Trial, is already first
     $("nav").append(...listed.map((key) => el("a", { href: `#${key}`, class: locked(key) && "locked" }, icon(PAGES[key][1], 22), el("strong", {}, PAGES[key][0], locked(key) && icon("lock", 16)), el("span", {}, locked(key) ? "Standard plan" : HINTS[key]))));
     addEventListener("hashchange", () => { scrollTo(0, 0); route(); });
     await route();
-    refreshBell = bell();
+    if (business.trial_over) { $("bell").hidden = true; refreshBell = () => {}; } // the registrations it counts are locked
+    else refreshBell = bell();
     document.body.hidden = false;
   }
 } catch {

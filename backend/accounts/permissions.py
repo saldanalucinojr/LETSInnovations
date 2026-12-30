@@ -49,16 +49,12 @@ IsRegistrar = _school_role(roles.REGISTRAR, "a registrar")
 
 
 def _locked_by_plan(school, request, view):
-    """Why a school on Trial may not do this, or None. A view says what a Trial gets with `trial`: "all", "read" (look only),
-    "always" (even after the Trial ends), and nothing at all means the page is locked."""
+    """Why a school whose Trial has ended may not do this, or None. Everything is open during the Trial. Afterwards a view
+    stays reachable only if it says so with `trial`: "read" (look only) or "always"."""
     allowed = getattr(view, "trial", None)
-    if not school.limited or allowed == "always":
+    if not school.trial_over or allowed == "always" or (allowed == "read" and request.method in SAFE_METHODS):
         return None
-    if allowed is None or (allowed == "read" and request.method not in SAFE_METHODS):
-        return "This needs the Standard plan."
-    if school.trial_over and request.method not in SAFE_METHODS:
-        return "Your Trial has ended. You can view your records, but not change them. Ask for the Standard plan."
-    return None
+    return "Your Trial has ended. Only Overview is open. Ask for the Standard plan."
 
 
 def _accounting_role(who, *names):
