@@ -7,7 +7,7 @@
 <meta name="description" content="LETS School Information System keeps student records, collects tuition, uniform and book payments, prints receipts, and gives each staff member the right access.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;800&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;800&family=Outfit:wght@300;400;500;600&family=Schoolbell&display=swap" rel="stylesheet">
 <script>document.documentElement.dataset.theme = localStorage.getItem("lets-theme") || "dark";</script>
 <link href="https://api.fontshare.com/v2/css?f[]=clash-grotesk@700&display=swap" rel="stylesheet">
 <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="css/password.css">
 <link rel="stylesheet" href="css/auth.css">
 <link rel="stylesheet" href="css/cube.css">
+<link rel="stylesheet" href="css/menu.css">
 <link rel="stylesheet" href="css/tour.css">
 <link rel="stylesheet" href="css/covers.css">
 <link rel="stylesheet" href="css/loader.css">
@@ -42,82 +43,31 @@
       <p class="trust">Made for school owners, registrars, cashiers and teachers</p>
       <h1>Your whole school, on <span>one record</span></h1>
       <p class="lede">Keep every student on file, take tuition, uniform and book payments at the counter, and print the receipt. Each staff member sees only what their job needs.</p>
-      <div class="hero-actions">
-        <button class="btn btn-light" type="button" data-open-login="signup">Register your school</button>
-        <a class="more-link" href="#covers">See what it covers</a>
-      </div>
     </div>
 
-    <div class="showcase counter" id="showcase">
-      <h2 id="counter-title">Try the cashier counter</h2>
-      <p class="counter-sub" id="counter-sub">Pick a student, tap what they are paying for, then post the payment.</p>
-      <div class="scene-bar">
-        <div class="scene-tabs" role="group" aria-label="Choose a demo">
-          <button type="button" data-scene="0" aria-pressed="true">Cashier</button>
-          <button type="button" data-scene="1" aria-pressed="false">Enrollment</button>
-          <button type="button" data-scene="2" aria-pressed="false">Classes and files</button>
-        </div>
-        <button type="button" class="scene-play" id="scene-play">Pause</button>
-      </div>
-      <div class="deck" id="deck">
-        <form class="scene on" id="counter" aria-label="Cashier demo" novalidate>
-          <div class="pane win">
-            <h3>Payment collection</h3>
-            <fieldset><legend class="sr-only">Student</legend><div class="chips three"><label class="chip"><input type="radio" name="student" value="Emma Parker" checked><span>Emma Parker</span><small>Grade 7</small></label><label class="chip"><input type="radio" name="student" value="Jack Miller"><span>Jack Miller</span><small>Grade 9</small></label><label class="chip"><input type="radio" name="student" value="Lily Carter"><span>Lily Carter</span><small>Grade 4</small></label></div></fieldset>
-            <fieldset><legend class="sr-only">Paying for</legend><div class="chips four"><label class="chip"><input type="checkbox" name="item" value="Tuition fee" data-cents="120000" checked><span>Tuition fee</span><small>1,200.00</small></label><label class="chip"><input type="checkbox" name="item" value="PE uniform" data-cents="8500" checked><span>PE uniform</span><small>85.00</small></label><label class="chip"><input type="checkbox" name="item" value="Books" data-cents="14000"><span>Books</span><small>140.00</small></label><label class="chip"><input type="checkbox" name="item" value="ID card" data-cents="1500"><span>ID card</span><small>15.00</small></label></div></fieldset>
+    <div class="showcase">
+      <div class="systems">
+      <h2><small>Pick your system</small>Menu</h2>
+      <ul>
+        <li class="sys sis">
+          <div class="plate" aria-hidden="true"><div class="photo"><img src="img/classroom.jpg" width="736" height="1104" alt=""><div class="board"></div></div></div>
+          <div class="strip">
+            <h3>School Information System</h3>
+            <p role="status" id="sis-say">One record for every student. Tap a topic and watch the board.</p>
+            <div class="picks" role="group" aria-label="School Information System topics"><button type="button" aria-pressed="false">Enrollment</button><button type="button" aria-pressed="false">Payments</button><button type="button" aria-pressed="false">Classes</button><button type="button" aria-pressed="false">Grades</button></div>
           </div>
-          <div class="pane side">
-            <h3>Collections</h3>
-            <p class="small">Collected today</p>
-            <p class="big" id="today-total">0.00</p>
-            <p class="small" id="today" role="status"></p>
-            <ul class="kvs"><li><span>Method</span><span>Cash</span></li><li><span>Receipt roll</span><span>80mm</span></li></ul>
+          <button class="badge" type="button" data-open-login="signup" aria-haspopup="dialog" aria-label="Register for the School Information System">Register</button>
+        </li>
+        <li class="sys acc flip">
+          <div class="plate" aria-hidden="true"><div class="photo"><img src="img/calculator.jpg" width="735" height="490" alt=""><div class="lcd">0</div></div></div>
+          <div class="strip">
+            <h3>Accounting System</h3>
+            <p role="status" id="acc-say">Record income and expenses, and see what is left. Tap an entry and watch the calculator.</p>
+            <div class="picks" role="group" aria-label="Add to the calculator"><button type="button" data-amount="12500" aria-pressed="false">Sales</button><button type="button" data-amount="-4000" aria-pressed="false">Rent</button><button type="button" data-amount="-1350" aria-pressed="false">Supplies</button></div>
           </div>
-          <div class="pane front receipt" id="receipt" aria-label="Receipt preview">
-            <h3>Receipt <span id="r-no"></span></h3>
-            <p class="meta" id="r-student"></p>
-            <ul id="r-lines"></ul>
-            <p class="none" id="r-none">Tap an item to add it to the receipt.</p>
-            <p class="total"><span>Total</span><span id="r-total"></span></p>
-            <button class="btn btn-post" type="submit" id="post">Post payment</button>
-            <div class="stamp" aria-hidden="true">Posted</div>
-          </div>
-        </form>
-
-        <div class="scene" role="group" aria-label="Enrollment demo" inert>
-          <div class="pane win">
-            <h3>Online applications</h3>
-            <ul class="rows" id="apps"></ul>
-          </div>
-          <div class="pane side">
-            <h3>Enrollment</h3>
-            <p class="small">Waiting for approval</p>
-            <p class="big" id="apps-pending">3</p>
-            <p class="small">Parents apply from your school’s own link or QR code.</p>
-          </div>
-          <div class="pane front">
-            <h3>Log in details</h3>
-            <p class="small" id="login-none">Approve an application to create the student’s log in.</p>
-            <dl class="creds" id="login-made" role="status" hidden><dt>Student</dt><dd id="made-name"></dd><dt>Username (LRN)</dt><dd id="made-lrn"></dd><dt>Temporary password</dt><dd id="made-pass"></dd></dl>
-          </div>
-        </div>
-
-        <div class="scene" role="group" aria-label="Classes and files demo" inert>
-          <div class="pane win">
-            <h3>Grade 7 timetable</h3>
-            <div class="week"><b>Mon</b><b>Tue</b><b>Wed</b><b>Thu</b><b>Fri</b><span class="s1">Math</span><span class="s2">Science</span><span class="s1">Math</span><span class="s3">English</span><span class="s1">Math</span><span class="s3">English</span><span class="s4">Filipino</span><span class="s2">Science</span><span class="s4">Filipino</span><span class="s2">Science</span></div>
-          </div>
-          <div class="pane side">
-            <h3>Grades</h3>
-            <ul class="kvs"><li><span>Student</span><span>Q1 Q2</span></li><li><span>Emma</span><span>91 93</span></li><li><span>Jack</span><span>88 90</span></li><li><span>Lily</span><span>95 94</span></li></ul>
-          </div>
-          <div class="pane front">
-            <h3>File Management</h3>
-            <ul class="rows" id="demo-files"></ul>
-            <button class="btn btn-post" type="button" id="demo-upload">Upload a sample file</button>
-            <p class="small" id="demo-files-note" role="status"></p>
-          </div>
-        </div>
+          <span class="badge">Coming<br>soon</span>
+        </li>
+      </ul>
       </div>
     </div>
   </div>
@@ -299,29 +249,40 @@
   </div>
 </footer>
 
-<dialog id="login" aria-label="Log in or register your school">
+<dialog id="login" aria-label="Log in">
   <button class="close" type="button" aria-label="Close" data-close-login>&times;</button>
   <aside class="auth-side">
     <p class="auth-brand">LETS Innovations</p>
-    <p class="auth-headline" id="auth-headline">Your whole school, on one record</p>
-    <p class="auth-lead" id="auth-lead">Staff, students and parents each log in to their own dashboard.</p>
+    <div class="auth-ads" id="auth-ads">
+      <section class="auth-ad">
+        <img src="img/classroom.jpg" width="736" height="1104" alt="">
+        <h3>School Information System</h3>
+        <p>Parents apply online with your school’s QR code. Enrollment, timetables, grades and payments stay on one student record.</p>
+      </section>
+      <section class="auth-ad flip">
+        <img src="img/calculator.jpg" width="735" height="490" alt="">
+        <h3>Accounting System</h3>
+        <span class="auth-soon">Coming soon</span>
+        <p>Record income and expenses, and see what is left.</p>
+      </section>
+    </div>
+    <div class="auth-mine" id="auth-mine" hidden>
+    <p class="auth-headline">Watch your school take shape</p>
+    <p class="auth-lead">What you type appears on your dashboard.</p>
     <div class="auth-mini" aria-hidden="true">
       <b id="mini-school">Your school</b>
       <span class="auth-badge">School admin</span>
       <ul><li>Students</li><li>Teachers &amp; Staff</li><li>Academics</li><li>Enrollment</li><li>Reports</li></ul>
       <p id="mini-admin">Your name appears here</p>
     </div>
+    </div>
   </aside>
 
   <div class="auth-main">
-    <div class="auth-tabs" id="tabs" role="tablist" aria-label="Log in or register your school">
-      <button type="button" role="tab" id="tab-login" aria-selected="true" aria-controls="panel-login">Log in</button>
-      <button type="button" role="tab" id="tab-signup" aria-selected="false" aria-controls="panel-signup" tabindex="-1">Register school</button>
-    </div>
-
-    <section class="auth-panel" id="panel-login" role="tabpanel" aria-labelledby="tab-login">
+    <section class="auth-panel" id="panel-login">
+      <span class="stage mini" id="login-cube" data-lit="0" aria-hidden="true"><span class="cube"></span></span>
       <h2>Welcome back</h2>
-      <p class="auth-sub">Log in to manage your school.</p>
+      <p class="auth-sub">Log in to manage your Accounts.</p>
       <form id="login-form">
         <label>Email or username
           <input id="email" type="text" name="email" placeholder="you@school.example" autocomplete="username" autocapitalize="none" spellcheck="false" required>
@@ -336,7 +297,7 @@
       <p class="auth-hint" id="forgot-note" hidden>Ask your school admin to reset it. School admins ask the super admin.</p>
     </section>
 
-    <section class="auth-panel" id="panel-signup" role="tabpanel" aria-labelledby="tab-signup" hidden>
+    <section class="auth-panel" id="panel-signup" hidden>
       <div id="signup-intro">
         <ol class="su-steps" id="su-steps" aria-label="Steps"><li aria-current="step">Your school</li><li>Your account</li><li>Check and send</li></ol>
       </div>
@@ -426,7 +387,7 @@
 
 <script type="module" src="js/cube.js"></script>
 <script type="module" src="js/main.js"></script>
-<script type="module" src="js/showcase.js"></script>
+<script type="module" src="js/menu.js"></script>
 <script type="module" src="js/tour.js"></script>
 <script type="module" src="js/covers.js"></script>
 </body>

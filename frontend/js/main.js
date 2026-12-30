@@ -5,92 +5,23 @@ import { strength } from "./strength.js";
 import { homeFor } from "./home.js";
 import { hideLoader, showLoader } from "./loader.js";
 const $ = (id) => document.getElementById(id);
-const money = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmt = (cents) => money.format(cents / 100);
 
 // Phones ignore Gmail's web compose link; mailto opens their mail app instead.
 if (matchMedia("(pointer: coarse)").matches) $("contact-mail").href = "mailto:saldanalucinojr@gmail.com";
 
-// ---- Cashier counter demo: money is worked in whole cents ----
-let receiptNo = 1042;
-let justPosted = false; // the receipt on screen is posted; the next tap starts a new one
-let collected = 0;
-let count = 0;
-const counter = $("counter");
-const picked = () => [...counter.querySelectorAll('input[name="item"]:checked')];
-
-function render() {
-  const items = picked();
-  const total = items.reduce((sum, i) => sum + Number(i.dataset.cents), 0);
-  $("r-no").textContent = justPosted ? receiptNo - 1 : receiptNo;
-  $("r-student").textContent = counter.querySelector('input[name="student"]:checked').value;
-  // Built with textContent, never innerHTML.
-  $("r-lines").replaceChildren(...items.map((i) => {
-    const li = document.createElement("li");
-    const name = document.createElement("span");
-    const amount = document.createElement("span");
-    name.textContent = i.value;
-    amount.textContent = fmt(Number(i.dataset.cents));
-    li.append(name, amount);
-    return li;
-  }));
-  $("r-none").hidden = items.length > 0;
-  $("r-total").textContent = fmt(total);
-  $("receipt").classList.toggle("done", justPosted);
-  $("post").disabled = !items.length || justPosted;
-  $("post").textContent = justPosted ? "Posted" : "Post payment";
-  $("today-total").textContent = fmt(collected);
-  $("today").textContent = count ? `From ${count} ${count === 1 ? "receipt" : "receipts"}.` : "Nothing posted yet today.";
-}
-
-counter.addEventListener("change", (e) => {
-  if (justPosted) {
-    // Starting the next payment: keep only the item just tapped.
-    justPosted = false;
-    picked().forEach((i) => { if (i !== e.target) i.checked = false; });
-  }
-  render();
-});
-counter.addEventListener("submit", (e) => {
-  e.preventDefault();
-  const items = picked();
-  if (!items.length || justPosted) return;
-  collected += items.reduce((sum, i) => sum + Number(i.dataset.cents), 0);
-  count++;
-  receiptNo++;
-  justPosted = true;
-  render();
-  const receipt = $("receipt");
-  receipt.classList.remove("print");
-  void receipt.offsetWidth; // restart the animation
-  receipt.classList.add("print");
-});
-render();
-
-// ---- Log in / Create account dialog ----
+// ---- One window, two forms: Log in, or Register your school ----
 const dialog = $("login");
 const status = $("login-status");
-const tabs = { login: $("tab-login"), signup: $("tab-signup") };
 const NO_SERVER = "Could not reach the server. Check your connection and try again.";
-function showTab(name) {
+function showForm(name) {
   const registering = name === "signup";
-  $("auth-headline").textContent = registering ? "Watch your school take shape" : "Your whole school, on one record";
-  $("auth-lead").textContent = registering ? "What you type appears on your dashboard." : "Staff, students and parents each log in to their own dashboard.";
-  for (const [key, tab] of Object.entries(tabs)) {
-    const on = key === name;
-    tab.setAttribute("aria-selected", String(on));
-    tab.tabIndex = on ? 0 : -1;
-    $(`panel-${key}`).hidden = !on;
-  }
+  $("auth-ads").hidden = registering;
+  $("auth-mine").hidden = !registering;
+  $("panel-login").hidden = registering;
+  $("panel-signup").hidden = !registering;
+  dialog.setAttribute("aria-label", registering ? "Register your school" : "Log in");
 }
-Object.entries(tabs).forEach(([key, tab]) => tab.addEventListener("click", () => showTab(key)));
-$("tabs").addEventListener("keydown", (e) => {
-  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-  const next = e.key === "ArrowRight" ? "signup" : "login";
-  showTab(next);
-  tabs[next].focus();
-});
-document.querySelectorAll("[data-open-login]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); showTab(b.dataset.openLogin || "login"); dialog.showModal(); }));
+document.querySelectorAll("[data-open-login]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); showForm(b.dataset.openLogin || "login"); dialog.showModal(); }));
 dialog.querySelector("[data-close-login]").addEventListener("click", () => dialog.close());
 // The form stays open until the close button is used: no Escape key, no click outside.
 dialog.addEventListener("cancel", (e) => e.preventDefault());
@@ -148,12 +79,27 @@ function resetSignup() {
   $("signup-form").hidden = $("signup-intro").hidden = false;
   $("signup-done").hidden = true;
 }
-dialog.addEventListener("close", () => { status.textContent = ""; resetSignup(); showTab("login"); });
+dialog.addEventListener("close", () => { status.textContent = ""; loginCube.classList.remove("wrong"); resetSignup(); }); // opening picks the form
 $("forgot").addEventListener("click", () => {
   const open = $("forgot-note").hidden;
   $("forgot-note").hidden = !open;
   $("forgot").setAttribute("aria-expanded", String(open));
 });
+
+// The cube powers up as the form is filled: L and E with the email, T and S with the password.
+// It turns to follow the typing, and flashes red when the log in is refused.
+const loginCube = $("login-cube");
+function powerCube() {
+  const name = $("email").value.trim().length, pass = $("password").value.length;
+  const lit = (n) => Math.min(2, Math.ceil(n / 3)); // one letter on the first character, both from the fourth
+  loginCube.dataset.lit = lit(name) + lit(pass);
+  $("login-form").classList.toggle("ready", name > 0 && pass > 0);
+  const onPassword = document.activeElement === $("password");
+  loginCube.style.setProperty("--turn", `${(onPassword ? 90 : 0) + Math.min(onPassword ? pass : name, 20) * 2}deg`);
+}
+$("login-form").addEventListener("input", () => { loginCube.classList.remove("wrong"); powerCube(); });
+$("login-form").addEventListener("focusin", powerCube);
+$("login-form").addEventListener("change", powerCube); // a password manager filling the boxes
 
 $("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -165,6 +111,7 @@ $("login-form").addEventListener("submit", async (e) => {
     location.href = homeFor(me);
   } catch (err) {
     hideLoader();
+    loginCube.classList.add("wrong");
     status.className = "status";
     status.textContent = err instanceof ApiError ? err.message : NO_SERVER;
   }
@@ -203,7 +150,7 @@ $("signup-form").addEventListener("submit", async (e) => {
     say.textContent = err instanceof ApiError ? (err.status === 429 ? "Too many applications from this device. Try again in an hour." : err.message) : NO_SERVER;
   }
 });
-$("back-to-login").addEventListener("click", () => { resetSignup(); showTab("login"); $("email").focus(); });
+$("back-to-login").addEventListener("click", () => { resetSignup(); showForm("login"); $("email").focus(); });
 
 /* light / dark: the same saved choice the dashboards use */
 const root = document.documentElement, toggle = $("theme-toggle");

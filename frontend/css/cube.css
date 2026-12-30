@@ -74,5 +74,5 @@ html[data-theme="light"] .brand .wordmark.tech span { color: #0b6f66; }
   .hero .site-header .wordmark.tech span { font-size: calc(var(--mark) * .36); }
   .hero .site-header .brand::after { left: 0; }
   .hero .hero-copy { align-self: end; padding-top: calc(var(--cube) + var(--mark) * 1.37 + .5rem); } /* clears the logo hanging out of the header */
-  .hero .counter { align-self: start; }
+  .hero .showcase { align-self: start; }
 }

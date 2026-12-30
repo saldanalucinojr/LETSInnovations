@@ -9,12 +9,22 @@ html[data-theme="light"] #login { --card: #fff; --a-ink: #12252b; --soft: #46595
 #login .close { position: absolute; z-index: 1; top: .6rem; right: .6rem; width: 44px; height: 44px; background: none; border: 0; border-radius: 50%; font-size: 1.6rem; line-height: 1; color: var(--a-ink); cursor: pointer; }
 #login .close:hover { background: color-mix(in srgb, var(--a-ink) 10%, transparent); }
 
-.auth-side { display: flex; flex-direction: column; gap: 1.25rem; min-height: 0; overflow: auto; padding: 2rem 1.5rem; background: linear-gradient(165deg, #1b6b63, #10453f); color: #fff; }
+.auth-side { display: flex; flex-direction: column; gap: 1.25rem; min-height: 0; overflow: hidden auto; padding: 2rem 1.5rem; background: linear-gradient(165deg, #1b6b63, #10453f); color: #fff; }
 .auth-side p { margin: 0; }
 .auth-brand, .auth-headline, .auth-mini b { font-family: "Clash Grotesk", var(--font); font-weight: 700; }
 .auth-brand { font-size: 1.25rem; }
 .auth-side .auth-headline { margin-top: auto; font-size: 2rem; line-height: 1.1; text-wrap: balance; }
 .auth-lead { color: #d5ebe7; }
+.auth-mine { display: contents; }
+/* log in: one ad for each system, the photo running off alternate edges and the text wrapped around it */
+.auth-ad { display: flow-root; }
+.auth-ads { flex: 1; display: grid; align-content: space-evenly; gap: 1.5rem; }
+.auth-ad img { float: right; width: 10rem; height: 10rem; margin: 0 -3.75rem .5rem 1rem; shape-outside: margin-box; border: 4px solid #f4f7f5; border-radius: 50%; object-fit: cover; object-position: 50% 14%; }
+.auth-ad.flip img { float: left; margin: 0 1rem .5rem -3.75rem; object-position: 100% 50%; }
+.auth-ad.flip { text-align: right; }
+.auth-ad h3 { margin: .9rem 0 .5rem; font-family: "Clash Grotesk", var(--font); font-size: 1.45rem; font-weight: 700; line-height: 1.1; }
+.auth-ad p { color: #d5ebe7; font-size: .95rem; line-height: 1.4; }
+.auth-soon { display: inline-block; margin-bottom: .4rem; padding: .1rem .7rem; border-radius: 99px; background: #e3b04b; color: #2a1d02; font-size: .85rem; font-weight: 700; }
 .auth-mini { padding: 1rem; border: 1px solid rgba(255, 255, 255, .22); border-radius: 16px; background: rgba(0, 0, 0, .18); overflow-wrap: anywhere; }
 .auth-mini b { display: block; font-size: 1.3rem; line-height: 1.2; }
 .auth-badge { display: inline-block; margin: .6rem 0 .8rem; padding: .15rem .7rem; border: 1px solid #e3b04b; border-radius: 99px; color: #ffd98a; font-size: .8rem; }
@@ -23,10 +33,7 @@ html[data-theme="light"] #login { --card: #fff; --a-ink: #12252b; --soft: #46595
 .auth-mini li:first-child { background: #e3b04b; color: #12252b; font-weight: 700; }
 .auth-side .auth-mini p { margin-top: .8rem; padding-top: .7rem; border-top: 1px solid rgba(255, 255, 255, .2); font-size: .9rem; color: #d5ebe7; }
 
-.auth-main { min-width: 0; min-height: 0; overflow-y: auto; padding: 1.5rem clamp(1.25rem, 4vw, 2.75rem) 2rem; }
-.auth-tabs { display: flex; gap: 1.5rem; margin-bottom: 1.75rem; border-bottom: 1px solid var(--edge); }
-.auth-tabs button { min-height: 46px; margin-bottom: -1px; padding: 0 .1rem; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--soft); font-weight: 700; font-size: 1rem; cursor: pointer; }
-.auth-tabs button[aria-selected="true"] { color: var(--a-ink); border-color: #e3b04b; }
+.auth-main { min-width: 0; min-height: 0; overflow-y: auto; padding: 3.75rem clamp(1.25rem, 4vw, 2.75rem) 2rem; } /* room for the close button */
 .auth-panel h2, .auth-panel legend { padding: 0; margin: 0 0 .25rem; font-family: "Clash Grotesk", var(--font); font-size: 1.7rem; font-weight: 700; line-height: 1.2; color: var(--a-ink); }
 .auth-sub { margin: 0 0 1.5rem; color: var(--soft); line-height: 1.45; }
 .auth-panel form, .auth-panel fieldset { display: grid; gap: 1rem; min-width: 0; }
@@ -44,6 +51,23 @@ html[data-theme="light"] #login { --card: #fff; --a-ink: #12252b; --soft: #46595
 .auth-link { min-height: 44px; margin-top: .5rem; padding: 0; background: none; border: 0; color: var(--link); font-weight: 700; font-size: 1rem; cursor: pointer; }
 .status { margin: 0; min-height: 1.5em; font-size: .95rem; color: var(--bad); }
 .status.ok { color: var(--a-ink); }
+
+/* log in: centred under the LETS cube, whose letters light up as the form is filled */
+#panel-login { display: grid; align-content: center; width: min(24rem, 100%); min-height: 100%; margin-inline: auto; }
+#panel-login > :is(h2, .auth-sub, .auth-link, .auth-hint), #login-status { text-align: center; }
+#panel-login h2 { font-size: 2.3rem; }
+#panel-login .auth-link { justify-self: center; }
+#login .stage.mini { --s: 5rem; --gap: 4px; --round: 12px; --pop: 5px; justify-self: center; margin: 0 0 2.4rem; perspective: 640px; }
+#login .cube { transform: rotateX(var(--rx)) rotateY(calc(var(--ry) + var(--turn, 0deg))); }
+#login .face b { animation: none; transition: transform .25s, color .3s, box-shadow .3s; }
+#login :is([data-lit="0"] b, [data-lit="1"] b:nth-child(n+2), [data-lit="2"] b:nth-child(n+3), [data-lit="3"] b:nth-child(4)) { --led: #2c5560; color: #55757d; text-shadow: none; }
+#login .stage.wrong b { --led: #ff6b5e; color: #ffe1dd; }
+#login-form .btn { transition: background .25s, border-color .25s, color .25s; }
+#login-form.ready .btn { background: #e3b04b; border-color: #e3b04b; color: #2a1d02; }
+#login-form.ready .btn:hover { background: #f2c566; border-color: #f2c566; }
+@media (prefers-reduced-motion: no-preference) { #login .stage.wrong { animation: refuse .4s; } }
+@media (prefers-reduced-motion: reduce) { #login .cube, #login .face b { transition: none; } }
+@keyframes refuse { 20%, 60% { translate: -9px 0; } 40%, 80% { translate: 9px 0; } }
 
 /* the three steps are a real sequence, so they are numbered */
 .su-steps { display: flex; gap: .5rem; margin: 0 0 1.5rem; padding: 0; list-style: none; counter-reset: step; }
@@ -72,10 +96,20 @@ html[data-theme="light"] #login { --card: #fff; --a-ink: #12252b; --soft: #46595
   #login[open] { display: block; overflow: auto; }
   .auth-side { gap: .5rem; padding: 1.25rem; overflow: visible; }
   .auth-side .auth-headline { margin: .25rem 0 0; font-size: 1.4rem; }
-  .auth-lead, .auth-mini ul, .auth-side .auth-mini p { display: none; }
+  .auth-ads { gap: .6rem; }
+  .auth-ad, .auth-ad.flip { display: flex; align-items: center; gap: .75rem; text-align: left; }
+  .auth-ad img, .auth-ad.flip img { flex: none; width: 3.25rem; height: 3.25rem; margin: 0; border-width: 2px; }
+  .auth-ad h3 { margin: 0; font-size: 1.05rem; }
+  .auth-soon { flex: none; margin: 0 0 0 auto; }
+  .auth-ad p, .auth-lead, .auth-mini ul, .auth-side .auth-mini p { display: none; }
   .auth-mini { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .6rem .9rem; }
   .auth-mini b { font-size: 1.05rem; }
   .auth-badge { flex: none; margin: 0; }
-  .auth-main { overflow: visible; }
+  .auth-main { overflow: visible; padding-top: 1.5rem; }
+  #login .stage.mini { --s: 3.6rem; margin: .6rem 0 1.6rem; }
+  #panel-login h2 { font-size: 1.9rem; }
+  #panel-login .auth-sub { margin-bottom: .75rem; }
+  #login-form { gap: .75rem; }
+  #login-status:empty { min-height: 0; margin-top: -.75rem; } /* keeps the button on screen */
   #login .close { color: #fff; }
 }
