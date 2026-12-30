@@ -13,6 +13,7 @@ from rest_framework.test import APIClient, APITestCase
 from accounting.models import Customer, Invoice, Receipt, Supply
 from accounts.models import AuditEvent, User
 from accounts.tests import make_user, sign_in_as
+from schools import services as school_services
 from schools.models import School
 from schools.test_logo import PNG
 
@@ -22,7 +23,7 @@ API = "/api/v1/accounting/"
 class AccountingTestCase(APITestCase):
     def setUp(self):
         cache.clear()
-        self.shop, self.other = (School.objects.create(name=n, product=School.Product.ACCOUNTING) for n in ("Corner Shop", "Far Shop"))
+        self.shop, self.other = (School.objects.create(name=n, product=School.Product.ACCOUNTING, plan=School.Plan.STANDARD) for n in ("Corner Shop", "Far Shop"))
         self.mine = self.client_for(make_user("owner@shop.example", self.shop, "Accounting admin"))
         self.theirs = self.client_for(make_user("owner@far.example", self.other, "Accounting admin"))
         self.today = timezone.localdate()
@@ -527,11 +528,11 @@ class SchoolDetailsTests(AccountingTestCase):
         return client.post(f"{API}logo/", {"file": SimpleUploadedFile("logo.png", data)}, format="multipart")
 
     def test_the_admin_changes_the_details_but_not_the_name(self):
-        r = self.patch(self.mine, **self.good, name="New name", plan="Standard")
+        r = self.patch(self.mine, **self.good, name="New name", plan="Trial")
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual((r.json()["name"], r.json()["address"], r.json()["street"]), ("Corner Shop", "1 Rizal St, Poblacion, Makati, Metro Manila", "1 Rizal St"))
         self.shop.refresh_from_db(), self.other.refresh_from_db()
-        self.assertEqual((self.shop.email, self.shop.plan, self.other.tin), ("office@shop.example", "Trial", ""))
+        self.assertEqual((self.shop.email, self.shop.plan, self.other.tin), ("office@shop.example", "Standard", ""))
         self.assertIn("changed the school details", AuditEvent.objects.filter(school=self.shop).first().text)
         for bad in ({"tin": "12"}, {"phone": "123"}, {"email": "x"}, {"address": ""}):
             self.assertEqual(self.patch(self.mine, **bad).status_code, 400, bad)
@@ -786,3 +787,50 @@ class SupplyTests(AccountingTestCase):
         self.assertEqual([self.theirs.patch(url, {"price": "1"}, format="json").status_code, self.theirs.delete(url).status_code,
                           self.theirs.post(url + "stock/", {"change": 1}, format="json").status_code], [404] * 3)
         self.assertEqual((self.sell(1, "25.00", client=self.theirs).status_code, self.left()), (400, 10))
+
+
+class TrialTests(AccountingTestCase):
+    """On Trial some pages are locked; after its 30 days the rest is for looking only."""
+
+    def setUp(self):
+        super().setUp()
+        self.set_trial(30)
+
+    def set_trial(self, days):
+        School.objects.filter(pk=self.shop.pk).update(plan="Trial", trial_ends_on=self.today + timedelta(days=days), upgrade_requested_at=None)
+        self.mine = self.client_for(User.objects.get(email="owner@shop.example"))
+
+    def status(self, path, method="get", **data):
+        return getattr(self.mine, method)(f"{API}{path}", data, format="json").status_code
+
+    def test_the_four_pages_work_and_the_rest_is_locked(self):
+        for path in ("business/", "summary/", "invoices/", "receipts/", "customers/", "supplies/", "registrations/", "employees/", "staff/", "activity/"):
+            self.assertEqual(self.status(path), 200, path)
+        self.assertEqual(self.status("customers/", "post", name="Juan"), 201)
+        for path in ("expenses/", "suppliers/", "report/", "payrolls/"):
+            self.assertEqual(self.status(path), 403, path)
+        for path in ("invoices/", "supplies/"):
+            self.assertEqual(self.status(path, "post"), 403, path)
+        self.assertEqual(self.status("business/", "patch", tin="123-456-789-000"), 403)
+
+    def test_after_the_trial_it_is_look_only_but_they_may_still_ask(self):
+        self.set_trial(-1)
+        self.assertEqual((self.status("customers/"), self.status("customers/", "post", name="Juan")), (200, 403))
+        r = self.mine.post(f"{API}upgrade-request/")
+        self.assertEqual((r.status_code, r.json()["upgrade_requested"], r.json()["trial_over"]), (200, True, True))
+
+    def test_the_standard_plan_opens_everything_and_answers_the_request(self):
+        self.mine.post(f"{API}upgrade-request/")
+        self.shop.refresh_from_db()
+        self.assertIsNotNone(self.shop.upgrade_requested_at)
+        school_services.set_school_plan(actor=None, school=self.shop, plan="Standard")
+        self.mine = self.client_for(User.objects.get(email="owner@shop.example"))
+        self.assertEqual((self.status("expenses/"), self.status(f"report/?start={self.today}&end={self.today}"), self.shop.upgrade_requested_at), (200, 200, None))
+        school_services.set_school_plan(actor=None, school=self.shop, plan="Trial")  # back again: a fresh 30 days
+        self.assertEqual(self.shop.trial_days_left, 30)
+
+    def test_the_migration_gives_old_trial_accounts_30_days_from_that_day(self):
+        School.objects.update(trial_ends_on=None)
+        import_module("schools.migrations.0012_trial").start_trials(apps, None)
+        self.shop.refresh_from_db()
+        self.assertEqual(self.shop.trial_days_left, 30)

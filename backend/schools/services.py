@@ -1,4 +1,7 @@
+from datetime import timedelta
+
 from django.db import transaction
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from accounts import roles, services as account_services
@@ -10,6 +13,8 @@ from .models import School, SchoolLogo
 def create_school(*, actor, name, plan, email, phone="", tin="", address="", barangay="", city="", province="", product=School.Product.SIS):
     """Only the school. Its school admin is added afterwards by the super admin."""
     school = School.objects.create(product=product, name=name, plan=plan, email=email.strip().lower(), phone=phone, tin=tin, address=address, barangay=barangay, city=city, province=province)
+    if school.limited:
+        _start_trial(school)
     account_services.record_event(actor, f"{school.name} was added on the {plan} plan", school)
     return school
 
@@ -28,9 +33,31 @@ def create_school_with_admin(*, actor, admin=None, **school_data):
 def set_school_plan(*, actor, school, plan):
     if school.plan != plan:
         old, school.plan = school.plan, plan
-        school.save(update_fields=["plan"])
+        school.upgrade_requested_at = None  # answered
+        school.save(update_fields=["plan", "upgrade_requested_at"])
+        if school.limited:
+            _start_trial(school)
         account_services.record_event(actor, f"{school.name} moved from the {old} plan to the {plan} plan", school)
     return school
+
+
+def _start_trial(school):
+    school.trial_ends_on = timezone.localdate() + timedelta(days=School.TRIAL_DAYS)
+    school.save(update_fields=["trial_ends_on"])
+
+
+@transaction.atomic
+def request_upgrade(*, actor, school):
+    """Asking twice is the same request. The super admin takes the payment and changes the plan."""
+    if school.limited and not school.upgrade_requested_at:
+        school.upgrade_requested_at = timezone.now()
+        school.save(update_fields=["upgrade_requested_at"])
+        account_services.record_event(actor, f"{school.name} asked for the Standard plan", school)
+    return school
+
+
+def mark_seen():
+    School.objects.filter(unseen=True).update(unseen=False)
 
 
 @transaction.atomic

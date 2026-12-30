@@ -464,7 +464,7 @@ const PAGES = {
     const waiting = invoices.filter((i) => Number(i.balance) > 0).sort((a, b) => a.due_date.localeCompare(b.due_date)).slice(0, 5);
     return {
       subtitle: `What came in, what went out, and what is still unpaid. ${name} so far.`,
-      actions: [button("New invoice", invoiceForm, "btn btn-outline"), button("Take a payment", goCollect)],
+      actions: [!business.limited && button("New invoice", invoiceForm, "btn btn-outline"), button("Take a payment", goCollect)].filter(Boolean),
       body: el("div", { class: "acc-cards" },
         el("section", { class: "acc-card w4" }, el("h2", {}, `Money in, ${name}`), mark("up"), big(money(now.received)), note(`${money(s.today)} of it today`)),
         el("section", { class: "acc-card w4" }, el("h2", {}, `Money out, ${name}`), mark("down"), big(money(now.spent)), note(lastMonth(s.months, "spent"))),
@@ -710,6 +710,28 @@ const HINTS = {
   customers: "What each has paid and still owes", supplies: "Items you sell, and how many are left", school: "Address, TIN, telephone and school picture",
 };
 const allowed = () => Object.keys(PAGES).filter((key) => PAGES[key][3].includes(me.role));
+/* ---------- the Trial plan ---------- */
+const TRIAL_PAGES = ["overview", "collect", "customers", "employees"];
+const locked = (key) => business.limited && !TRIAL_PAGES.includes(key);
+async function requestStandard() {
+  try {
+    business = await call("POST", "upgrade-request/");
+  } catch (err) { return toast(problem(err)); }
+  paintPlan();
+  toast("Request sent to LETS Innovations");
+  if (locked(location.hash.slice(1))) await route();
+}
+const askStandard = (cls) => (business.upgrade_requested ? el("span", { class: "asked" }, "Standard plan requested. LETS Innovations will contact you.") : button("Request Standard plan", requestStandard, cls));
+function paintPlan() {
+  const note = $("plan-note"), left = business.trial_days_left;
+  note.hidden = !business.limited;
+  if (!business.limited) return;
+  note.classList.toggle("over", business.trial_over);
+  note.replaceChildren(el("p", {}, business.trial_over ? "Your Trial has ended. You can view your records, but not change them."
+    : left === 0 ? "Today is the last day of your Trial." : left === null ? "You are on the Trial plan." : `Trial: ${count(left, "day")} left.`), askStandard("btn btn-outline"));
+}
+const lockedPage = (title) => ({ subtitle: "", actions: [], body: el("div", { class: "acc-block lock-page" }, icon("lock", 40),
+  el("h2", {}, `${title} is in the Standard plan`), el("p", {}, "Your Trial has Overview, Payment Collection, Students and Employees."), askStandard("btn btn-coral")) });
 const menu = $("menu"), menuButton = $("menu-toggle");
 function openMenu(open) {
   $("nav").hidden = !open;
@@ -727,7 +749,7 @@ async function route() {
   $("nav").querySelectorAll("a").forEach((a) => (a.hash === `#${name === "suppliers" ? "expenses" : name}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   $("here").replaceChildren(icon(PAGES[name][1], 18), title);
   try {
-    const page = await load();
+    const page = locked(name) ? lockedPage(title) : await load();
     if (mine !== asked) return; // the user has moved on
     refreshPage = page.refresh;
     $("subtitle").textContent = page.subtitle;
@@ -764,13 +786,15 @@ try {
   else if (homeFor(me) !== "accounting.html") location.replace(homeFor(me)); // a school account has no place here
   else {
     $("business").textContent = me.school_name;
-    if (me.role === ADMIN) editableLogo();
-    [business] = await Promise.all([call("GET", "business/"), showLogo()]);
+    business = await call("GET", "business/");
+    if (me.role === ADMIN && !business.limited) editableLogo(); // the picture is a School details setting
+    await showLogo();
+    paintPlan();
     $("avatar").textContent = initials(inOrder(me.name));
     $("me-name").textContent = inOrder(me.name);
     $("me-role").textContent = me.role;
     $("signed").textContent = `${inOrder(me.name)}, ${me.role}`;
-    $("nav").append(...allowed().filter((key) => !PAGES[key][4]).map((key) => el("a", { href: `#${key}` }, icon(PAGES[key][1], 22), el("strong", {}, PAGES[key][0]), el("span", {}, HINTS[key]))));
+    $("nav").append(...allowed().filter((key) => !PAGES[key][4]).map((key) => el("a", { href: `#${key}`, class: locked(key) && "locked" }, icon(PAGES[key][1], 22), el("strong", {}, PAGES[key][0], locked(key) && icon("lock", 16)), el("span", {}, locked(key) ? "Standard plan" : HINTS[key]))));
     addEventListener("hashchange", () => { scrollTo(0, 0); route(); });
     await route();
     refreshBell = bell();

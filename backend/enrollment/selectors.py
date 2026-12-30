@@ -21,7 +21,7 @@ def school_by_slug_or_404(slug):
 
 
 def is_open(school):
-    return school.registration_open and school.status == School.Status.ACTIVE
+    return school.registration_open and school.status == School.Status.ACTIVE and not school.trial_over
 
 
 def applications_of(school_id):

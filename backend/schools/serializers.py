@@ -15,7 +15,7 @@ from .models import School
 class SchoolSerializer(serializers.ModelSerializer):
     class Meta:
         model = School
-        fields = ["id", "product", "name", "email", "phone", "tin", "address", "barangay", "city", "province", "plan", "status", "slug", "registration_open", "enrollment_year", "created_at"]
+        fields = ["id", "product", "name", "email", "phone", "tin", "address", "barangay", "city", "province", "plan", "status", "slug", "registration_open", "enrollment_year", "created_at", "trial_ends_on", "upgrade_requested_at", "unseen"]
 
 
 class OwnSchoolUpdateSerializer(serializers.Serializer):

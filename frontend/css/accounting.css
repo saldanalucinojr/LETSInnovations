@@ -42,6 +42,14 @@ html[data-theme="dark"] {
 .acc-nav svg { grid-row: span 2; }
 .acc-nav strong { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
 .acc-nav span { color: #b5d9d0; font-size: .88rem; }
+.acc-nav a.locked:not([aria-current]) { opacity: .6; }
+.acc-nav strong svg { flex: none; }
+.plan-note { display: flex; justify-content: space-between; align-items: center; gap: .6rem 1rem; flex-wrap: wrap; margin-bottom: 1rem; padding: .7rem 1.1rem; border: 1px solid var(--edge); border-radius: 16px; background: var(--surface); }
+.plan-note[hidden] { display: none; }
+.plan-note.over { border: 2px solid var(--coral); }
+.plan-note p { margin: 0; font-weight: 600; }
+.lock-page { display: grid; justify-items: center; gap: .8rem; padding-block: 2.5rem; text-align: center; }
+.lock-page h2, .lock-page p { margin: 0; }
 .acc-nav a:hover { background: rgba(255, 255, 255, .1); }
 .acc-nav a[aria-current] { background: var(--mint); color: var(--mint-ink); }
 .acc-nav a[aria-current] span { color: inherit; }

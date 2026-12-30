@@ -1,4 +1,4 @@
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 
 from . import roles
 
@@ -48,6 +48,19 @@ IsTeacher = _school_role(roles.TEACHER, "a teacher")
 IsRegistrar = _school_role(roles.REGISTRAR, "a registrar")
 
 
+def _locked_by_plan(school, request, view):
+    """Why a school on Trial may not do this, or None. A view says what a Trial gets with `trial`: "all", "read" (look only),
+    "always" (even after the Trial ends), and nothing at all means the page is locked."""
+    allowed = getattr(view, "trial", None)
+    if not school.limited or allowed == "always":
+        return None
+    if allowed is None or (allowed == "read" and request.method not in SAFE_METHODS):
+        return "This needs the Standard plan."
+    if school.trial_over and request.method not in SAFE_METHODS:
+        return "Your Trial has ended. You can view your records, but not change them. Ask for the Standard plan."
+    return None
+
+
 def _accounting_role(who, *names):
     """The role alone is not enough: the client itself must be registered for the Accounting System."""
 
@@ -56,8 +69,13 @@ def _accounting_role(who, *names):
 
         def has_permission(self, request, view):
             user = request.user
-            return bool(user and user.is_authenticated and user.is_active and not user.is_superuser and user.school_id
-                        and user.school.product == "Accounting" and user.groups.filter(name__in=names).exists())
+            if not (user and user.is_authenticated and user.is_active and not user.is_superuser and user.school_id
+                    and user.school.product == "Accounting" and user.groups.filter(name__in=names).exists()):
+                return False
+            if locked := _locked_by_plan(user.school, request, view):
+                self.message = locked
+                return False
+            return True
 
     return _Permission
 

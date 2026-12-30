@@ -7,7 +7,7 @@ const EVERY = 15000;
 /** open(id): show that one. open(): show the whole list. load() gives {count, latest: [{id, name, grade, transaction_no, created_at}]};
     a line, if an item has one, is shown in place of the grade and number.
     Returns refresh(), for right after a decision. */
-export function startBell({ open, word = "application", load = () => api("GET", "/applications/pending/") }) {
+export function startBell({ open, word = "application", waiting = (n) => `${plural(n, word)} waiting for approval`, load = () => api("GET", "/applications/pending/") }) {
   const bell = document.getElementById("bell");
   const badge = el("span", { class: "bell-count", "aria-hidden": "true", hidden: true });
   const list = el("ul");
@@ -32,7 +32,7 @@ export function startBell({ open, word = "application", load = () => api("GET", 
     badge.hidden = !count;
     badge.textContent = count > 99 ? "99+" : String(count);
     bell.setAttribute("aria-label", count ? `Notifications, ${plural(count, `pending ${word}`)}` : "Notifications");
-    note.textContent = count ? `${plural(count, word)} waiting for approval` : `No new ${word}s`;
+    note.textContent = count ? waiting(count) : `No new ${word}s`;
     list.replaceChildren(...latest.map((a) => el("li", {}, el("button", { type: "button", onclick: choose(a.id) },
       el("strong", {}, a.name), el("span", {}, a.line ?? `${a.grade}, no. ${a.transaction_no}`), el("time", { datetime: a.created_at }, ago(Date.parse(a.created_at)))))));
   }

@@ -318,8 +318,11 @@ class SignupView(APIView):
     def post(self, request):
         serializer = SignupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        services.request_signup(**serializer.validated_data)
-        return Response({"detail": "Request sent."}, status=status.HTTP_201_CREATED)
+        try:
+            active = services.register_client(**serializer.validated_data)
+        except (services.EmailTaken, services.SchoolTaken):
+            return Response({"detail": "That username or school was just taken. Choose another."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"detail": "Account ready." if active else "Request sent.", "active": active}, status=status.HTTP_201_CREATED)
 
 
 class SignupRequestListView(APIView):

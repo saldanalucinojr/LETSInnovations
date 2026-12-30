@@ -146,7 +146,7 @@ $("signup-form").addEventListener("submit", async (e) => {
   }
   if (step < 2) return openStep(step + 1);
   say.className = "status ok";
-  say.textContent = "Sending your application…";
+  say.textContent = accounting() ? "Creating your account…" : "Sending your application…";
   try {
     await api("POST", "/auth/signup/", { product, first_name: $("su-first").value.trim(), middle_name: $("su-middle").value.trim(), last_name: $("su-last").value.trim(), school_name: $("su-school").value.trim(), school_email: $("su-school-email").value.trim(), school_phone: $("su-phone").value.trim(), school_tin: $("su-tin").value.trim(), school_address: $("su-address").value.trim(), school_barangay: $("su-barangay").value.trim(), school_city: $("su-city").value.trim(), school_province: $("su-province").value.trim(), email: $("su-email").value.trim(), password: $("su-password").value });
     $("signup-form").hidden = $("signup-intro").hidden = true;

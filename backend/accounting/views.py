@@ -89,6 +89,8 @@ class OfficeView(APIView):
 
 
 class SummaryView(OfficeView):
+    trial = "all"
+
     @extend_schema(responses=SummarySerializer)
     def get(self, request):
         return Response(SummarySerializer(selectors.summary(request.user.school_id)).data)
@@ -104,6 +106,8 @@ class AdminWritesView(APIView):
 class BusinessView(AdminWritesView):
     """The school itself, as printed on its papers."""
 
+    trial = "read"
+
     @extend_schema(responses=BusinessSerializer)
     def get(self, request):
         return Response(BusinessSerializer(request.user.school).data)
@@ -118,8 +122,21 @@ class BusinessLogoView(AdminWritesView, LogoView):
     """The same logo as in the school system. It has its own address because these log ins open /accounting/ only.
     A student, another payer and an employee see it too."""
 
+    trial = "read"
+
     def get_permissions(self):
         return [(IsAccountingUser | IsPayer | IsEmployee)()] if self.request.method in SAFE_METHODS else super().get_permissions()
+
+
+class UpgradeRequestView(APIView):
+    """A school on Trial asks for the Standard plan. Allowed after the Trial has ended too."""
+
+    permission_classes = [IsAccountingUser]
+    trial = "always"
+
+    @extend_schema(request=None, responses=BusinessSerializer)
+    def post(self, request):
+        return Response(BusinessSerializer(school_services.request_upgrade(actor=request.user, school=request.user.school)).data)
 
 
 class ReportView(OfficeView):
@@ -132,6 +149,8 @@ class ReportView(OfficeView):
 
 
 class CustomerListView(OfficeView):
+    trial = "all"
+
     @extend_schema(parameters=[OpenApiParameter("removed", bool, description="1 lists those the office removed instead.")], responses=CustomerAccountSerializer(many=True))
     def get(self, request):
         listed = selectors.removed_customers_of if request.query_params.get("removed") == "1" else selectors.customers_of
@@ -146,6 +165,8 @@ class CustomerListView(OfficeView):
 
 
 class CustomerLoginView(OfficeView):
+    trial = "all"
+
     @extend_schema(request=None, responses=LoginSerializer)
     def post(self, request, pk):
         """Gives a student or other payer their log in, or a new password when they already have one."""
@@ -157,6 +178,8 @@ class CustomerLoginView(OfficeView):
 class OwnAccountView(APIView):
     """The one page of a student or other payer. It takes no id: the record is the one tied to their log in."""
 
+    trial = "read"
+
     permission_classes = [IsPayer]
 
     @extend_schema(responses=OwnAccountSerializer)
@@ -165,6 +188,8 @@ class OwnAccountView(APIView):
 
 
 class StudentImportView(OfficeView):
+    trial = "all"
+
     @extend_schema(request=inline_serializer("StudentImport", {"students": StudentRowSerializer(many=True)}), responses=ImportResultSerializer)
     def post(self, request):
         """All or nothing. When a line is wrong the answer is 400 with problems: [{row, text}], row counted from 0."""
@@ -208,6 +233,8 @@ class RegisterView(APIView):
 class RegistrationLinkView(AdminWritesView):
     """The school's own link. Only the accounting admin opens or closes the form."""
 
+    trial = "all"
+
     @extend_schema(responses=RegistrationLinkSerializer)
     def get(self, request):
         return Response(RegistrationLinkSerializer(request.user.school).data)
@@ -219,12 +246,16 @@ class RegistrationLinkView(AdminWritesView):
 
 
 class RegistrationListView(OfficeView):
+    trial = "all"
+
     @extend_schema(responses=RegistrationSerializer(many=True))
     def get(self, request):
         return Response(RegistrationSerializer(selectors.registrations_of(request.user.school_id), many=True).data)
 
 
 class RegistrationApproveView(OfficeView):
+    trial = "all"
+
     @extend_schema(request=RegistrationApproveSerializer, responses={201: CustomerSerializer})
     def post(self, request, pk):
         student = _apply(services.approve_registration, request.user, pk, **_valid(RegistrationApproveSerializer, request.data))
@@ -232,6 +263,8 @@ class RegistrationApproveView(OfficeView):
 
 
 class RegistrationRemoveView(OfficeView):
+    trial = "all"
+
     @extend_schema(request=None, responses={204: None})
     def post(self, request, pk):
         _apply(services.remove_registration, request.user, pk)
@@ -239,6 +272,8 @@ class RegistrationRemoveView(OfficeView):
 
 
 class CustomerDetailView(OfficeView):
+    trial = "all"
+
     @extend_schema(request=CustomerSerializer, responses=CustomerSerializer)
     def patch(self, request, pk):
         customer = selectors.get_or_404(selectors.customers_of(request.user.school_id), pk)
@@ -252,6 +287,8 @@ class CustomerDetailView(OfficeView):
 
 
 class CustomerRestoreView(OfficeView):
+    trial = "all"
+
     @extend_schema(request=None, responses=CustomerSerializer)
     def post(self, request, pk):
         customer = selectors.get_or_404(selectors.removed_customers_of(request.user.school_id), pk)
@@ -279,6 +316,8 @@ class SupplierDetailView(OfficeView):
 
 
 class SupplyListView(OfficeView):
+    trial = "read"
+
     @extend_schema(responses=SupplySerializer(many=True))
     def get(self, request):
         return Response(SupplySerializer(selectors.supplies_of(request.user.school_id), many=True).data)
@@ -312,6 +351,8 @@ class SupplyStockView(OfficeView):
 
 
 class InvoiceListView(OfficeView):
+    trial = "read"
+
     @extend_schema(parameters=[InvoiceFilterSerializer], responses=InvoiceSerializer(many=True))
     def get(self, request):
         invoices = selectors.invoices_of(request.user.school_id)
@@ -335,6 +376,8 @@ class InvoiceVoidView(OfficeView):
 
 
 class ReceiptListView(OfficeView):
+    trial = "all"
+
     @extend_schema(parameters=[PeriodSerializer], responses=ReceiptSerializer(many=True))
     def get(self, request):
         period = _valid(PeriodSerializer, request.query_params)
@@ -351,6 +394,8 @@ class ReceiptListView(OfficeView):
 
 
 class ReceiptVoidView(OfficeView):
+    trial = "all"
+
     @extend_schema(request=ReceiptVoidSerializer, responses=ReceiptSerializer)
     def post(self, request, pk):
         receipts = selectors.receipts_of(request.user.school_id)
@@ -396,6 +441,7 @@ class ExpensePaymentVoidView(OfficeView):
 
 # ---------- the accounting admin only ----------
 class StaffListView(APIView):
+    trial = "all"
     permission_classes = [IsAccountingAdmin]
 
     @extend_schema(responses=SchoolUserSerializer(many=True))
@@ -414,6 +460,8 @@ class StaffListView(APIView):
 class StaffDetailView(APIView):
     """No delete: receipts keep the name of who made them. Someone who left is suspended."""
 
+    trial = "all"
+
     permission_classes = [IsAccountingAdmin]
 
     @extend_schema(request=StaffWriteSerializer, responses=SchoolUserSerializer)
@@ -426,6 +474,7 @@ class StaffDetailView(APIView):
 
 
 class StaffPasswordView(APIView):
+    trial = "all"
     permission_classes = [IsAccountingAdmin]
 
     @extend_schema(request=PasswordSerializer, responses={204: None})
@@ -437,6 +486,7 @@ class StaffPasswordView(APIView):
 
 
 class ActivityView(APIView):
+    trial = "read"
     permission_classes = [IsAccountingAdmin]
 
     @extend_schema(responses=AuditEventSerializer(many=True))

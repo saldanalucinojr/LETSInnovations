@@ -1,5 +1,5 @@
 // Super admin dashboard. All data comes from /api/v1/; the API decides who may see it, this page only shows what it is given.
-import { ZONE, now } from "./time.js";
+import { ZONE, now, today } from "./time.js";
 import { api, ApiError } from "./api.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
@@ -143,6 +143,12 @@ function renderRequests() {
         el("button", { class: "btn btn-sm btn-outline", type: "button", "aria-label": `Deny ${r.school_name}`, onclick: () => denyRequest(r) }, "Deny")))));
 }
 
+// Only the Accounting System's Trial ends.
+function planText(s) {
+  if (s.plan !== "Trial" || !s.trial_ends_on) return s.plan;
+  return s.trial_ends_on < today() ? "Trial ended" : `Trial until ${new Date(`${s.trial_ends_on}T00:00`).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}`;
+}
+
 function renderSchools() {
   renderRequests();
   const q = $("sch-q").value.trim().toLowerCase();
@@ -151,9 +157,9 @@ function renderSchools() {
   $("sch-rows").replaceChildren(...rows.map((s) => {
     const admin = adminOf(s.id);
     const susp = s.status === "Suspended";
-    return el("tr", {},
-      el("td", {}, el("span", { class: "u-name" }, s.name, productTag(s)), el("span", { class: "u-email" }, [s.email, s.phone].filter(Boolean).join(", ") || "No contact details")),
-      el("td", { "data-label": "Plan" }, s.plan),
+    return el("tr", { id: `school-${s.id}`, tabindex: "-1" },
+      el("td", {}, el("span", { class: "u-name" }, s.name, productTag(s), s.unseen ? el("span", { class: "tag" }, "New") : ""), el("span", { class: "u-email" }, [s.email, s.phone].filter(Boolean).join(", ") || "No contact details")),
+      el("td", { "data-label": "Plan" }, planText(s), s.upgrade_requested_at ? el("span", { class: "tag" }, "Asks for Standard") : ""),
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
       el("td", { class: "num", "data-label": "Users" }, String(usersOf(s.id).length)),
       el("td", { "data-label": "Admin" }, admin ? admin.email : "None yet"),
@@ -470,20 +476,36 @@ async function resetPassword(u) {
 let refreshBell = () => {};
 /** New clients of both systems. What the bell finds also shows on the page that is open. */
 const bell = () => startBell({
+  word: "notice",
+  waiting: (n) => `${plural(n, "notice")} for you`,
   load: async () => {
-    const found = (await api("GET", "/signup-requests/")).map(asRequest), ids = (list) => list.map((r) => r.id).join();
-    if (ids(found) !== ids(state.requests)) {
+    const [requests, schools] = await Promise.all([api("GET", "/signup-requests/"), api("GET", "/schools/")]);
+    const found = requests.map(asRequest), watch = (reqs, list) => JSON.stringify([reqs.map((r) => r.id), list.map((s) => [s.id, s.plan, s.status, s.unseen, s.upgrade_requested_at])]);
+    if (watch(found, schools) !== watch(state.requests, state.schools)) {
+      const newSchool = schools.some((s) => !school(s.id));
       state.requests = found;
+      state.schools = schools;
+      if (newSchool) await loadAll(); // its admin too
       if (current === "dashboard") renderDashboard();
-      if (current === "schools") renderRequests();
+      if (current === "schools") renderSchools();
     }
-    return { count: found.length, latest: found.slice(-5).reverse().map((r) => ({ id: r.id, name: r.school_name, line: SYSTEM[r.product], created_at: r.created_at })) };
+    const items = [
+      ...found.map((r) => ({ id: r.id, name: r.school_name, line: SYSTEM[r.product], created_at: r.created_at })),
+      ...schools.filter((s) => s.unseen).map((s) => ({ id: `school-${s.id}`, name: s.name, line: "New Trial, Accounting System", created_at: s.created_at })),
+      ...schools.filter((s) => s.upgrade_requested_at).map((s) => ({ id: `school-${s.id}`, name: s.name, line: "Asks for the Standard plan", created_at: s.upgrade_requested_at })),
+    ].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+    return { count: items.length, latest: items.slice(0, 5) };
   },
-  open: (id) => {
+  open: async (id) => {
     if (current !== "schools") { history.pushState(null, "", "#schools"); show("schools"); }
-    const card = $(id ? `req-${id}` : "requests");
+    const aSchool = String(id).startsWith("school-");
+    const card = $(!id ? "requests" : aSchool ? id : `req-${id}`);
     card?.scrollIntoView({ block: "center" });
     if (id) card?.focus({ preventScroll: true });
+    if (state.schools.some((s) => s.unseen) && (!id || aSchool)) {
+      await commit(() => api("POST", "/schools/seen/"), actionFailed); // the rows keep their place
+      refreshBell();
+    }
   },
 });
 async function approveRequest(r) {

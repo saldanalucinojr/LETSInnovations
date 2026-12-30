@@ -15,6 +15,17 @@ from . import selectors, services
 from .serializers import LogoSerializer, SchoolCreateSerializer, SchoolSerializer, SchoolUpdateSerializer
 
 
+class SchoolsSeenView(APIView):
+    """The super admin has looked at the schools that registered by themselves."""
+
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(request=None, responses={204: None})
+    def post(self, request):
+        services.mark_seen()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class SchoolListCreateView(APIView):
     permission_classes = [IsSuperAdmin]
 

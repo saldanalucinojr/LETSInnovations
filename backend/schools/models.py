@@ -1,5 +1,6 @@
 from django.db import models
 from django.db.models.functions import Lower
+from django.utils import timezone
 from django.utils.text import slugify
 
 
@@ -29,6 +30,9 @@ class School(models.Model):
     province = models.CharField(max_length=100, blank=True, default="")
     plan = models.CharField(max_length=20, choices=Plan.choices, default=Plan.TRIAL)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
+    trial_ends_on = models.DateField(null=True, blank=True)  # Accounting System only: the last day a Trial records anything
+    upgrade_requested_at = models.DateTimeField(null=True, blank=True)  # the school asked for the Standard plan
+    unseen = models.BooleanField(default=False, db_default=False)  # registered by themselves; the super admin has not looked yet
     last_receipt_no = models.PositiveIntegerField(default=0)  # per-school receipt counter, bumped under a row lock
     slug = models.SlugField(max_length=80, unique=True, editable=False)  # names the school in its registration link; never changes, so printed links keep working
     registration_open = models.BooleanField(default=False)  # the public student registration form
@@ -36,6 +40,23 @@ class School(models.Model):
     # The school year registration is for, such as 2027-2028. Blank means the current school year.
     enrollment_year = models.CharField(max_length=9, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
+
+    TRIAL_DAYS = 30
+
+    @property
+    def limited(self):
+        """On a Trial of the Accounting System: some pages are locked. The School Information System has no such limit."""
+        return self.product == self.Product.ACCOUNTING and self.plan == self.Plan.TRIAL
+
+    @property
+    def trial_over(self):
+        return self.limited and self.trial_ends_on is not None and timezone.localdate() > self.trial_ends_on
+
+    @property
+    def trial_days_left(self):
+        if not self.limited or self.trial_ends_on is None:
+            return None
+        return max((self.trial_ends_on - timezone.localdate()).days, 0)
 
     class Meta:
         ordering = ["id"]

@@ -440,6 +440,14 @@ class BusinessSerializer(serializers.Serializer):
     barangay = serializers.CharField()
     city = serializers.CharField()
     province = serializers.CharField()
+    plan = serializers.CharField()
+    limited = serializers.BooleanField()  # on Trial: the office sees locked pages
+    trial_days_left = serializers.IntegerField(allow_null=True)
+    trial_over = serializers.BooleanField()
+    upgrade_requested = serializers.SerializerMethodField()
+
+    def get_upgrade_requested(self, s) -> bool:
+        return s.upgrade_requested_at is not None
 
     def get_address(self, s) -> str:
         return ", ".join(filter(None, (s.address, s.barangay, s.city, s.province)))

@@ -6,6 +6,7 @@ urlpatterns = [
     path("accounting/summary/", views.SummaryView.as_view()),
     path("accounting/business/", views.BusinessView.as_view()),
     path("accounting/logo/", views.BusinessLogoView.as_view()),
+    path("accounting/upgrade-request/", views.UpgradeRequestView.as_view()),
     path("accounting/report/", views.ReportView.as_view()),
     path("accounting/activity/", views.ActivityView.as_view()),
     path("accounting/staff/", views.StaffListView.as_view()),

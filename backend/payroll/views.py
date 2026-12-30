@@ -30,6 +30,8 @@ from .serializers import (
 
 
 class EmployeeListView(OfficeView):
+    trial = "all"
+
     @extend_schema(parameters=[OpenApiParameter("removed", bool, description="1 lists those the office removed instead.")], responses=EmployeeListSerializer(many=True))
     def get(self, request):
         listed = selectors.removed_employees_of if request.query_params.get("removed") == "1" else selectors.employees_of
@@ -45,6 +47,8 @@ class EmployeeListView(OfficeView):
 
 
 class EmployeeDetailView(OfficeView):
+    trial = "all"
+
     @extend_schema(request=PayrollEmployeeSerializer, responses=PayrollEmployeeSerializer)
     def patch(self, request, pk):
         employee = get_or_404(selectors.employees_of(request.user.school_id), pk)
@@ -58,6 +62,8 @@ class EmployeeDetailView(OfficeView):
 
 
 class EmployeeRestoreView(OfficeView):
+    trial = "all"
+
     @extend_schema(request=None, responses=PayrollEmployeeSerializer)
     def post(self, request, pk):
         employee = get_or_404(selectors.removed_employees_of(request.user.school_id), pk)
@@ -65,6 +71,8 @@ class EmployeeRestoreView(OfficeView):
 
 
 class EmployeeLoginView(OfficeView):
+    trial = "all"
+
     @extend_schema(request=EmployeeLoginSerializer, responses={204: None})
     def post(self, request, pk):
         """Gives an employee their log in, or a new username and password when they already have one."""
@@ -101,6 +109,8 @@ class RegisterEmployeeView(APIView):
 class EmployeeLinkView(AdminWritesView):
     """The school's own link for employees. Only the accounting admin opens or closes the form."""
 
+    trial = "all"
+
     @extend_schema(responses=EmployeeLinkSerializer)
     def get(self, request):
         return Response(EmployeeLinkSerializer(request.user.school).data)
@@ -112,12 +122,16 @@ class EmployeeLinkView(AdminWritesView):
 
 
 class EmployeeRegistrationListView(OfficeView):
+    trial = "all"
+
     @extend_schema(responses=EmployeeRegistrationSerializer(many=True))
     def get(self, request):
         return Response(EmployeeRegistrationSerializer(selectors.registrations_of(request.user.school_id), many=True).data)
 
 
 class EmployeeRegistrationApproveView(OfficeView):
+    trial = "all"
+
     @extend_schema(request=EmployeeCreateSerializer, responses={201: PayrollEmployeeSerializer})
     def post(self, request, pk):
         data = _valid(EmployeeCreateSerializer, request.data)
@@ -128,6 +142,8 @@ class EmployeeRegistrationApproveView(OfficeView):
 
 
 class EmployeeRegistrationRemoveView(OfficeView):
+    trial = "all"
+
     @extend_schema(request=None, responses={204: None})
     def post(self, request, pk):
         _apply(services.remove_registration, request.user, pk)
@@ -215,6 +231,8 @@ class PayrollVoidView(PayrollView):
 
 class OwnPayslipsView(APIView):
     """The one page of an employee. It takes no id: the record is the one tied to their log in."""
+
+    trial = "read"
 
     permission_classes = [IsEmployee]
 

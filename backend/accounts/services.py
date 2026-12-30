@@ -186,6 +186,21 @@ def signup_waiting(email, password):
 
 
 @transaction.atomic
+def register_client(**data):
+    """An Accounting System client starts its Trial at once; a school for the School Information System waits for approval.
+    True when they can log in now."""
+    from schools.models import School
+
+    signup = request_signup(**data)
+    if signup.product != School.Product.ACCOUNTING:
+        return False
+    school = approve_signup(actor=None, signup=signup).school
+    school.unseen = True
+    school.save(update_fields=["unseen"])
+    return True
+
+
+@transaction.atomic
 def approve_signup(*, actor, signup):
     """Make the school (Trial plan) and its first user, then drop the request."""
     from schools import services as school_services
@@ -205,7 +220,7 @@ def approve_signup(*, actor, signup):
     user.save()
     role = roles.PRODUCT_ADMIN[signup.product]
     _set_role(user, role)
-    record_event(actor, f"{user.name} was approved as {role} of {school.name}", school)
+    record_event(actor or user, f"{user.name} was approved as {role} of {school.name}" if actor else f"{user.name} registered {school.name} on a {School.TRIAL_DAYS}-day Trial", school)
     signup.delete()
     return user
 

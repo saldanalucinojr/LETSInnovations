@@ -604,10 +604,11 @@ class ProductSeparationTests(ApiTestCase):
         sign_in_as(self.client, self.super_admin)
         return self.client.post(f"/api/v1/signup-requests/{SignupRequest.objects.get().pk}/approve/")
 
-    def test_an_accounting_application_becomes_an_accounting_admin(self):
-        self.assertEqual(self.apply(product="Accounting", school_name="Lim Trading").status_code, 201)
-        self.assertEqual(self.approve().json()["role"], "Accounting admin")
-        self.assertEqual(School.objects.get(name="Lim Trading").product, "Accounting")
+    def test_an_accounting_client_logs_in_at_once_on_a_30_day_trial(self):
+        r = self.apply(product="Accounting", school_name="Lim Trading")
+        self.assertEqual((r.status_code, r.json()["active"], SignupRequest.objects.count()), (201, True, 0))
+        school = School.objects.get(name="Lim Trading")
+        self.assertEqual((school.product, school.plan, school.trial_days_left, school.unseen), ("Accounting", "Trial", 30, True))
         r = APIClient().post("/api/v1/auth/login/", {"email": SignupTests.body["email"], "password": SignupTests.body["password"]}, format="json")
         self.assertEqual((r.status_code, r.json()["role"]), (200, "Accounting admin"))
 
@@ -620,7 +621,6 @@ class ProductSeparationTests(ApiTestCase):
         self.assertEqual(self.apply(product="Accounting", school_name="School A").status_code, 201)
         r = self.apply(product="Accounting", school_name="corner shop", email="second@shop.example")
         self.assertIn("accounting admin", r.json()["school_name"][0])
-        self.assertEqual(self.approve().status_code, 200)
         self.assertEqual(School.objects.filter(name="School A").count(), 2)
 
     def test_accounting_users_cannot_reach_any_school_endpoint(self):
