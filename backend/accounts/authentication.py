@@ -3,10 +3,13 @@ from rest_framework import exceptions
 from rest_framework.authentication import CSRFCheck
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
+from schools.models import School
+
 from . import services
 
 
 ALLOWED_BEFORE_PASSWORD_CHANGE = {"/api/v1/auth/me/", "/api/v1/auth/password/change/", "/api/v1/auth/csrf/"}
+ACCOUNTING_PATHS = ("/api/v1/auth/", "/api/v1/accounting/")
 
 
 class CookieJWTAuthentication(JWTAuthentication):
@@ -27,6 +30,9 @@ class CookieJWTAuthentication(JWTAuthentication):
             raise exceptions.PermissionDenied(
                 {"detail": "Choose your own password before you continue.", "code": "password_change_required"}
             )
+        # The Accounting System is a separate product: its users never reach the school API, whatever their role says.
+        if user.school_id and user.school.product != School.Product.SIS and not request.path.startswith(ACCOUNTING_PATHS):
+            raise exceptions.PermissionDenied("This account is for the Accounting System only.")
         return user, validated
 
     @staticmethod

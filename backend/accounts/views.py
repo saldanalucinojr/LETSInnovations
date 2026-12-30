@@ -167,7 +167,7 @@ class SchoolUserDetailView(APIView):
     @extend_schema(request=SchoolUserWriteSerializer, responses=SchoolUserSerializer)
     def patch(self, request, pk):
         user = selectors.get_school_user_or_404(pk)
-        serializer = SchoolUserWriteSerializer(data=request.data, partial=True, context={"user_id": user.pk})
+        serializer = SchoolUserWriteSerializer(data=request.data, partial=True, context={"user_id": user.pk, "user": user})
         serializer.is_valid(raise_exception=True)
         services.update_school_user(actor=request.user, user=user, data=serializer.validated_data)
         return Response(SchoolUserSerializer(selectors.get_school_user_or_404(pk)).data)

@@ -12,4 +12,5 @@ urlpatterns = [
     path("api/v1/", include("chat.urls")),
     path("api/v1/", include("files.urls")),
     path("api/v1/", include("enrollment.urls")),
+    path("api/v1/", include("accounting.urls")),
 ]

@@ -124,9 +124,10 @@ class EmployeeDetails(models.Model):
 
 
 class SignupRequest(models.Model):
-    """A new school applying to become a client; the applicant becomes its school admin. It is not a User, so it cannot log in.
+    """A new school or business applying to become a client; the applicant becomes its school admin or business owner. It is not a User, so it cannot log in.
     The super admin approves it (a User is made) or denies it (the row is deleted). Old requests are deleted too."""
 
+    product = models.CharField(max_length=20, choices=School.Product.choices, default=School.Product.SIS)
     name = models.CharField(max_length=150)
     first_name = models.CharField(max_length=70, blank=True, default="")
     middle_name = models.CharField(max_length=70, blank=True, default="")

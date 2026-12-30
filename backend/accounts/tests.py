@@ -8,7 +8,7 @@ from rest_framework.test import APIClient, APITestCase
 
 from accounts import services
 from accounts.models import AuditEvent, SignupRequest, User
-from accounts.roles import ROLE_NAMES
+from accounts.roles import PRODUCT_ROLES, ROLE_NAMES
 from accounts.serializers import is_ph_landline
 from schools.models import School
 
@@ -157,7 +157,7 @@ class AccessControlTests(ApiTestCase):
             self.assertEqual(self.client.get(url).status_code, 200, url)
 
     def test_roles_come_from_the_database(self):
-        self.assertEqual(sorted(Group.objects.values_list("name", flat=True)), sorted(ROLE_NAMES))
+        self.assertEqual(sorted(Group.objects.values_list("name", flat=True)), sorted(sum(PRODUCT_ROLES.values(), [])))
 
 
 class DashboardApiTests(ApiTestCase):
@@ -587,6 +587,73 @@ def _routes(patterns, prefix=""):
 def _api_paths():
     """Every route under /api/v1/, with path converters filled in."""
     return [f"/{r}" for r in _routes(get_resolver().url_patterns) if r.startswith("api/v1/")]
+
+
+class ProductSeparationTests(ApiTestCase):
+    """A client registers for one product, and its users never get into the other."""
+
+    def setUp(self):
+        super().setUp()
+        self.shop = School.objects.create(name="Corner Shop", product=School.Product.ACCOUNTING)
+        self.owner = make_user("owner@shop.example", self.shop, "Business owner")
+
+    def apply(self, **change):
+        return self.client.post(SignupTests.signup, {**SignupTests.body, **change}, format="json")
+
+    def approve(self):
+        sign_in_as(self.client, self.super_admin)
+        return self.client.post(f"/api/v1/signup-requests/{SignupRequest.objects.get().pk}/approve/")
+
+    def test_an_accounting_application_becomes_a_business_owner(self):
+        self.assertEqual(self.apply(product="Accounting", school_name="Lim Trading").status_code, 201)
+        self.assertEqual(self.approve().json()["role"], "Business owner")
+        self.assertEqual(School.objects.get(name="Lim Trading").product, "Accounting")
+        r = APIClient().post("/api/v1/auth/login/", {"email": SignupTests.body["email"], "password": SignupTests.body["password"]}, format="json")
+        self.assertEqual((r.status_code, r.json()["role"]), (200, "Business owner"))
+
+    def test_an_application_without_a_product_is_for_the_school_system(self):
+        self.assertEqual(self.apply().status_code, 201)
+        self.assertEqual(self.approve().json()["role"], "School admin")
+        self.assertEqual(self.apply(product="Payroll", email="x@y.example").status_code, 400)
+
+    def test_the_same_name_may_register_once_for_each_product(self):
+        self.assertEqual(self.apply(product="Accounting", school_name="School A").status_code, 201)
+        r = self.apply(product="Accounting", school_name="corner shop", email="second@shop.example")
+        self.assertIn("business owner", r.json()["school_name"][0])
+        self.assertEqual(self.approve().status_code, 200)
+        self.assertEqual(School.objects.filter(name="School A").count(), 2)
+
+    def test_accounting_users_cannot_reach_any_school_endpoint(self):
+        self.owner.groups.add(*Group.objects.filter(name__in=ROLE_NAMES))  # not even with school roles added by mistake
+        sign_in_as(self.client, self.owner)
+        self.assertEqual(self.client.get("/api/v1/auth/me/").status_code, 200)
+        for pattern in get_resolver().url_patterns[1:]:
+            for url in getattr(pattern, "url_patterns", []):
+                route = str(url.pattern)
+                if route.startswith(("auth/", "enroll/", "accounting/")) or "<" in route:
+                    continue
+                self.assertEqual(self.client.get(f"/api/v1/{route}").status_code, 403, route)
+
+    def test_a_role_of_the_other_product_opens_nothing(self):
+        crossed = [make_user("x@a.example", self.school_a, "Business owner"), make_user("x@shop.example", self.shop, "School admin")]
+        for user in crossed:
+            r = APIClient().post("/api/v1/auth/login/", {"email": user.email, "password": PASSWORD}, format="json")
+            self.assertEqual(r.status_code, 403, user.email)
+
+    def test_roles_cannot_cross_products(self):
+        sign_in_as(self.client, self.super_admin)
+        new = {"name": "New", "email": "new@shop.example", "school": self.shop.pk}
+        self.assertEqual(self.client.post("/api/v1/users/", {**new, "role": "School admin"}, format="json").status_code, 400)
+        self.assertEqual(self.client.post("/api/v1/users/", {**new, "role": "Business owner"}, format="json").status_code, 201)
+        for change in ({"role": "Business owner"}, {"school": self.shop.pk}):
+            self.assertEqual(self.client.patch(f"/api/v1/users/{self.admin_a.pk}/", change, format="json").status_code, 400, change)
+        sign_in_as(self.client, self.admin_a)
+        r = self.client.post("/api/v1/school/users/", {"first_name": "A", "last_name": "B", "email": "b@a.example", "role": "Finance officer"}, format="json")
+        self.assertIn("role", r.json())
+
+    def test_a_business_has_no_student_registration_page(self):
+        School.objects.filter(pk=self.shop.pk).update(registration_open=True)
+        self.assertEqual(self.client.get(f"/api/v1/enroll/{self.shop.slug}/").status_code, 404)
 
 
 class UrlAccessTests(ApiTestCase):

@@ -181,6 +181,8 @@ dialog p { margin: 0; }
 .setup-card .check { display: flex; align-items: center; gap: .5rem; font-weight: 400; }
 .setup-card input:not([type=checkbox]) { padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--white); }
 .setup-card .btn { justify-self: start; text-decoration: none; }
+.setup-facts { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1.2rem; margin: 0; }
+.setup-facts dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
 .setup-brand { margin: 0; font-weight: 600; color: var(--blue); }
 dialog input[readonly] { width: 100%; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
 dialog label { display: grid; gap: .3rem; }

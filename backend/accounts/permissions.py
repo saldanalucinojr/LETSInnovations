@@ -48,6 +48,25 @@ IsTeacher = _school_role(roles.TEACHER, "a teacher")
 IsRegistrar = _school_role(roles.REGISTRAR, "a registrar")
 
 
+def _accounting_role(who, *names):
+    """The role alone is not enough: the client itself must be registered for the Accounting System."""
+
+    class _Permission(BasePermission):
+        message = f"Only {who} can do this."
+
+        def has_permission(self, request, view):
+            user = request.user
+            return bool(user and user.is_authenticated and user.is_active and not user.is_superuser and user.school_id
+                        and user.school.product == "Accounting" and user.groups.filter(name__in=names).exists())
+
+    return _Permission
+
+
+IsBusinessOwner = _accounting_role("the business owner", roles.BUSINESS_OWNER)
+IsAccountingOffice = _accounting_role("the business owner or a finance officer", roles.BUSINESS_OWNER, roles.FINANCE_OFFICER)
+IsAccountingUser = _accounting_role("a user of the Accounting System", roles.BUSINESS_OWNER, *roles.ACCOUNTING_STAFF)
+
+
 class IsCashier(BasePermission):
     """An active Cashier who belongs to a school. Every cashier query is then filtered by that school."""
 

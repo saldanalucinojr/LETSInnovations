@@ -6,6 +6,10 @@ from django.utils.text import slugify
 class School(models.Model):
     """The tenant. Every tenant-owned model points here."""
 
+    class Product(models.TextChoices):
+        SIS = "SIS", "School Information System"
+        ACCOUNTING = "Accounting", "Accounting System"
+
     class Plan(models.TextChoices):
         TRIAL = "Trial"
         STANDARD = "Standard"
@@ -14,6 +18,7 @@ class School(models.Model):
         ACTIVE = "Active"
         SUSPENDED = "Suspended"
 
+    product = models.CharField(max_length=20, choices=Product.choices, default=Product.SIS)  # the one system its users may open; set at registration, never changed
     name = models.CharField(max_length=150)
     email = models.EmailField(max_length=254, blank=True, default="")  # the school's contact address; not a login
     phone = models.CharField(max_length=30, blank=True, default="")  # the school's telephone number
@@ -33,7 +38,7 @@ class School(models.Model):
 
     class Meta:
         ordering = ["id"]
-        constraints = [models.UniqueConstraint(Lower("name"), name="unique_school_name_ci")]
+        constraints = [models.UniqueConstraint(Lower("name"), "product", name="unique_school_name_per_product_ci")]
 
     def save(self, *args, **kwargs):
         if not self.slug:

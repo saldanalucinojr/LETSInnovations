@@ -9,7 +9,8 @@ import { bars, icon, pie, statCards } from "./charts.js";
 import { strength } from "./strength.js";
 import "./password-eye.js";
 
-const ROLES = ["School admin"];
+const ADMIN_ROLE = { SIS: "School admin", Accounting: "Business owner" }; // the first user of a client, by the system it registered for
+const ROLES = Object.values(ADMIN_ROLE);
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
   const n = document.createElement(tag);
@@ -55,7 +56,8 @@ async function loadAll() {
 const school = (id) => state.schools.find((s) => s.id === id);
 const effStatus = (u) => (school(u.schoolId)?.status === "Suspended" ? "Suspended" : u.status);
 const usersOf = (id) => state.users.filter((u) => u.schoolId === id);
-const adminOf = (id) => usersOf(id).find((u) => u.role === "School admin");
+const adminOf = (id) => usersOf(id).find((u) => ROLES.includes(u.role));
+const productTag = (x) => (x.product === "Accounting" ? el("span", { class: "tag" }, "Accounting") : "");
 
 function ago(ts) {
   if (ts == null) return "Never";
@@ -112,13 +114,13 @@ function renderDashboard() {
   const us = state.users;
   const active = us.filter((u) => effStatus(u) === "Active").length;
   statCards($("stats"), [
-    { icon: "school", tone: 1, label: "Schools", value: String(sc.length), caption: `${sc.filter((x) => x.status === "Active").length} active, ${sc.filter((x) => x.status === "Suspended").length} suspended` },
-    { icon: "users", tone: 2, label: "Users", value: String(us.length), caption: `${active} active across ${plural(sc.length, "school")}` },
-    { icon: "wallet", tone: 3, label: "Standard plan", value: String(sc.filter((x) => x.plan === "Standard").length), caption: `${plural(sc.filter((x) => x.plan === "Trial").length, "school")} on Trial` },
+    { icon: "school", tone: 1, label: "Schools and businesses", value: String(sc.length), caption: `${sc.filter((x) => x.status === "Active").length} active, ${sc.filter((x) => x.status === "Suspended").length} suspended` },
+    { icon: "users", tone: 2, label: "Users", value: String(us.length), caption: `${active} active across ${plural(sc.length, "client")}` },
+    { icon: "wallet", tone: 3, label: "Standard plan", value: String(sc.filter((x) => x.plan === "Standard").length), caption: `${plural(sc.filter((x) => x.plan === "Trial").length, "client")} on Trial` },
     { icon: "clipboard", tone: 4, label: "Applications", value: String(state.requests.length), caption: state.requests.length ? "Waiting for your answer" : "Nothing waiting" },
   ]);
   $("pending-note").hidden = !state.requests.length;
-  $("pending-text").textContent = `${plural(state.requests.length, "school")} applied and waiting for approval.`;
+  $("pending-text").textContent = `${plural(state.requests.length, "client")} applied and waiting for approval.`;
   bars($("chart-main"), sc.map((s) => ({ label: s.name, value: usersOf(s.id).length })), (n) => plural(n, "user"));
   pie($("chart-side"), ["Trial", "Standard"].map((p) => ({ label: p, value: sc.filter((s) => s.plan === p).length })));
   $("activity").replaceChildren(...state.log.slice(0, 6).map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, ago(e.t)))));
@@ -130,7 +132,7 @@ function renderRequests() {
   $("req-note").textContent = `${plural(list.length, "application")} waiting`;
   $("req-list").replaceChildren(...list.map((r) =>
     el("li", { class: "req" },
-      el("div", { class: "req-who" }, el("strong", {}, r.school_name), el("span", {}, r.school_email), el("span", {}, r.school_phone), r.school_tin ? el("span", {}, `TIN ${r.school_tin}`) : "", el("span", {}, [r.school_address, r.school_barangay, r.school_city, r.school_province].filter(Boolean).join(", "))),
+      el("div", { class: "req-who" }, el("strong", {}, r.school_name, productTag(r)), el("span", {}, r.school_email), el("span", {}, r.school_phone), r.school_tin ? el("span", {}, `TIN ${r.school_tin}`) : "", el("span", {}, [r.school_address, r.school_barangay, r.school_city, r.school_province].filter(Boolean).join(", "))),
       el("div", { class: "req-school" }, r.name, el("span", {}, r.email), r.similar_school ? el("span", { class: "tag" }, `Looks like ${r.similar_school}`) : ""),
       el("time", {}, ago(r.t)),
       el("div", { class: "row-actions" },
@@ -147,13 +149,13 @@ function renderSchools() {
     const admin = adminOf(s.id);
     const susp = s.status === "Suspended";
     return el("tr", {},
-      el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, [s.email, s.phone].filter(Boolean).join(", ") || "No contact details")),
+      el("td", {}, el("span", { class: "u-name" }, s.name, productTag(s)), el("span", { class: "u-email" }, [s.email, s.phone].filter(Boolean).join(", ") || "No contact details")),
       el("td", { "data-label": "Plan" }, s.plan),
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
       el("td", { class: "num", "data-label": "Users" }, String(usersOf(s.id).length)),
-      el("td", { "data-label": "School admin" }, admin ? admin.email : "None yet"),
+      el("td", { "data-label": "Admin" }, admin ? admin.email : "None yet"),
       el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
-        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Add school admin to ${s.name}`, onclick: () => openUserDialog(null, s.id) }, "Add admin"),
+        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Add ${ADMIN_ROLE[s.product].toLowerCase()} to ${s.name}`, onclick: () => openUserDialog(null, s.id) }, "Add admin"),
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Change plan for ${s.name}`, onclick: () => openPlan(s) }, "Change plan"),
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `${susp ? "Reactivate" : "Suspend"} ${s.name}`, onclick: () => toggleSchool(s) }, susp ? "Reactivate" : "Suspend"))));
   }));
@@ -210,6 +212,9 @@ function renderBilling() {
 const ROLE_INFO = [
   ["Super admin", "Adds and approves schools, adds School admins, resets passwords, changes plans and suspends schools. Sees every school.", "Yes"],
   ["School admin", "Adds the school's staff. Sees the school's students, payments and activity. Cannot see other schools.", "Yes"],
+  ["Business owner", "Runs the Accounting System for one business and adds its staff. Cannot open the School Information System.", "Yes"],
+  ["Finance officer", "Handles invoices, payments and expenses for one business. Does not add staff.", "Yes"],
+  ["Accounting cashier", "Takes payments for one business and prints receipts. Sees only their own receipts. Cannot void.", "Yes"],
   ["School Cashier", "Takes payments, prints and voids receipts for one school. Does not add students.", "Yes"],
   ["Registrar", "Registers walk-ins, approves registrations and edits student profiles for one school, but cannot set sections. Never sees payments.", "Yes"],
   ["Teacher", "Sees the school's students.", "Yes"],
@@ -257,11 +262,11 @@ function ask(title, text, ok) {
 let editingId = null;
 function openUserDialog(user, lockSchoolId = null) {
   editingId = user ? user.id : null;
-  $("user-title").textContent = user ? "Edit user" : "Add school admin";
-  $("user-submit").textContent = user ? "Save changes" : "Add school admin";
-  $("u-role-label").hidden = !user; // a new user here is always a school admin
-  $("u-school").replaceChildren(...state.schools.map((s) => el("option", { value: s.id }, s.name)));
-  $("u-role").replaceChildren(...ROLES.map((r) => el("option", {}, r)));
+  $("u-role-label").hidden = !user; // a new user here is always the school admin or business owner
+  // A user stays in the system their school or business registered for.
+  const product = user && school(user.schoolId).product;
+  $("u-school").replaceChildren(...state.schools.filter((s) => !user || s.product === product).map((s) => el("option", { value: s.id }, s.name)));
+  if (user) $("u-role").replaceChildren(...[...new Set([ADMIN_ROLE[product], user.role])].map((r) => el("option", {}, r)));
   $("u-name").value = user ? user.name : "";
   $("u-email").value = user ? user.email : "";
   $("u-school").value = String(user ? user.schoolId : lockSchoolId ?? state.schools[0].id);
@@ -269,11 +274,20 @@ function openUserDialog(user, lockSchoolId = null) {
   const locked = !user && lockSchoolId != null;
   $("u-school").disabled = locked;
   $("u-school-hint").hidden = !locked;
-  $("u-role").value = user ? user.role : "School admin";
+  if (user) $("u-role").value = user.role;
+  titleUserDialog();
   $("user-error").textContent = "";
   $("user-dialog").showModal();
   $("u-name").focus();
 }
+
+const newAdminRole = () => ADMIN_ROLE[school(Number($("u-school").value)).product];
+function titleUserDialog() {
+  const add = `Add ${newAdminRole().toLowerCase()}`;
+  $("user-title").textContent = editingId ? "Edit user" : add;
+  $("user-submit").textContent = editingId ? "Save changes" : add;
+}
+$("u-school").addEventListener("change", titleUserDialog);
 
 // Run an API change, then reload everything so the screen always shows what is saved in the database.
 async function commit(action, fail) {
@@ -295,7 +309,7 @@ $("user-form").addEventListener("submit", async (e) => {
   const name = $("u-name").value.trim();
   const email = $("u-email").value.trim();
   const schoolId = Number($("u-school").value);
-  const role = editingId ? $("u-role").value : "School admin";
+  const role = editingId ? $("u-role").value : newAdminRole();
   const err = $("user-error");
   if (!name) { err.textContent = "Enter the user’s full name."; $("u-name").focus(); return; }
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(email)) { err.textContent = "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."; $("u-email").focus(); return; }
@@ -449,7 +463,7 @@ async function resetPassword(u) {
 /* ---------- account requests ---------- */
 async function approveRequest(r) {
   const similar = r.similar_school ? ` Its name looks like ${r.similar_school}, which is already a client.` : "";
-  if (!(await ask(`Approve ${r.school_name}?`, `${r.school_name} is added on the Trial plan, and ${r.name} becomes its School admin. They log in right away with the password they chose.${similar}`, "Approve"))) return;
+  if (!(await ask(`Approve ${r.school_name}?`, `${r.school_name} is added on the Trial plan, and ${r.name} becomes its ${ADMIN_ROLE[r.product]}, for the ${r.product === "Accounting" ? "Accounting System" : "School Information System"} only. They log in right away with the password they chose.${similar}`, "Approve"))) return;
   if (await commit(() => api("POST", `/signup-requests/${r.id}/approve/`), actionFailed)) toast(`${r.school_name} approved.`);
 }
 async function denyRequest(r) {

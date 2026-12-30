@@ -9,19 +9,29 @@ const $ = (id) => document.getElementById(id);
 // Phones ignore Gmail's web compose link; mailto opens their mail app instead.
 if (matchMedia("(pointer: coarse)").matches) $("contact-mail").href = "mailto:saldanalucinojr@gmail.com";
 
-// ---- One window, two forms: Log in, or Register your school ----
+// ---- One window, two forms: Log in, or Register for one of the two systems ----
 const dialog = $("login");
 const status = $("login-status");
 const NO_SERVER = "Could not reach the server. Check your connection and try again.";
+// Both systems share the registration form. data-acc holds the accounting wording, data-for marks what only one of them shows.
+let product = "SIS";
+const accounting = () => product === "Accounting";
+function setProduct(name) {
+  product = name;
+  for (const n of dialog.querySelectorAll("[data-acc]")) { n.dataset.sis ??= n.textContent; n.textContent = accounting() ? n.dataset.acc : n.dataset.sis; }
+  for (const n of dialog.querySelectorAll("[data-acc-placeholder]")) { n.dataset.sisPlaceholder ??= n.placeholder; n.placeholder = accounting() ? n.dataset.accPlaceholder : n.dataset.sisPlaceholder; }
+  for (const n of dialog.querySelectorAll("[data-for]")) n.hidden = n.dataset.for !== product;
+  paintCard();
+}
 function showForm(name) {
   const registering = name === "signup";
   $("auth-ads").hidden = registering;
   $("auth-mine").hidden = !registering;
   $("panel-login").hidden = registering;
   $("panel-signup").hidden = !registering;
-  dialog.setAttribute("aria-label", registering ? "Register your school" : "Log in");
+  dialog.setAttribute("aria-label", !registering ? "Log in" : accounting() ? "Register your business" : "Register your school");
 }
-document.querySelectorAll("[data-open-login]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); showForm(b.dataset.openLogin || "login"); dialog.showModal(); }));
+document.querySelectorAll("[data-open-login]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); setProduct(b.dataset.product ?? "SIS"); showForm(b.dataset.openLogin || "login"); dialog.showModal(); }));
 dialog.querySelector("[data-close-login]").addEventListener("click", () => dialog.close());
 // The form stays open until the close button is used: no Escape key, no click outside.
 dialog.addEventListener("cancel", (e) => e.preventDefault());
@@ -30,7 +40,7 @@ const steps = [...$("signup-form").querySelectorAll("[data-step]")];
 let step = 0;
 const adminName = () => [$("su-first").value.trim(), $("su-last").value.trim()].filter(Boolean).join(" ");
 function paintCard() {
-  $("mini-school").textContent = $("su-school").value.trim() || "Your school";
+  $("mini-school").textContent = $("su-school").value.trim() || (accounting() ? "Your business" : "Your school");
   $("mini-admin").textContent = adminName() || "Your name appears here";
 }
 function goStep(n) {
@@ -42,7 +52,7 @@ function goStep(n) {
     else li.removeAttribute("aria-current");
   });
   if (n === 2) {
-    $("su-review").replaceChildren(...[["School", $("su-school").value], ["TIN No.", $("su-tin").value], ["Address", ["su-address", "su-barangay", "su-city", "su-province"].map((id) => $(id).value.trim()).filter(Boolean).join(", ")], ["School email", $("su-school-email").value], ["Telephone number", $("su-phone").value], ["School admin", adminName()], ["Log in with", $("su-email").value]].flatMap(([label, value]) => {
+    $("su-review").replaceChildren(...[["Registering for", accounting() ? "Accounting System" : "School Information System"], [accounting() ? "Business" : "School", $("su-school").value], ["TIN No.", $("su-tin").value], ["Address", ["su-address", "su-barangay", "su-city", "su-province"].map((id) => $(id).value.trim()).filter(Boolean).join(", ")], [accounting() ? "Business email" : "School email", $("su-school-email").value], ["Telephone number", $("su-phone").value], [accounting() ? "Business owner" : "School admin", adminName()], ["Log in with", $("su-email").value]].flatMap(([label, value]) => {
       const dt = document.createElement("dt"), dd = document.createElement("dd");
       dt.textContent = label;
       dd.textContent = value.trim();
@@ -139,7 +149,7 @@ $("signup-form").addEventListener("submit", async (e) => {
   say.className = "status ok";
   say.textContent = "Sending your application…";
   try {
-    await api("POST", "/auth/signup/", { first_name: $("su-first").value.trim(), middle_name: $("su-middle").value.trim(), last_name: $("su-last").value.trim(), school_name: $("su-school").value.trim(), school_email: $("su-school-email").value.trim(), school_phone: $("su-phone").value.trim(), school_tin: $("su-tin").value.trim(), school_address: $("su-address").value.trim(), school_barangay: $("su-barangay").value.trim(), school_city: $("su-city").value.trim(), school_province: $("su-province").value.trim(), email: $("su-email").value.trim(), password: $("su-password").value });
+    await api("POST", "/auth/signup/", { product, first_name: $("su-first").value.trim(), middle_name: $("su-middle").value.trim(), last_name: $("su-last").value.trim(), school_name: $("su-school").value.trim(), school_email: $("su-school-email").value.trim(), school_phone: $("su-phone").value.trim(), school_tin: $("su-tin").value.trim(), school_address: $("su-address").value.trim(), school_barangay: $("su-barangay").value.trim(), school_city: $("su-city").value.trim(), school_province: $("su-province").value.trim(), email: $("su-email").value.trim(), password: $("su-password").value });
     $("signup-form").hidden = $("signup-intro").hidden = true;
     $("signup-done").hidden = false;
     $("signup-form").reset();

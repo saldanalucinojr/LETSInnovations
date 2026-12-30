@@ -17,7 +17,7 @@ SCHOOL_KEEPS = ("lrn", "birth_date", "sex")  # once on record, an old student ca
 
 
 def school_by_slug_or_404(slug):
-    return get_object_or_404(School, slug=slug)
+    return get_object_or_404(School, slug=slug, product=School.Product.SIS)
 
 
 def is_open(school):

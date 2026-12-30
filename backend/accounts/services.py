@@ -34,8 +34,8 @@ def record_event(actor, text, school=None):
 
 
 def has_dashboard(user):
-    """Super admins and users with any school role have a dashboard; a user with no role does not."""
-    return user.is_active and (user.is_superuser or user.groups.filter(name__in=roles.DASHBOARD_ROLES).exists())
+    """Super admins and users with a role of their own client's product have a dashboard; anyone else does not."""
+    return user.is_active and (user.is_superuser or user.groups.filter(name__in=roles.PRODUCT_ROLES[user.school.product]).exists())
 
 
 # ---------- authentication ----------
@@ -166,11 +166,11 @@ def purge_stale_signups():
     SignupRequest.objects.filter(created_at__lt=timezone.now() - timedelta(days=SIGNUP_DAYS)).delete()
 
 
-def request_signup(*, name, first_name, middle_name, last_name, school_name, school_email, school_phone, school_tin, school_address, school_barangay, school_city, school_province, email, password):
+def request_signup(*, product, name, first_name, middle_name, last_name, school_name, school_email, school_phone, school_tin, school_address, school_barangay, school_city, school_province, email, password):
     """Keep the request apart from the users. Only the hash of the password is stored."""
     purge_stale_signups()
     return SignupRequest.objects.create(
-        name=name, first_name=first_name, middle_name=middle_name, last_name=last_name, school_name=school_name, school_email=school_email, school_phone=school_phone, school_tin=school_tin, school_address=school_address, school_barangay=school_barangay, school_city=school_city, school_province=school_province, email=email, password=make_password(password)
+        product=product, name=name, first_name=first_name, middle_name=middle_name, last_name=last_name, school_name=school_name, school_email=school_email, school_phone=school_phone, school_tin=school_tin, school_address=school_address, school_barangay=school_barangay, school_city=school_city, school_province=school_province, email=email, password=make_password(password)
     )
 
 
@@ -182,24 +182,25 @@ def signup_waiting(email, password):
 
 @transaction.atomic
 def approve_signup(*, actor, signup):
-    """Make the school (Trial plan) and its school admin, then drop the request."""
+    """Make the school or business (Trial plan) and its first user, then drop the request."""
     from schools import services as school_services
     from schools.models import School
 
     if User.objects.filter(email__iexact=signup.email).exists():
         raise EmailTaken
-    if School.objects.filter(name__iexact=signup.school_name).exists():
+    if School.objects.filter(name__iexact=signup.school_name, product=signup.product).exists():
         raise SchoolTaken
     school = school_services.create_school(
-        actor=actor, name=signup.school_name, plan=School.Plan.TRIAL, email=signup.school_email, phone=signup.school_phone,
+        actor=actor, product=signup.product, name=signup.school_name, plan=School.Plan.TRIAL, email=signup.school_email, phone=signup.school_phone,
         tin=signup.school_tin, address=signup.school_address,
         barangay=signup.school_barangay, city=signup.school_city, province=signup.school_province,
     )
     user = User(email=signup.email, name=signup.name, first_name=signup.first_name, middle_name=signup.middle_name,
                 last_name=signup.last_name, school=school, status=User.Status.ACTIVE, password=signup.password)
     user.save()
-    _set_role(user, roles.SCHOOL_ADMIN)
-    record_event(actor, f"{user.name} was approved as {roles.SCHOOL_ADMIN} of {school.name}", school)
+    role = roles.PRODUCT_ADMIN[signup.product]
+    _set_role(user, role)
+    record_event(actor, f"{user.name} was approved as {role} of {school.name}", school)
     signup.delete()
     return user
 

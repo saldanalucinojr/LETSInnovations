@@ -1,0 +1,148 @@
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+
+from schools.models import School
+
+
+def money_field(**kwargs):
+    return models.DecimalField(max_digits=12, decimal_places=2, **kwargs)
+
+
+class Method(models.TextChoices):
+    CASH = "Cash"
+    GCASH = "GCash"
+    MAYA = "Maya"
+    BANK = "Bank"
+    CHECK = "Check"
+
+
+class Contact(models.Model):
+    name = models.CharField(max_length=150)
+    email = models.EmailField(max_length=254, blank=True, default="")
+    phone = models.CharField(max_length=30, blank=True, default="")
+    address = models.CharField(max_length=300, blank=True, default="")
+    tin = models.CharField(max_length=20, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        abstract = True
+        ordering = ["name", "id"]
+
+
+class Customer(Contact):
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
+
+
+class Supplier(Contact):
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
+
+
+class Invoice(models.Model):
+    """A bill sent to a customer. Never edited or deleted: a mistake is voided."""
+
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
+    number = models.PositiveIntegerField()
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="invoices")
+    issue_date = models.DateField()
+    due_date = models.DateField()
+    notes = models.CharField(max_length=300, blank=True, default="")
+    total = money_field()
+    voided = models.BooleanField(default=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-number"]
+        constraints = [models.UniqueConstraint(fields=["school", "number"], name="unique_invoice_number_per_school")]
+
+
+class InvoiceLine(models.Model):
+    """Belongs to a client through its invoice."""
+
+    invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="lines")
+    description = models.CharField(max_length=200)
+    quantity = models.DecimalField(max_digits=10, decimal_places=2)
+    unit_price = money_field()
+    amount = money_field()
+
+    class Meta:
+        ordering = ["id"]
+
+
+class Receipt(models.Model):
+    """Money received: against an invoice, or a direct sale. Never deleted: a mistake is voided."""
+
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
+    number = models.PositiveIntegerField()
+    invoice = models.ForeignKey(Invoice, null=True, blank=True, on_delete=models.PROTECT, related_name="receipts")
+    payer = models.CharField(max_length=150)  # as written on the receipt
+    description = models.CharField(max_length=200)
+    amount = money_field()
+    method = models.CharField(max_length=10, choices=Method.choices)
+    reference = models.CharField(max_length=60, blank=True, default="")
+    voided = models.BooleanField(default=False)
+    void_reason = models.CharField(max_length=200, blank=True, default="")
+    received_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-number"]
+        constraints = [
+            models.UniqueConstraint(fields=["school", "number"], name="unique_accounting_receipt_per_school"),
+            models.CheckConstraint(condition=Q(amount__gt=0), name="accounting_receipt_positive"),
+        ]
+        indexes = [models.Index(fields=["school", "created_at"])]
+
+
+class Expense(models.Model):
+    """A bill or a cash expense. Never deleted: a mistake is voided."""
+
+    class Category(models.TextChoices):
+        STOCK = "Stock for resale"
+        SALARIES = "Salaries"
+        SUPPLIES = "Supplies"
+        RENT = "Rent"
+        UTILITIES = "Utilities"
+        TRANSPORT = "Transport"
+        REPAIRS = "Repairs"
+        TAXES = "Taxes and fees"
+        OTHER = "Other"
+
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
+    number = models.PositiveIntegerField()
+    supplier = models.ForeignKey(Supplier, null=True, blank=True, on_delete=models.PROTECT, related_name="expenses")
+    category = models.CharField(max_length=20, choices=Category.choices)
+    description = models.CharField(max_length=200)
+    reference = models.CharField(max_length=60, blank=True, default="")  # the supplier's receipt or invoice number
+    bill_date = models.DateField()
+    due_date = models.DateField()
+    amount = money_field()
+    voided = models.BooleanField(default=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-number"]
+        constraints = [
+            models.UniqueConstraint(fields=["school", "number"], name="unique_expense_number_per_school"),
+            models.CheckConstraint(condition=Q(amount__gt=0), name="expense_amount_positive"),
+        ]
+
+
+class ExpensePayment(models.Model):
+    """Money paid out against an expense."""
+
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
+    expense = models.ForeignKey(Expense, on_delete=models.PROTECT, related_name="payments")
+    amount = money_field()
+    method = models.CharField(max_length=10, choices=Method.choices)
+    reference = models.CharField(max_length=60, blank=True, default="")
+    voided = models.BooleanField(default=False)
+    paid_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="expense_payment_positive")]
+        indexes = [models.Index(fields=["school", "created_at"])]

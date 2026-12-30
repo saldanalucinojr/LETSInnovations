@@ -1,11 +1,10 @@
 import re
 
-from django.contrib.auth.models import Group
 from django.shortcuts import get_object_or_404
 
 from schools.models import School
 
-from .roles import STAFF_ROLES
+from .roles import PRODUCT_ROLES, STAFF_ROLES
 from .models import AuditEvent, EmployeeDetails, SignupRequest, User
 
 
@@ -31,8 +30,8 @@ def signup_taken(email):
     return SignupRequest.objects.filter(email__iexact=email.strip()).exists()
 
 
-def signup_school_taken(name):
-    return SignupRequest.objects.filter(school_name__iexact=name.strip()).exists()
+def signup_school_taken(name, product):
+    return SignupRequest.objects.filter(school_name__iexact=name.strip(), product=product).exists()
 
 
 def _plain(name):
@@ -42,9 +41,9 @@ def _plain(name):
 def pending_signups():
     """Oldest first. similar_school names a client whose name looks the same apart from spacing or punctuation."""
     requests = list(SignupRequest.objects.all())
-    clients = [(_plain(n), n) for n in School.objects.values_list("name", flat=True)]
+    clients = [((product, _plain(n)), n) for product, n in School.objects.values_list("product", "name")]
     for r in requests:
-        plain = _plain(r.school_name)
+        plain = (r.product, _plain(r.school_name))
         r.similar_school = next((n for p, n in clients if p == plain), "")
     return requests
 
@@ -53,8 +52,8 @@ def get_signup_or_404(pk):
     return get_object_or_404(SignupRequest, pk=pk)
 
 
-def role_names():
-    return list(Group.objects.order_by("id").values_list("name", flat=True))
+def role_names(product=School.Product.SIS):
+    return PRODUCT_ROLES[product]
 
 
 def recent_events(limit=20):

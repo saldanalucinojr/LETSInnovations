@@ -7,10 +7,11 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from schools import selectors as school_selectors
+from schools.models import School
 
 from . import selectors, services
 from .models import AuditEvent, EmployeeDetails, SignupRequest, User
-from .roles import CASHIER, REGISTRAR, SCHOOL_ADMIN, TEACHER
+from .roles import CASHIER, PRODUCT_ADMIN, REGISTRAR, SCHOOL_ADMIN, TEACHER
 
 EMPLOYEE_ROLES = [TEACHER, REGISTRAR, CASHIER]  # the staff a school admin adds
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -80,6 +81,7 @@ class NamePartsFields(serializers.Serializer):
 
 
 class SignupSerializer(serializers.Serializer):
+    product = serializers.ChoiceField(choices=School.Product.choices, default=School.Product.SIS)
     first_name = serializers.CharField(max_length=70)
     middle_name = serializers.CharField(max_length=70, required=False, allow_blank=True, default="")
     last_name = serializers.CharField(max_length=70)
@@ -88,7 +90,7 @@ class SignupSerializer(serializers.Serializer):
     school_phone = serializers.CharField(max_length=30)
     school_tin = serializers.RegexField(
         r"^[0-9]{3}-?[0-9]{3}-?[0-9]{3}(-?[0-9]{3,5})?$", max_length=20,
-        error_messages={"invalid": "Enter the school's TIN, like 123-456-789-000."},
+        error_messages={"invalid": "Enter the TIN, like 123-456-789-000."},
     )
     school_address = serializers.CharField(max_length=255)
     school_barangay = serializers.CharField(max_length=100)
@@ -99,14 +101,12 @@ class SignupSerializer(serializers.Serializer):
 
     def validate(self, data):
         data["name"] = full_name(data["first_name"], data["middle_name"], data["last_name"])
+        kind = "school" if data["product"] == School.Product.SIS else "business"
+        if school_selectors.school_name_taken(data["school_name"], data["product"]):
+            raise serializers.ValidationError({"school_name": f"This {kind} already has an account. Ask its {PRODUCT_ADMIN[data['product']].lower()} to add you."})
+        if selectors.signup_school_taken(data["school_name"], data["product"]):
+            raise serializers.ValidationError({"school_name": f"An application for this {kind} is already waiting for approval."})
         return data
-
-    def validate_school_name(self, value):
-        if school_selectors.school_name_taken(value):
-            raise serializers.ValidationError("This school already has an account. Ask its school admin to add you.")
-        if selectors.signup_school_taken(value):
-            raise serializers.ValidationError("An application for this school is already waiting for approval.")
-        return value
 
     def validate_school_phone(self, value):
         if not is_ph_landline(value):
@@ -134,7 +134,7 @@ class SignupRequestSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = SignupRequest
-        fields = ["id", "name", "first_name", "middle_name", "last_name", "school_name", "school_email", "school_phone", "school_tin", "school_address", "school_barangay", "school_city", "school_province", "similar_school", "email", "created_at"]
+        fields = ["id", "product", "name", "first_name", "middle_name", "last_name", "school_name", "school_email", "school_phone", "school_tin", "school_address", "school_barangay", "school_city", "school_province", "similar_school", "email", "created_at"]
 
 
 class LoginSerializer(serializers.Serializer):
@@ -202,13 +202,18 @@ class SchoolUserWriteSerializer(serializers.Serializer):
             raise serializers.ValidationError("Choose a school from the list.")
         return school
 
-    def validate_role(self, value):
-        names = selectors.role_names()
-        if value not in names:
-            raise serializers.ValidationError(f"Choose one of: {', '.join(names)}.")
-        if self.context.get("creating") and value != SCHOOL_ADMIN:
-            raise serializers.ValidationError("The super admin adds school admins. School admins add their own staff.")
-        return value
+    def validate(self, data):
+        # The role must belong to the product of the user's school or business, also when they are moved to another one.
+        user = self.context.get("user")
+        if "role" in data or "school" in data:
+            product = (data.get("school") or user.school).product
+            role = data.get("role") or user.role
+            names = selectors.role_names(product)
+            if role not in names:
+                raise serializers.ValidationError({"role": f"Choose one of: {', '.join(names)}."})
+            if self.context.get("creating") and role != PRODUCT_ADMIN[product]:
+                raise serializers.ValidationError({"role": f"The super admin adds each {PRODUCT_ADMIN[product].lower()}. They add their own staff."})
+        return data
 
 
 class AuditEventSerializer(serializers.ModelSerializer):

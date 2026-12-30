@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "chat",
     "files",
     "enrollment",
+    "accounting",
 ]
 
 MIDDLEWARE = [
