@@ -87,7 +87,7 @@ const done = async (text) => { await route(); toast(text); };
 
 async function invoiceForm() {
   const customers = await call("GET", "customers/");
-  if (!customers.length) return contactForm("customer", null, "An invoice is billed to a student or another payer. Add the first one, then make the invoice.", invoiceForm);
+  if (!customers.length) return contactForm(null, "An invoice is billed to a student or another payer. Add the first one, then make the invoice.", invoiceForm);
   const rows = el("div", { class: "lines" });
   const total = el("output", {}, money(0));
   const read = (row) => { const [d, q, p] = row.querySelectorAll("input"); return { description: d.value, quantity: q.value, unit_price: p.value }; };
@@ -171,16 +171,14 @@ const setStatus = async (u, status) => { await call("PATCH", `staff/${u.id}/`, {
 const suspendForm = (u) => formDialog(`Suspend ${inOrder(u.name)}?`, [el("p", {}, "They cannot log in until you reactivate them. Their receipts and records stay.")], "Suspend", () => setStatus(u, "Suspended"), { danger: true });
 
 async function expenseForm() {
-  const suppliers = await call("GET", "suppliers/");
   formDialog("New expense", [
     field("What it is for", { name: "description", required: true, maxlength: 200 }),
     el("div", { class: "two-up" }, amountField(), select("Category", "category", CATEGORIES.map((c) => [c, c]))),
-    select("Supplier (optional)", "supplier_id", [["", "No supplier"], ...suppliers.map((s) => [s.id, s.name])]),
     el("div", { class: "two-up" }, field("Bill date", { name: "bill_date", type: "date", required: true, value: today() }), field("Due date", { name: "due_date", type: "date", required: true, value: today() })),
     select("Payment", "paid_with", [["", "Not paid yet"], ...METHODS.map((m) => [m, `Paid now by ${m}`])]),
-    field("Supplier's receipt or invoice no. (optional)", { name: "reference", maxlength: 60 }),
+    field("Receipt or invoice no. (optional)", { name: "reference", maxlength: 60 }),
   ], "Save expense", async (values) => {
-    const made = await call("POST", "expenses/", { ...values, supplier_id: values.supplier_id || null });
+    const made = await call("POST", "expenses/", values);
     await done(`${made.number} saved`);
   });
 }
@@ -190,7 +188,7 @@ const payExpenseForm = (x) => formDialog(`Pay ${x.number}`, [
   amountField(x.balance), methodField(), referenceField(),
 ], "Save payment", async (values) => { await call("POST", `expenses/${x.id}/payments/`, values); await done(`Payment on ${x.number} saved`); });
 
-/* ---------- students, other payers and suppliers ---------- */
+/* ---------- students and other payers ---------- */
 let sections = []; // those on file, suggested while typing
 /** Who this is. A student has an LRN, a grade level and a guardian; another payer has only an ID number. */
 function personFields(c = {}) {
@@ -226,18 +224,18 @@ const newLogin = () => [el("div", { class: "two-up" }, field("Username (optional
   el("p", { class: "acc-note" }, "They log in with these to see their own bills and payments, and choose their own password the first time. Leave both blank to give a log in later.")];
 const personForm = (start, then) => formDialog("Add student or other payer", [personFields({ name: start.name, code: start.code, kind: start.kind }), newLogin()], "Add", async (values) => then(await call("POST", "customers/", values)), { wide: true });
 
-function contactForm(kind, c, note, next) {
-  const person = kind === "customer", more = [field("Email (optional)", { name: "email", type: "email", maxlength: 254, value: c?.email }), field("TIN (optional)", { name: "tin", maxlength: 20, value: c?.tin })];
-  formDialog(`${c ? "Edit" : "Add"} ${person ? "student or other payer" : kind}`, [
+function contactForm(c, note, next) {
+  const more = [field("Email (optional)", { name: "email", type: "email", maxlength: 254, value: c?.email }), field("TIN (optional)", { name: "tin", maxlength: 20, value: c?.tin })];
+  formDialog(`${c ? "Edit" : "Add"} student or other payer`, [
     note && el("p", {}, note),
-    person ? [personFields(c), !c && newLogin()] : [field("Name", { name: "name", required: true, maxlength: 150, value: c?.name }), field("Phone (optional)", { name: "phone", maxlength: 30, value: c?.phone, type: "tel" })],
+    personFields(c), !c && newLogin(),
     el("div", { class: "two-up" }, more),
     field("Address (optional)", { name: "address", maxlength: 300, value: c?.address }),
   ], "Save", async (values) => {
-    const saved = await call(c ? "PATCH" : "POST", c ? `${kind}s/${c.id}/` : `${kind}s/`, values);
+    const saved = await call(c ? "PATCH" : "POST", c ? `customers/${c.id}/` : "customers/", values);
     await done(`${saved.name} saved`);
     next?.();
-  }, { wide: person });
+  }, { wide: true });
 }
 
 /** An 80mm slip to hand over: who it is for, the log in, and how to use it. */
@@ -476,7 +474,7 @@ const PAGES = {
         el("section", { class: "acc-card w7" }, el("h2", {}, "Still to be collected"), big(money(s.receivable)),
           waiting.length ? el("ul", { class: "acc-todo" }, waiting.map((i) => el("li", {}, el("a", { href: "#invoices", onclick: () => { openId = i.id; Object.assign(filter, { status: "All", customer: "", months: "", text: "" }); } },
             el("strong", {}, i.customer.name), el("span", { class: "num" }, money(i.balance)), el("small", { class: i.status === "Overdue" && "late" }, `${i.number}, ${i.status === "Overdue" ? "was due" : "due"} ${day(i.due_date)}`))))) : note("No unpaid invoices.")),
-        el("section", { class: "acc-card w5" }, el("h2", {}, "You owe suppliers"), mark("cart"), big(money(s.payable)), note("Expenses you recorded but have not fully paid."), el("p", {}, el("a", { class: "link", href: "#expenses" }, "See expenses")))),
+        el("section", { class: "acc-card w5" }, el("h2", {}, "Still to be paid"), mark("cart"), big(money(s.payable)), note("Expenses you recorded but have not fully paid."), el("p", {}, el("a", { class: "link", href: "#expenses" }, "See expenses")))),
     };
   }, OFFICE],
   collect: ["Payment Collection", "cash", async () => till({ el, call, money, plain, cents, count, day, sumOf, byMethod, buildSlip, print: printReceipt, openReceipt, addPerson: personForm, qrButton, problem, toast }), OFFICE],
@@ -517,7 +515,7 @@ const PAGES = {
   }, OFFICE],
   expenses: ["Expenses", "cart", async () => {
     const rows = await call("GET", "expenses/"), list = el("div");
-    const find = el("input", { type: "search", placeholder: "Expense no., supplier or purpose" });
+    const find = el("input", { type: "search", placeholder: "Expense no. or purpose" });
     const kind = el("select", {}, ["All categories", ...CATEGORIES].map((c) => el("option", {}, c))), state = el("select", {}, ["All statuses", "Paid", "Partly paid", "Unpaid", "Overdue", "Void"].map((c) => el("option", {}, c)));
     const show = () => list.replaceChildren(table([
       ["Expense", (x) => el("span", { class: "u-name" }, x.number)], ["Bill date", (x) => day(x.bill_date)], ["For", (x) => [x.description, el("span", { class: "u-email" }, [x.category, x.supplier].filter(Boolean).join(", "))]],
@@ -528,14 +526,13 @@ const PAGES = {
     rows.length ? "No expense matches these filters." : "No expenses yet. Record your bills and spending here."));
     kind.addEventListener("change", show); state.addEventListener("change", show); find.addEventListener("input", show);
     show();
-    return { subtitle: "Bills to pay and money already spent.", actions: [button("Suppliers", () => { location.hash = "suppliers"; }, "btn btn-outline"), button("New expense", expenseForm)],
+    return { subtitle: "Bills to pay and money already spent.", actions: [button("New expense", expenseForm)],
       body: [el("div", { class: "acc-filters" }, el("label", {}, "Category", kind), el("label", {}, "Status", state), el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
   }, OFFICE],
   payroll: ["Payroll", "bank", pay.payroll, OFFICE],
   employees: ["Employees", "user", pay.employees, OFFICE],
   customers: ["Students", "users", studentsPage, OFFICE],
   supplies: ["Supplies", "bag", suppliesPage, OFFICE],
-  suppliers: ["Suppliers", "cart", suppliersPage, OFFICE, true],
   report: ["Reports", "clipboard", desk.reports, OFFICE],
   school: ["School details", "school", schoolPage, [ADMIN]],
 };
@@ -556,13 +553,13 @@ async function studentsPage() {
     list.replaceChildren(el("p", { class: "acc-sumline" }, `${seen.length.toLocaleString("en-US")} of ${from.length.toLocaleString("en-US")} ${removed ? "removed" : "on file"}`), table([
       ["Name", (c) => [el("span", { class: "u-name" }, c.name), el("span", { class: "u-email" }, idOf(c))]], ["Grade and section", (c) => (c.kind === "Student" ? classOf(c) || "Not set" : "Other payer")],
       ["Guardian", (c) => [c.guardian_name || (c.phone ? "" : "None"), c.phone && el("span", { class: "u-email" }, c.phone)]], ["Total paid", (c) => money(c.total_paid), true], ["Still owes", (c) => money(c.owes), true],
-      ["", (c) => el("div", { class: "row-actions" }, removed ? link("Bring back", () => bringBack(c), c.name) : [iconLink("cash", "Take payment", () => { startWith(c); goCollect(); }, `from ${c.name}`), iconLink("edit", "Edit", () => contactForm("customer", c), c.name), iconLink(c.login ? "key" : "userplus", c.login ? "Reset password" : "Give log in", () => loginForm(c), `${c.login ? "for" : "to"} ${c.name}`), iconLink("trash", "Remove", () => removePerson(c), c.name, true)])],
+      ["", (c) => el("div", { class: "row-actions" }, removed ? link("Bring back", () => bringBack(c), c.name) : [iconLink("cash", "Take payment", () => { startWith(c); goCollect(); }, `from ${c.name}`), iconLink("edit", "Edit", () => contactForm(c), c.name), iconLink(c.login ? "key" : "userplus", c.login ? "Reset password" : "Give log in", () => loginForm(c), `${c.login ? "for" : "to"} ${c.name}`), iconLink("trash", "Remove", () => removePerson(c), c.name, true)])],
     ], seen, removed && !gone.length ? "Nobody here. Someone you remove who has bills or payments is listed here." : from.length ? "Nobody matches these filters." : "No students yet. Show the QR code so they register themselves, upload your list, or add them one by one."));
   };
   for (const box of [kind, grade, section]) box.addEventListener("change", show);
   find.addEventListener("input", show);
   show();
-  return { subtitle: "Your students and other payers, with what each has paid and still owes.", actions: [qrButton(), button("Upload students", () => uploadForm({ el, call, table, button, link, count, problem, done }, rows), "btn btn-outline"), button("Add student or other payer", () => contactForm("customer"))],
+  return { subtitle: "Your students and other payers, with what each has paid and still owes.", actions: [qrButton(), button("Upload students", () => uploadForm({ el, call, table, button, link, count, problem, done }, rows), "btn btn-outline"), button("Add student or other payer", () => contactForm())],
     body: [el("section", { class: "acc-block acc-waiting", "aria-label": "Online registrations" }, el("div", { class: "acc-waiting-head" }, el("h2", {}, waiting.length ? `${count(waiting.length, "online registration")} to check` : "No online registrations to check"), link("Look for new ones", route)),
       !!waiting.length && table([
         ["No.", (w) => el("strong", {}, w.number)], ["Name", (w) => [el("span", { class: "u-name" }, w.name), el("span", { class: "u-email" }, w.code ? `LRN ${w.code}` : "No LRN yet")]], ["Grade and section", classOf],
@@ -608,17 +605,6 @@ async function suppliesPage() {
   show();
   return { subtitle: "Items you sell. Each sale on Payment Collection takes them off the stock.", actions: [button("Add supply", () => supplyForm())],
     body: [el("div", { class: "acc-filters" }, el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
-}
-
-async function suppliersPage() {
-  const rows = await call("GET", "suppliers/"), list = el("div"), find = el("input", { type: "search", placeholder: "Name, phone or email" });
-  const show = () => list.replaceChildren(table([
-    ["Name", (c) => el("span", { class: "u-name" }, c.name)], ["Phone", (c) => c.phone || "None"], ["Email", (c) => c.email || "None"], ["Address", (c) => c.address || "None"], ["TIN", (c) => c.tin || "None"],
-    ["", (c) => el("div", { class: "row-actions" }, link("Edit", () => contactForm("supplier", c), c.name))],
-  ], rows.filter((c) => has(find.value, c.name, c.phone, c.email)), rows.length ? "No supplier matches your search." : "No suppliers yet. Add the people and companies you buy from."));
-  find.addEventListener("input", show);
-  show();
-  return { subtitle: "The people and companies you buy from.", actions: [button("All expenses", () => { location.hash = "expenses"; }, "btn btn-outline"), button("Add supplier", () => contactForm("supplier"))], body: [el("div", { class: "acc-filters" }, el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
 }
 
 async function schoolPage() {
@@ -747,7 +733,7 @@ let asked = 0;
 async function route() {
   const name = allowed().includes(location.hash.slice(1)) ? location.hash.slice(1) : allowed()[0];
   const [title, , load] = PAGES[name], mine = ++asked;
-  $("nav").querySelectorAll("a").forEach((a) => (a.hash === `#${name === "suppliers" ? "expenses" : name}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  $("nav").querySelectorAll("a").forEach((a) => (a.hash === `#${name}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
   $("here").replaceChildren(icon(PAGES[name][1], 18), title);
   try {
     const page = locked(name) ? lockedPage(title) : await load();

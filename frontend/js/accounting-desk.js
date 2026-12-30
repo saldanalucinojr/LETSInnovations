@@ -27,8 +27,8 @@ export function deskPages({ el, call, table, button, status, money, plain, count
         ({ heading, head: [first, first === "Category" ? "Payments" : "Receipts", "Amount"], right: [1, 2], rows: rows.map((m) => [methodName(m.label), String(m.count), Number(m.amount)]) })),
       { heading: "Receipts", head: ["Receipt", "From", "ID or LRN", "Date and time", "Mode of payment", "Collected by", "Status", "Amount"], right: [7],
         rows: r.receipts.map((p) => [p.number, p.payer, p.customer?.code ?? "", when(p.created_at), methodName(p.method), inOrder(p.received_by), p.voided ? "Void" : "Posted", Number(p.amount)]) },
-      { heading: "Expenses", head: ["Expense", "For", "Paid to", "Date and time", "Mode of payment", "Paid by", "Status", "Amount"], right: [7],
-        rows: r.expenses.map((x) => [x.number, x.description, x.supplier, when(x.created_at), methodName(x.method), inOrder(x.paid_by), x.voided ? "Void" : "Posted", Number(x.amount)]) },
+      { heading: "Expenses", head: ["Expense", "For", "Date and time", "Mode of payment", "Paid by", "Status", "Amount"], right: [6],
+        rows: r.expenses.map((x) => [x.number, x.description, when(x.created_at), methodName(x.method), inOrder(x.paid_by), x.voided ? "Void" : "Posted", Number(x.amount)]) },
     ],
   });
   function downloadDialog(r) {
