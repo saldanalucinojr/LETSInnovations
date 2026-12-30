@@ -26,6 +26,14 @@ def email_taken(email, exclude_id=None):
     return User.objects.filter(email__iexact=email.strip()).exclude(pk=exclude_id).exists()
 
 
+def free_login(name):
+    """name, or name-2 and so on. Log in names are shared by all schools, so another one may already use it."""
+    login, n = name, 2
+    while email_taken(login):
+        login, n = f"{name}-{n}", n + 1
+    return login
+
+
 def signup_taken(email):
     return SignupRequest.objects.filter(email__iexact=email.strip()).exists()
 

@@ -1,4 +1,4 @@
-// The accounting cashier's Collect page: the same payment slip as the school cashier (cashier.css), for students and other payers.
+// The Payment Collection page of the Accounting System: the same payment slip as the school cashier (cashier.css), for students and other payers.
 import { icon } from "./charts.js";
 import { methodTiles } from "./slip.js";
 import { today } from "./time.js";
@@ -9,14 +9,14 @@ export const idName = (c) => (c.kind !== "Student" ? "Payer ID" : hasLrn(c) ? "L
 export const idOf = (c) => `${idName(c)} ${c.code}`;
 export const classOf = (c) => [c.grade, c.section].filter(Boolean).join(", ");
 
-// The slip being filled in, kept while the cashier looks at another page.
+// The slip being filled in, kept while looking at another page.
 const held = { who: null, invoice: null, items: [] };
 export const startWith = (person) => Object.assign(held, { who: person, invoice: null });
 
 /** kit: the helpers of accounting.js. Returns what a page there returns. */
-export async function till({ el, call, money, plain, cents, count, day, sumOf, byMethod, buildSlip, print, openReceipt, addPerson, problem, toast }) {
+export async function till({ el, call, money, plain, cents, count, day, sumOf, byMethod, buildSlip, print, openReceipt, addPerson, qrButton, problem, toast }) {
   let people, invoices, mine;
-  const load = async () => { [people, invoices, mine] = await Promise.all([call("GET", "customers/"), call("GET", "invoices/"), call("GET", "receipts/")]); };
+  const load = async () => { [people, invoices, mine] = await Promise.all([call("GET", "customers/"), call("GET", "invoices/?owed=1"), call("GET", "receipts/")]); };
   await load();
 
   let who = held.who; // someone on file, or {name} for a walk-in
@@ -87,7 +87,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
   const billed = (i) => i.lines.map((l) => l.description).join(", ");
   const what = combo("till-what", "Type what it is for, such as Tuition or Books", (text) => {
     const q = text.toLowerCase(), bills = who?.id ? owedBy(who) : [];
-    const used = [...new Set(mine.filter((r) => !r.invoice_id).flatMap((r) => (r.lines.length ? r.lines : [r]).map((l) => l.description.replace(/ \(.*\)$/, ""))))]; // what this cashier typed before
+    const used = [...new Set(mine.filter((r) => !r.invoice_id).flatMap((r) => (r.lines.length ? r.lines : [r]).map((l) => l.description.replace(/ \(.*\)$/, ""))))]; // what was typed before
     return { options: invoice ? [] : [
       ...(items.length ? [] : bills.filter((i) => `${i.number} ${billed(i)}`.toLowerCase().includes(q)).map((i) => ({ title: `${i.number}: ${billed(i)}`, small: `${money(i.balance)} still owed, ${i.status === "Overdue" ? "was due" : "due"} ${day(i.due_date)}`, pick: () => pickInvoice(i) }))),
       ...used.filter((d) => d.toLowerCase().includes(q) && d.toLowerCase() !== q).slice(0, 6).map((d) => ({ title: d, pick: () => { what.input.value = d; amount.focus(); } })),
@@ -155,7 +155,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
       if (value > cents(invoice.balance)) return fail(`Only ${money(invoice.balance)} is still owed on this invoice.`, amount);
       sale = { invoice_id: invoice.id, amount: (value / 100).toFixed(2) };
     } else {
-      // An item typed but not yet added is added now, so nothing the cashier entered is left out.
+      // An item typed but not yet added is added now, so nothing entered is left out.
       if ((what.input.value.trim() || amount.value.trim() || details.value.trim()) && !addItem()) return;
       if (!items.length) return fail("Add at least one item to the receipt.", what.input);
       sale = { customer_id: who.id ?? null, payer: who.name, lines: items.map((i) => ({ description: i.description, amount: (i.cents / 100).toFixed(2) })) };
@@ -199,7 +199,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
   const line = (name, small, value, onclick, label, gone) => el("li", {}, el("button", { type: "button", onclick, "aria-label": label }, el("span", { class: "who" }, el("span", {}, name), el("small", {}, small)), el("span", { class: gone && "void" }, plain(value))));
   function drawSide() {
     const now = mine.filter((r) => new Date(r.created_at).toLocaleDateString("en-CA", { timeZone: "Asia/Manila" }) === today()), live = now.filter((r) => !r.voided);
-    todayBox.replaceChildren(el("h2", {}, "You collected today"), el("p", { class: "today-total" }, plain(sumOf(now))), el("p", { class: "today-count" }, live.length ? `${count(live.length, "receipt")} posted` : "No payments yet today."),
+    todayBox.replaceChildren(el("h2", {}, "Collected today"), el("p", { class: "today-total" }, plain(sumOf(now))), el("p", { class: "today-count" }, live.length ? `${count(live.length, "receipt")} posted` : "No payments yet today."),
       el("ul", { class: "cats" }, byMethod(now).map(([m, v]) => el("li", {}, el("span", {}, m), el("span", {}, plain(v))))));
     dueBox.replaceChildren(el("h2", {}, invoices.length > 5 ? `Unpaid invoices, first 5 of ${invoices.length}` : "Unpaid invoices"), el("ol", {}, invoices.length
       ? invoices.slice(0, 5).map((i) => line(i.customer.name, `${i.number}, ${i.status === "Overdue" ? "was due" : "due"} ${day(i.due_date)}`, i.balance, () => {
@@ -208,7 +208,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
       }, `Collect payment for ${i.number} from ${i.customer.name}`))
       : el("li", {}, "Every invoice is paid.")));
     latestBox.replaceChildren(el("h2", {}, "Latest receipts"), el("ol", {}, mine.length
-      ? mine.slice(0, 5).map((r) => line(r.payer, `${r.number}, ${r.description}`, r.amount, () => openReceipt(r), `Open receipt ${r.number}`, r.voided)) : el("li", {}, "Receipts you post appear here.")));
+      ? mine.slice(0, 5).map((r) => line(r.payer, `${r.number}, ${r.description}`, r.amount, () => openReceipt(r), `Open receipt ${r.number}`, r.voided)) : el("li", {}, "Posted receipts appear here.")));
   }
 
   function draw() {
@@ -230,7 +230,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
 
   return {
     subtitle: "Choose who is paying, enter what it is for, then post the payment.",
-    actions: [el("button", { type: "button", class: "btn btn-coral", onclick: () => add() }, icon("userplus", 20), "Add student or other payer")],
+    actions: [qrButton(), el("button", { type: "button", class: "btn btn-coral", onclick: () => add() }, icon("userplus", 20), "Add student or other payer")],
     body: el("div", { class: "pay-grid" }, slip, el("div", { class: "side" }, last, todayBox, dueBox, latestBox)),
   };
 }

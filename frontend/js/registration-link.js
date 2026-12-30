@@ -37,8 +37,12 @@ async function poster(school, url) {
 }
 
 /** say: shows a short message. onToggle(open) and onYear(year): only for the school admin, who alone may open or close
- * the form and choose the school year it is for. */
-export function registrationLink({ say, onToggle = null, onYear = null }) {
+ * the form and choose the school year it is for. page is the public form; opened and closed say what happens then. */
+export function registrationLink({
+  say, onToggle = null, onYear = null, page = "enroll.html",
+  opened = "Families scan this code or open the link to register a student. Each registration appears in Enrollment, under Online applications.",
+  closed = `The form is closed. People who scan the code or open the link are told to contact your school.${onToggle ? "" : " Your school admin can open it in Settings."}`,
+}) {
   let now = null;
   const state = el("span", { class: "panel-note" }), text = el("p"), code = el("div", { class: "reg-qr" });
   const input = el("input", { readonly: true, "aria-label": "Your school's registration link" });
@@ -62,7 +66,7 @@ export function registrationLink({ say, onToggle = null, onYear = null }) {
     root,
     /** link: { school, slug, open, year } */
     set(link) {
-      const url = new URL(`enroll.html?school=${link.slug}`, location.href).href;
+      const url = new URL(`${page}?school=${link.slug}`, location.href).href;
       if (url !== input.value) {
         const picture = qrCanvas(url);
         picture.setAttribute("role", "img");
@@ -73,9 +77,7 @@ export function registrationLink({ say, onToggle = null, onYear = null }) {
       if (year) year.value = link.year ?? "";
       input.value = url;
       state.textContent = link.open ? "Open" : "Closed";
-      text.textContent = link.open
-        ? "Families scan this code or open the link to register a student. Each registration appears in Enrollment, under Online applications."
-        : `The form is closed. People who scan the code or open the link are told to contact your school.${onToggle ? "" : " Your school admin can open it in Settings."}`;
+      text.textContent = link.open ? opened : closed;
       if (toggle) toggle.textContent = link.open ? "Close registration" : "Open registration";
     },
   };

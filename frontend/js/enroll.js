@@ -3,6 +3,7 @@ import { today } from "./time.js";
 import { api, ApiError } from "./api.js";
 import { buildFields, consentWords, DOCUMENTS } from "./enroll-fields.js";
 import { $, el } from "./portal-kit.js";
+import { addCancel, message, sendProblem } from "./enroll-page.js";
 import "./dialogs.js"; // draggable windows
 
 const query = new URLSearchParams(location.search), slug = query.get("school") ?? "";
@@ -12,37 +13,10 @@ const path = walkIn ? "/applications/" : `/enroll/${encodeURIComponent(slug)}/`;
 const fields = buildFields("en");
 let school = "";
 
-const message = (title, ...text) => {
-  $("enroll").replaceChildren(el("section", { class: "en-message", tabindex: "-1" }, el("h1", {}, title), ...text.map((t) => (typeof t === "string" ? el("p", {}, t) : t))));
-  $("enroll").firstChild.focus();
-};
-
 function drawConsent() {
   const { label, text } = consentWords(fields.inputs.birth_date.value, school);
   $("en-consent-label").textContent = label;
   $("en-consent-text").textContent = text;
-}
-
-// Asked only when something was typed. Built here so it looks like the rest of the site, not like the browser's own box.
-function confirmLeave(leave) {
-  const stay = el("button", { class: "btn btn-outline", type: "button", autofocus: true, onclick: () => dialog.close() }, "Keep filling in");
-  const dialog = el("dialog", { class: "en-leave", "aria-labelledby": "en-leave-title", onclose: () => dialog.remove() }, el("form", { method: "dialog" },
-    el("h2", { id: "en-leave-title" }, "Leave this registration?"),
-    el("p", {}, "You have not sent it yet. The details you typed will be lost."),
-    el("div", { class: "dlg-actions" }, stay, el("button", { class: "btn btn-danger", type: "button", onclick: () => { dialog.close(); leave(); } }, "Leave and discard"))));
-  document.body.append(dialog);
-  dialog.showModal();
-}
-
-// The form can be given up: back to the page the person came from. Opened directly, staff go to Enrollment and families to the home page.
-function addCancel() {
-  let typed = false;
-  $("en-form").addEventListener("input", () => { typed = true; });
-  const leave = () => { if (history.length > 1) history.back(); else location.assign(walkIn ? home : "index.html"); };
-  const cancel = el("button", { class: "btn btn-outline", type: "button", onclick: () => (typed ? confirmLeave(leave) : leave()) }, "Cancel");
-  const submit = $("en-submit"), actions = el("div", { class: "en-actions" });
-  submit.replaceWith(actions);
-  actions.append(submit, cancel);
 }
 
 function start() {
@@ -53,7 +27,7 @@ function start() {
   fields.inputs.birth_date.max = today();
   fields.inputs.birth_date.addEventListener("input", drawConsent);
   drawConsent();
-  addCancel();
+  addCancel(walkIn ? home : "index.html");
   $("en-form").hidden = false;
 }
 
@@ -72,8 +46,7 @@ $("en-form").addEventListener("submit", async (e) => {
   } catch (x) {
     button.disabled = false;
     button.textContent = "Send registration";
-    if (x instanceof ApiError && x.status === 429) err.textContent = "Too many forms were sent from this network. Wait an hour, then try again.";
-    else err.textContent = x instanceof ApiError ? x.message : "The form was not sent. Check your connection and try again.";
+    err.textContent = sendProblem(x);
     if (x instanceof ApiError) fields.point(Object.keys(x.body ?? {})[0]);
     return;
   }

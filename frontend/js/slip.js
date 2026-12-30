@@ -1,4 +1,4 @@
-// What the school cashier and the accounting cashier share on the payment slip.
+// What the school cashier and the Accounting System share on the payment slip.
 import { icon } from "./charts.js";
 
 const badge = (letter, name) => Object.assign(document.createElement("b"), { className: `mark ${name}`, textContent: letter });

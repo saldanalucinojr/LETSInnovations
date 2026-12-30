@@ -63,8 +63,8 @@ def _accounting_role(who, *names):
 
 
 IsAccountingAdmin = _accounting_role("the accounting admin", roles.ACCOUNTING_ADMIN)
-IsAccountingOffice = _accounting_role("the accounting admin or a finance officer", roles.ACCOUNTING_ADMIN, roles.FINANCE_OFFICER)
-IsAccountingUser = _accounting_role("a user of the Accounting System", roles.ACCOUNTING_ADMIN, *roles.ACCOUNTING_STAFF)
+IsAccountingUser = _accounting_role("the accounting admin or a finance officer", roles.ACCOUNTING_ADMIN, *roles.ACCOUNTING_STAFF)
+IsPayer = _accounting_role("a student or other payer", roles.PAYER)
 
 
 class IsCashier(BasePermission):

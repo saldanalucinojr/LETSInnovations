@@ -103,8 +103,6 @@ html[data-theme="dark"] .acc-late.clear { background: linear-gradient(140deg, va
 .ways strong { font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .acc-block .ways { margin: 0 0 1rem; }
-.till .cols { height: 235px; }
-.acc-card .pie-wrap { margin-top: 1rem; }
 .acc-export { display: flex; flex-wrap: wrap; gap: .5rem; }
 .acc-export .btn { flex: 1 1 auto; min-height: 46px; }
 .acc-soon { display: grid; justify-items: start; gap: .8rem; max-width: 38rem; }
@@ -113,7 +111,7 @@ html[data-theme="dark"] .acc-late.clear { background: linear-gradient(140deg, va
 .acc-log li { padding: .55rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .acc-log li:first-child { border-top: 0; }
 .acc-log small { display: block; }
-/* the cashier's slip and side panels come from cashier.css, as in the school's portal */
+/* the payment slip and side panels come from cashier.css, as in the school's portal */
 .pay-grid [hidden] { display: none; }
 .pay-grid :is(.today, .latest, .last) { border-radius: 16px; }
 .pay-grid .btn-outline { white-space: nowrap; }
@@ -271,3 +269,46 @@ html[data-theme="dark"] dialog input[type=date] { color-scheme: dark; }
   #print .num { text-align: right; }
   #print .sum { margin-top: .8rem; text-align: right; font-size: 13pt; font-weight: 700; }
 }
+
+.acc-waiting { margin-bottom: 1.25rem; }
+.acc-waiting-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; }
+.acc-waiting-head h2 { margin: 0; }
+.acc-warn { padding: .7rem .9rem; border: 1px solid var(--gold); border-radius: 10px; }
+.head-actions .btn svg { flex: none; }
+
+/* a student's or other payer's own page */
+.own { max-width: 1080px; }
+.own-head { margin: .5rem 0 1.75rem; }
+.own-head p { margin: .35rem 0 0; }
+.own-head h1 { margin: .9rem 0 0; font-size: clamp(2.1rem, 7.5vw, 3.6rem); font-weight: 700; letter-spacing: -.04em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.own-head .own-who { display: flex; flex-wrap: wrap; gap: .1rem 1rem; margin: 0; color: var(--ink-soft); }
+.own-who strong { color: var(--ink); font-weight: 600; }
+.own-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
+.own-list { list-style: none; margin: .6rem 0 0; padding: 0; }
+.own-list > li { border-top: 1px solid var(--line); }
+.own-list > li:first-child { border-top: 0; }
+.own-bill { padding: 1.1rem 0; }
+.own-bill:last-child { padding-bottom: 0; }
+.own-bill-head { display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; }
+.own-bill h3 { margin: 0; font-size: 1.1rem; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.own-strip { display: flex; gap: 3px; height: 26px; margin: .7rem 0 .5rem; }
+.own-strip i { flex: 1 1 0; min-width: 5px; border-radius: 5px; background: var(--in); }
+.own-strip .left { background: none; border: 1.5px dashed var(--ink-soft); }
+.settled .own-strip { height: 10px; }
+.own-sums { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem 1rem; margin: 0; font-variant-numeric: tabular-nums; }
+.own-sums span { color: var(--ink-soft); }
+.own-sums strong { font-weight: 600; }
+.own-bill summary { display: list-item; width: fit-content; margin-top: .3rem; padding: .6rem 0; color: var(--blue-dark); font-weight: 500; cursor: pointer; }
+.own-items { margin: 0; }
+.own-items div { display: flex; justify-content: space-between; gap: 1rem; padding: .35rem 0; }
+.own-items dt { min-width: 0; overflow-wrap: anywhere; }
+.own-items dt small { display: block; color: var(--ink-soft); }
+.own-items dd { margin: 0; font-variant-numeric: tabular-nums; }
+.own-items .sum { border-top: 1px solid var(--line); font-weight: 600; }
+.own-pay { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem 1rem; align-items: baseline; width: 100%; padding: .8rem .5rem; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.own-pay:hover { background: color-mix(in srgb, var(--in) 12%, transparent); }
+.own-pay strong { font-weight: 500; overflow-wrap: anywhere; }
+.own-pay small { color: var(--ink-soft); }
+.own-pay .st { justify-self: end; }
+.own-help { margin: 1.5rem 0 0; color: var(--ink-soft); }
+@media (max-width: 820px) { .own-cols { grid-template-columns: minmax(0, 1fr); } }

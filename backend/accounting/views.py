@@ -1,14 +1,16 @@
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
-from rest_framework.permissions import SAFE_METHODS
+from rest_framework.permissions import SAFE_METHODS, AllowAny
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts import services as account_services
-from accounts.permissions import IsAccountingOffice, IsAccountingUser, IsAccountingAdmin
-from accounts.roles import ACCOUNTING_CASHIER
+from accounts.permissions import IsAccountingAdmin, IsAccountingUser, IsPayer
 from accounts.selectors import recent_events_of_school
 from accounts.serializers import AuditEventSerializer, SchoolUserSerializer
+from enrollment.selectors import is_open
+from enrollment.services import new_transaction_no
 from schools import services as school_services
 from schools.serializers import SchoolDetailsSerializer
 from schools.views import LogoView
@@ -16,17 +18,22 @@ from schools.views import LogoView
 from . import selectors, services
 from .serializers import (
     BusinessSerializer,
+    CustomerAccountSerializer,
     CustomerSerializer,
-    DeskSerializer,
     ExpensePaymentSerializer,
     ExpenseSerializer,
     ImportResultSerializer,
+    InvoiceFilterSerializer,
     InvoiceSerializer,
-    OwedInvoiceSerializer,
-    PayerAccountSerializer,
+    LoginSerializer,
+    OwnAccountSerializer,
     PeriodSerializer,
     ReceiptSerializer,
     ReceiptVoidSerializer,
+    RegistrationApproveSerializer,
+    RegistrationLinkSerializer,
+    RegistrationSerializer,
+    RegistrationSubmitSerializer,
     ReportPeriodSerializer,
     ReportSerializer,
     StaffWriteSerializer,
@@ -57,10 +64,7 @@ def _apply(action, *args, **kwargs):
 class OfficeView(APIView):
     """The accounting admin and the finance officer. Every query below is then filtered by their school."""
 
-    cashier_may = ()  # the methods a cashier may use too
-
-    def get_permissions(self):
-        return [IsAccountingUser() if self.request.method in self.cashier_may else IsAccountingOffice()]
+    permission_classes = [IsAccountingUser]
 
     def invoice(self, pk):
         return selectors.get_or_404(selectors.invoices_of(self.request.user.school_id), pk)
@@ -96,52 +100,51 @@ class BusinessView(AdminWritesView):
 
 
 class BusinessLogoView(AdminWritesView, LogoView):
-    """The same logo as in the school system. It has its own address because these log ins open /accounting/ only."""
+    """The same logo as in the school system. It has its own address because these log ins open /accounting/ only.
+    A student or other payer sees it too."""
+
+    def get_permissions(self):
+        return [(IsAccountingUser | IsPayer)()] if self.request.method in SAFE_METHODS else super().get_permissions()
 
 
-class DeskView(APIView):
-    """Only what the person who asks collected themselves."""
-
-    permission_classes = [IsAccountingUser]
-
-    @extend_schema(responses=DeskSerializer)
-    def get(self, request):
-        return Response(DeskSerializer(selectors.desk_of(request.user)).data)
-
-
-class ReportView(APIView):
-    """A cashier gets only what they collected themselves, whoever they ask for."""
-
-    permission_classes = [IsAccountingUser]
-
+class ReportView(OfficeView):
     @extend_schema(parameters=[ReportPeriodSerializer], responses=ReportSerializer)
     def get(self, request):
         asked = _valid(ReportPeriodSerializer, request.query_params)
-        if request.user.role == ACCOUNTING_CASHIER:
-            asked["received_by"] = request.user.pk
-        elif "received_by" in asked:
+        if "received_by" in asked:
             selectors.collector_or_404(request.user.school_id, asked["received_by"])
-        report = selectors.report_of(request.user.school_id, **asked)
-        if request.user.role == ACCOUNTING_CASHIER:
-            report["people"] = []
-        return Response(ReportSerializer(report).data)
+        return Response(ReportSerializer(selectors.report_of(request.user.school_id, **asked)).data)
 
 
 class CustomerListView(OfficeView):
-    cashier_may = ("GET", "POST")
-
-    @extend_schema(responses=CustomerSerializer(many=True))
+    @extend_schema(responses=CustomerAccountSerializer(many=True))
     def get(self, request):
-        """A cashier gets only the name, the ID number or LRN, the grade and section, and the total paid."""
-        customers = selectors.customers_of(request.user.school_id)
-        if request.user.role == ACCOUNTING_CASHIER:
-            return Response(PayerAccountSerializer(selectors.with_total_paid(customers), many=True).data)
-        return Response(CustomerSerializer(customers, many=True).data)
+        customers = selectors.with_account(selectors.customers_of(request.user.school_id)).select_related("user")
+        return Response(CustomerAccountSerializer(customers, many=True).data)
 
     @extend_schema(request=CustomerSerializer, responses={201: CustomerSerializer})
     def post(self, request):
         customer = _apply(services.create_customer, request.user.school, **_valid(CustomerSerializer, request.data))
         return Response(CustomerSerializer(customer).data, status=201)
+
+
+class CustomerLoginView(OfficeView):
+    @extend_schema(request=None, responses=LoginSerializer)
+    def post(self, request, pk):
+        """Gives a student or other payer their log in, or a new password when they already have one."""
+        customer = selectors.get_or_404(selectors.customers_of(request.user.school_id), pk)
+        login, temporary = services.give_login(request.user, customer)
+        return Response(LoginSerializer({"email": login.email, "temporary_password": temporary}).data)
+
+
+class OwnAccountView(APIView):
+    """The one page of a student or other payer. It takes no id: the record is the one tied to their log in."""
+
+    permission_classes = [IsPayer]
+
+    @extend_schema(responses=OwnAccountSerializer)
+    def get(self, request):
+        return Response(OwnAccountSerializer(selectors.account_of_payer_or_404(request.user)).data)
 
 
 class StudentImportView(OfficeView):
@@ -159,6 +162,63 @@ class StudentImportView(OfficeView):
     @staticmethod
     def refused(problems):
         return Response({"detail": "Nothing was saved. Correct the list and upload it again.", "problems": [{"row": n, "text": text} for n, text in problems]}, status=400)
+
+
+class RegisterView(APIView):
+    """A school's public form: a student, or their parent or guardian, types the details once. The school is the one in the link."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_scope = "enroll"
+
+    def get_throttles(self):
+        return [ScopedRateThrottle()] if self.request.method == "POST" else []
+
+    @extend_schema(responses=inline_serializer("RegisterSchool", {"school": serializers.CharField(), "open": serializers.BooleanField()}))
+    def get(self, request, slug):
+        school = selectors.school_of_link_or_404(slug)
+        return Response({"school": school.name, "open": is_open(school)})
+
+    @extend_schema(request=RegistrationSubmitSerializer, responses={201: inline_serializer("RegisterSent", {"number": serializers.CharField()})})
+    def post(self, request, slug):
+        school = selectors.school_of_link_or_404(slug)
+        if hasattr(request.data, "get") and request.data.get("website"):
+            return Response({"number": new_transaction_no()}, status=201)  # a hidden box only a bot fills in; nothing is saved and it is not told
+        registration = _apply(services.submit_registration, school, _valid(RegistrationSubmitSerializer, request.data))
+        return Response({"number": registration.number}, status=201)
+
+
+class RegistrationLinkView(AdminWritesView):
+    """The school's own link. Only the accounting admin opens or closes the form."""
+
+    @extend_schema(responses=RegistrationLinkSerializer)
+    def get(self, request):
+        return Response(RegistrationLinkSerializer(request.user.school).data)
+
+    @extend_schema(request=RegistrationLinkSerializer, responses=RegistrationLinkSerializer)
+    def patch(self, request):
+        is_open_now = _valid(RegistrationLinkSerializer, request.data)["registration_open"]
+        return Response(RegistrationLinkSerializer(school_services.set_registration_open(actor=request.user, school=request.user.school, is_open=is_open_now)).data)
+
+
+class RegistrationListView(OfficeView):
+    @extend_schema(responses=RegistrationSerializer(many=True))
+    def get(self, request):
+        return Response(RegistrationSerializer(selectors.registrations_of(request.user.school_id), many=True).data)
+
+
+class RegistrationApproveView(OfficeView):
+    @extend_schema(request=RegistrationApproveSerializer, responses={201: CustomerSerializer})
+    def post(self, request, pk):
+        student = _apply(services.approve_registration, request.user, pk, **_valid(RegistrationApproveSerializer, request.data))
+        return Response(CustomerSerializer(student).data, status=201)
+
+
+class RegistrationRemoveView(OfficeView):
+    @extend_schema(request=None, responses={204: None})
+    def post(self, request, pk):
+        _apply(services.remove_registration, request.user, pk)
+        return Response(status=204)
 
 
 class CustomerDetailView(OfficeView):
@@ -189,14 +249,11 @@ class SupplierDetailView(OfficeView):
 
 
 class InvoiceListView(OfficeView):
-    cashier_may = ("GET",)
-
-    @extend_schema(responses=InvoiceSerializer(many=True))
+    @extend_schema(parameters=[InvoiceFilterSerializer], responses=InvoiceSerializer(many=True))
     def get(self, request):
-        """A cashier gets only the invoices that can still take a payment."""
         invoices = selectors.invoices_of(request.user.school_id)
-        if request.user.role == ACCOUNTING_CASHIER:
-            return Response(OwedInvoiceSerializer(selectors.owed(invoices)[:LIST_LIMIT], many=True).data)
+        if _valid(InvoiceFilterSerializer, request.query_params)["owed"]:
+            invoices = selectors.owed(invoices)
         return Response(InvoiceSerializer(invoices[:LIST_LIMIT], many=True).data)
 
     @extend_schema(request=InvoiceSerializer, responses={201: InvoiceSerializer})
@@ -215,14 +272,9 @@ class InvoiceVoidView(OfficeView):
 
 
 class ReceiptListView(OfficeView):
-    cashier_may = ("GET", "POST")
-
     @extend_schema(parameters=[PeriodSerializer], responses=ReceiptSerializer(many=True))
     def get(self, request):
-        """A cashier gets only the receipts they made themselves."""
         period = _valid(PeriodSerializer, request.query_params)
-        if request.user.role == ACCOUNTING_CASHIER:
-            period["received_by"] = request.user
         return Response(ReceiptSerializer(selectors.receipts_of(request.user.school_id, **period)[:LIST_LIMIT], many=True).data)
 
     @extend_schema(request=ReceiptSerializer, responses={201: ReceiptSerializer})

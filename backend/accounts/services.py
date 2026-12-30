@@ -116,9 +116,14 @@ def make_temporary_password():
             return candidate
 
 
-def make_student_password(last_name):
-    """The last name and four random digits, like reyes-4821: easy to read out, and one student's does not open another's account."""
-    return f"{slugify(last_name).replace('-', '') or 'student'}-{secrets.randbelow(10000):04d}"
+def make_student_password(name):
+    """The last name and four random digits, like reyes-4821: easy to read out, and one student's does not open another's account.
+    name is the last name, or a whole name with the last name before the comma."""
+    return f"{slugify(name.partition(',')[0]).replace('-', '') or 'student'}-{secrets.randbelow(10000):04d}"
+
+
+def _temporary_password(role, name):
+    return make_student_password(name) if role in (roles.STUDENT, roles.PAYER) else make_temporary_password()
 
 
 def revoke_all_sessions(user):
@@ -130,7 +135,7 @@ def revoke_all_sessions(user):
 def create_school_user(*, actor, name, email, school, role, password=None, **details):  # details: name parts, contact number
     """The new user gets a random password that the super admin or school admin passes on by hand.
     They must replace it at their first log in. Returns (user, temporary_password): the only time it is visible."""
-    temporary = password or (make_student_password(details.get("last_name") or name) if role == roles.STUDENT else make_temporary_password())
+    temporary = password or _temporary_password(role, details.get("last_name") or name)
     user = User.objects.create_user(
         email=email, password=temporary, name=name, school=school, status=User.Status.INVITED, must_change_password=True, **details
     )
@@ -142,7 +147,7 @@ def create_school_user(*, actor, name, email, school, role, password=None, **det
 @transaction.atomic
 def reset_user_password(*, actor, user):
     """Give a school user a new random password, make them replace it at next log in, and end their sessions."""
-    temporary = make_student_password(user.last_name or user.name) if user.role == roles.STUDENT else make_temporary_password()
+    temporary = _temporary_password(user.role, user.last_name or user.name)
     user.set_password(temporary)
     user.must_change_password = True
     user.save(update_fields=["password", "must_change_password"])

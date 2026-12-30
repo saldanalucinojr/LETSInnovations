@@ -5,11 +5,12 @@ from rest_framework import serializers
 
 from accounts.models import User
 from accounts.roles import ACCOUNTING_STAFF
-from accounts.serializers import LoginIdField, NamePartsFields, compose_name, full_name
+from accounts.serializers import LoginIdField, NamePartsFields, compose_name, full_name, phone_field
 from accounts.selectors import email_taken
 from cashier.models import GRADE_LEVELS
+from enrollment.models import NO_LRN_GRADES
 
-from .models import Customer, Expense, Method, Supplier
+from .models import Customer, Expense, Method, Registration, Supplier
 
 MIN = Decimal("0.01")
 
@@ -36,6 +37,23 @@ class CustomerSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "kind", "code", "grade", "section", "guardian_name", "email", "phone", "address", "tin"]
 
 
+class CustomerAccountSerializer(CustomerSerializer):
+    total_paid = _money(read_only=True)
+    owes = _money(read_only=True)
+    login = serializers.CharField(source="user.email", default="", read_only=True, help_text="Empty until the office gives them a log in.")
+
+    class Meta(CustomerSerializer.Meta):
+        fields = [*CustomerSerializer.Meta.fields, "total_paid", "owes", "login"]
+
+
+class PayerSerializer(serializers.ModelSerializer):
+    """Enough to tell who it is."""
+
+    class Meta:
+        model = Customer
+        fields = ["id", "name", "kind", "code", "grade", "section"]
+
+
 class StudentRowSerializer(serializers.Serializer):
     """One line of an uploaded student list."""
 
@@ -53,6 +71,52 @@ class StudentRowSerializer(serializers.Serializer):
         return data
 
 
+class RegistrationSubmitSerializer(StudentRowSerializer):
+    """What the public form sends."""
+
+    guardian_name = serializers.CharField(max_length=150)
+    phone = phone_field(required=True)
+    email = serializers.EmailField(max_length=254, allow_blank=True, default="")
+    address = serializers.CharField(max_length=300, allow_blank=True, default="")
+    consent = serializers.BooleanField()
+    consent_name = serializers.CharField(max_length=150)
+
+    def validate_consent(self, value):
+        if not value:
+            raise serializers.ValidationError("Agree to the privacy notice to send the form.")
+        return value
+
+    def validate(self, data):
+        data = super().validate(data)
+        data.pop("consent")
+        if len(data["name"]) > 150:
+            raise serializers.ValidationError({"last_name": "The full name is too long. Shorten the middle name."})
+        if not data["code"] and data["grade"] not in NO_LRN_GRADES:
+            raise serializers.ValidationError({"lrn": "Enter the LRN. It has 12 digits and is on the report card."})
+        return data
+
+
+class RegistrationSerializer(serializers.ModelSerializer):
+    on_file = PayerSerializer(read_only=True, allow_null=True)
+
+    class Meta:
+        model = Registration
+        fields = ["id", "number", "name", "code", "grade", "section", "guardian_name", "phone", "email", "address", "consent_name", "created_at", "on_file"]
+
+
+class RegistrationApproveSerializer(CustomerSerializer):
+    update = serializers.BooleanField(default=False, help_text="Change the student on file who has this LRN, not add a new one.")
+
+    class Meta(CustomerSerializer.Meta):
+        fields = ["name", "code", "grade", "section", "guardian_name", "phone", "email", "address", "update"]
+
+
+class RegistrationLinkSerializer(serializers.Serializer):
+    school = serializers.CharField(source="name", read_only=True)
+    slug = serializers.CharField(read_only=True)
+    open = serializers.BooleanField(source="registration_open")
+
+
 class StudentListSerializer(serializers.Serializer):
     students = serializers.ListField(child=serializers.DictField(), min_length=1, max_length=2000,
                                      error_messages={"max_length": "Upload up to 2,000 students at a time.", "min_length": "The list has no students."})
@@ -61,21 +125,6 @@ class StudentListSerializer(serializers.Serializer):
 class ImportResultSerializer(serializers.Serializer):
     added = serializers.IntegerField()
     updated = serializers.IntegerField()
-
-
-class PayerSerializer(serializers.ModelSerializer):
-    """All a cashier needs to find who is paying."""
-
-    class Meta:
-        model = Customer
-        fields = ["id", "name", "kind", "code", "grade", "section"]
-
-
-class PayerAccountSerializer(PayerSerializer):
-    total_paid = _money(read_only=True)
-
-    class Meta(PayerSerializer.Meta):
-        fields = [*PayerSerializer.Meta.fields, "total_paid"]
 
 
 class SupplierSerializer(serializers.ModelSerializer):
@@ -162,10 +211,17 @@ class InvoiceSerializer(serializers.Serializer):
         return data
 
 
-class OwedInvoiceSerializer(InvoiceSerializer):
-    """For the cashier: no guardian, phone or address."""
+class LoginSerializer(serializers.Serializer):
+    email = serializers.CharField(help_text="The name they log in with.")
+    temporary_password = serializers.CharField(help_text="Shown this once only.")
 
-    customer = PayerSerializer(read_only=True)
+
+class OwnReceiptSerializer(ReceiptSerializer):
+    void_reason = None  # the office's own note
+
+
+class OwnInvoiceSerializer(InvoiceSerializer):
+    customer = customer_id = receipts = None  # the page has them already
 
 
 class ExpensePaymentSerializer(serializers.Serializer):
@@ -219,6 +275,10 @@ class ReceiptVoidSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=150)
 
 
+class InvoiceFilterSerializer(serializers.Serializer):
+    owed = serializers.BooleanField(default=False, help_text="Only the invoices that can still take a payment, the one due first on top.")
+
+
 class PeriodSerializer(serializers.Serializer):
     start = serializers.DateField(required=False)
     end = serializers.DateField(required=False)
@@ -262,19 +322,6 @@ class CollectedSerializer(serializers.Serializer):
     methods = CountedSliceSerializer(many=True)
 
 
-class DeskMonthSerializer(serializers.Serializer):
-    month = serializers.DateField()
-    received = _money()
-
-
-class DeskSerializer(serializers.Serializer):
-    today = CollectedSerializer()
-    month = CollectedSerializer()
-    months = DeskMonthSerializer(many=True)
-    customers = serializers.IntegerField()
-    students = serializers.IntegerField()
-
-
 class ReportSerializer(CollectedSerializer):
     start = serializers.DateField()
     end = serializers.DateField()
@@ -304,6 +351,17 @@ class BusinessSerializer(serializers.Serializer):
 
     def get_address(self, s) -> str:
         return ", ".join(filter(None, (s.address, s.barangay, s.city, s.province)))
+
+
+class OwnAccountSerializer(serializers.Serializer):
+    """What a student or other payer sees after they log in."""
+
+    school = BusinessSerializer()
+    payer = PayerSerializer()
+    total_paid = _money(source="payer.total_paid")
+    owes = _money(source="payer.owes")
+    invoices = OwnInvoiceSerializer(many=True)
+    receipts = OwnReceiptSerializer(many=True)
 
 
 class StaffWriteSerializer(NamePartsFields):

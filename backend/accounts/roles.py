@@ -1,5 +1,6 @@
 # Roles are Django Groups. The same names are created by migrations accounts.0002_roles, 0008_more_roles, 0009_drop_accountant,
-# 0017_accounting_roles, 0018_accounting_cashier_and_finance_officer and 0019_accounting_admin_role.
+# 0017_accounting_roles, 0018_accounting_cashier_and_finance_officer, 0019_accounting_admin_role, 0020_merge_accounting_cashier
+# and 0021_payer_role.
 SCHOOL_ADMIN = "School admin"
 REGISTRAR = "Registrar"
 CASHIER = "Cashier"
@@ -12,8 +13,8 @@ STAFF_ROLES = [SCHOOL_ADMIN, REGISTRAR, CASHIER, TEACHER]  # employees of the sc
 # The Accounting System has roles of its own. A client is registered for one product (School.product), and its users
 # hold only that product's roles, so no log in ever works in both.
 ACCOUNTING_ADMIN = "Accounting admin"  # not "School admin": that role opens the SIS
-ACCOUNTING_CASHIER = "Accounting cashier"  # not "Cashier": that role belongs to a school
-FINANCE_OFFICER = "Finance officer"
-ACCOUNTING_STAFF = [ACCOUNTING_CASHIER, FINANCE_OFFICER]  # added by the accounting admin
-PRODUCT_ROLES = {"SIS": ROLE_NAMES, "Accounting": [ACCOUNTING_ADMIN, *ACCOUNTING_STAFF]}
+FINANCE_OFFICER = "Finance officer"  # also takes the payments: there is no accounting cashier
+ACCOUNTING_STAFF = [FINANCE_OFFICER]  # added by the accounting admin
+PAYER = "Payer"  # a student or other payer, who only reads their own bills and payments
+PRODUCT_ROLES = {"SIS": ROLE_NAMES, "Accounting": [ACCOUNTING_ADMIN, *ACCOUNTING_STAFF, PAYER]}
 PRODUCT_ADMIN = {"SIS": SCHOOL_ADMIN, "Accounting": ACCOUNTING_ADMIN}  # who an approved application becomes

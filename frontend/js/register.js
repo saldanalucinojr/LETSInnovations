@@ -1,0 +1,109 @@
+// A school's student registration form for the Accounting System, opened from its QR code or link.
+// The server decides which school the link belongs to. Nothing is on file until that school's office adds it.
+import { api, ApiError } from "./api.js";
+import { addCancel, message, sendProblem } from "./enroll-page.js";
+import { GRADES } from "./grades.js";
+import { $, el } from "./portal-kit.js";
+import "./dialogs.js"; // draggable windows
+
+const slug = new URLSearchParams(location.search).get("school") ?? "";
+const path = `/accounting/register/${encodeURIComponent(slug)}/`;
+const GROUPS = [
+  ["Student", [
+    { name: "last_name", label: "Last name", max: 70, required: true },
+    { name: "first_name", label: "First name", max: 70, required: true },
+    { name: "middle_name", label: "Middle name", max: 70 },
+    { name: "grade", label: "Grade level", options: GRADES, required: true },
+    { name: "section", label: "Section", max: 50, hint: "Leave it blank if you do not know it yet" },
+    { name: "lrn", label: "Learner Reference Number (LRN)", max: 12, required: true, inputmode: "numeric", hint: "12 digits, shown on the report card (Form 138)" },
+  ]],
+  ["Parent or guardian", [
+    { name: "guardian_name", label: "Full name", max: 150, required: true, wide: true },
+    { name: "phone", label: "Phone", type: "tel", max: 30, required: true },
+    { name: "email", label: "Email", type: "email", max: 254 },
+    { name: "address", label: "Home address", max: 300, wide: true },
+  ]],
+];
+const inputs = {}, labels = {};
+let school = "";
+
+function field(f) {
+  const id = `en-${f.name}`, hint = f.hint && el("small", { class: "hint", id: `${id}-hint` }, f.hint);
+  const input = f.options ? el("select", { id }, el("option", { value: "" }, "Choose"), ...f.options.map((o) => el("option", { value: o }, o)))
+    : el("input", { id, type: f.type ?? "text", maxlength: f.max, inputmode: f.inputmode, autocomplete: "off" });
+  input.required = !!f.required;
+  if (hint) input.setAttribute("aria-describedby", hint.id);
+  input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
+  inputs[f.name] = input;
+  return (labels[f.name] = el("label", { for: id, class: f.wide ? "wide" : null }, el("span", {}, f.label, el("small", { hidden: input.required }, " (optional)")), input, hint || ""));
+}
+
+function point(name) {
+  if (!inputs[name]) return;
+  inputs[name].setAttribute("aria-invalid", "true");
+  inputs[name].focus();
+}
+
+/** What is wrong with the first field that needs a correction, or "". */
+function check() {
+  inputs.lrn.value = inputs.lrn.value.replace(/[\s-]/g, ""); // often copied with spaces or dashes
+  const wrong = ([k, i]) => (i.required && !i.value.trim()) || !i.validity.valid || (k === "lrn" && i.value && !/^\d{12}$/.test(i.value));
+  const [name, input] = Object.entries(inputs).find(wrong) ?? [];
+  if (!name) return "";
+  point(name);
+  if (name === "lrn") return "Enter the LRN. It has 12 digits and is on the report card.";
+  return `${input.value.trim() ? "Check" : "Fill in"} this field: ${name === "guardian_name" ? "Parent or guardian's full name" : labels[name].querySelector("span").firstChild.textContent}.`;
+}
+
+function start() {
+  document.title = `Student registration, ${school}`;
+  $("en-school").textContent = school;
+  $("en-fields").replaceChildren(...GROUPS.map(([title, fields]) => el("fieldset", { class: "ef-group" }, el("legend", {}, title), el("div", { class: "ef-grid" }, ...fields.map(field)))));
+  inputs.grade.addEventListener("change", () => { // new kindergarten pupils may not have an LRN yet
+    inputs.lrn.required = !["K-1", "K-2"].includes(inputs.grade.value);
+    labels.lrn.querySelector("small").hidden = inputs.lrn.required;
+  });
+  $("en-consent-text").textContent = `I am the student's parent or guardian, or the student and at least 18 years old. I agree that ${school} may collect and use the information in this form for its student and payment records.`;
+  addCancel("index.html");
+  $("en-form").hidden = false;
+}
+
+$("en-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("en-error"), button = $("en-submit"), name = $("en-consent-name"), agree = $("en-agree");
+  err.textContent = check();
+  if (err.textContent) return;
+  if (!name.value.trim()) { err.textContent = "Enter the full name of the person who agrees to the privacy notice."; name.focus(); return; }
+  if (!agree.checked) { err.textContent = "Tick the box to agree to the privacy notice."; agree.focus(); return; }
+  button.disabled = true;
+  button.textContent = "Sending";
+  let sent;
+  try {
+    sent = await api("POST", path, { ...Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()])), consent: true, consent_name: name.value.trim(), website: $("en-website").value });
+  } catch (x) {
+    button.disabled = false;
+    button.textContent = "Send registration";
+    err.textContent = sendProblem(x);
+    if (x instanceof ApiError) point(Object.keys(x.body ?? {})[0]);
+    return;
+  }
+  message("Registration sent",
+    el("dl", { class: "en-slip" }, el("dt", {}, "Registration no."), el("dd", { class: "en-number" }, sent.number),
+      el("dt", {}, "Student"), el("dd", {}, [inputs.first_name.value, inputs.last_name.value].join(" ")), el("dt", {}, "School"), el("dd", {}, school)),
+    "Show this number at the school's payment office, or take a screenshot of it. The office uses it to find your registration.",
+    el("p", { class: "en-copy" }, el("button", { class: "btn btn-outline", type: "button", onclick: () => location.reload() }, "Register another student")));
+});
+
+(async () => {
+  if (!/^[\w-]+$/.test(slug)) return message("This link is not complete", "Ask your school for its registration link, then open it again.");
+  let info;
+  try { info = await api("GET", path); }
+  catch (x) {
+    return x instanceof ApiError && x.status === 404
+      ? message("No school uses this link", "Check the link, or ask your school to send it again.")
+      : message("The form could not load", "Check your connection, then reload this page.");
+  }
+  school = info.school;
+  if (!info.open) return message(`${school} is not taking online registrations`, "Go to the school's payment office. They can add the student for you.");
+  start();
+})();

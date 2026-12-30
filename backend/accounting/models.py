@@ -43,9 +43,35 @@ class Customer(Contact):
     grade = models.CharField(max_length=20, blank=True, default="")  # one of cashier.models.GRADE_LEVELS
     section = models.CharField(max_length=50, blank=True, default="")
     guardian_name = models.CharField(max_length=150, blank=True, default="")
+    # Who agreed to the privacy notice on the online form, and when. Empty for someone the school typed in or uploaded.
+    consent_name = models.CharField(max_length=150, blank=True, default="", editable=False)
+    consent_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # Their log in, once the office gives them one. It opens only their own bills and payments.
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, null=True, blank=True, editable=False, on_delete=models.SET_NULL, related_name="payer")
 
     class Meta(Contact.Meta):
         constraints = [models.UniqueConstraint("school", Lower("code"), name="unique_customer_code_per_school")]
+
+
+class Registration(models.Model):
+    """What a student sent from the school's online form. Not on file until the office approves it; it is then deleted."""
+
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
+    number = models.CharField(max_length=6, editable=False)  # six random digits the student tells the office
+    name = models.CharField(max_length=150)
+    code = models.CharField(max_length=12, blank=True, default="")  # the LRN
+    grade = models.CharField(max_length=20)
+    section = models.CharField(max_length=50, blank=True, default="")
+    guardian_name = models.CharField(max_length=150)
+    phone = models.CharField(max_length=30)
+    email = models.EmailField(max_length=254, blank=True, default="")
+    address = models.CharField(max_length=300, blank=True, default="")
+    consent_name = models.CharField(max_length=150)
+    created_at = models.DateTimeField(auto_now_add=True)  # also when they agreed to the privacy notice
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [models.UniqueConstraint(fields=["school", "number"], name="unique_registration_number_per_school")]
 
 
 class Supplier(Contact):

@@ -1,5 +1,8 @@
 from datetime import timedelta
+from importlib import import_module
 
+from django.apps import apps
+from django.contrib.auth.models import Group
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
@@ -7,7 +10,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
-from accounting.models import Invoice, Receipt
+from accounting.models import Customer, Invoice, Receipt
 from accounts.models import AuditEvent, User
 from accounts.tests import make_user, sign_in_as
 from schools.models import School
@@ -161,27 +164,23 @@ class AccessTests(AccountingTestCase):
 class RoleTests(AccountingTestCase):
     def setUp(self):
         super().setUp()
-        self.till = self.client_for(make_user("till@shop.example", self.shop, "Accounting cashier"))
+        make_user("till@shop.example", self.shop, "Finance officer")
         self.finance = self.client_for(make_user("fin@shop.example", self.shop, "Finance officer"))
 
-    def test_a_cashier_collects_and_sees_only_what_they_need(self):
-        inv, paid = self.invoice(), self.invoice()
-        self.post(self.mine, "receipts", invoice_id=paid["id"], amount="200.00", method="Cash")
-        self.assertEqual([i["id"] for i in self.till.get(f"{API}invoices/").json()], [inv["id"]])
-        r = self.post(self.till, "receipts", invoice_id=inv["id"], amount="50.00", method="Cash")
-        self.assertEqual(r.status_code, 201)
-        self.assertEqual([x["number"] for x in self.till.get(f"{API}receipts/").json()], [r.json()["number"]])
-        self.assertEqual(len(self.mine.get(f"{API}receipts/").json()), 2)
-        self.assertEqual(self.till.get(f"{API}business/").json()["name"], "Corner Shop")
+    def test_a_finance_officer_takes_payments_and_finds_what_is_still_owed(self):
+        first, paid = self.invoice(), self.invoice()
+        self.assertEqual(self.post(self.finance, "receipts", invoice_id=paid["id"], amount=paid["balance"], method="Cash").status_code, 201)
+        self.assertEqual(self.post(self.finance, "receipts", invoice_id=first["id"], amount="50.00", method="Cash").status_code, 201)
+        self.assertEqual([i["id"] for i in self.finance.get(f"{API}invoices/?owed=1").json()], [first["id"]])
+        self.assertEqual(len(self.finance.get(f"{API}invoices/").json()), 2)
 
-    def test_a_cashier_is_kept_out_of_the_rest(self):
-        inv = self.invoice()
-        receipt = self.post(self.till, "receipts", invoice_id=inv["id"], amount="50.00", method="Cash").json()
-        for name in ("summary", "suppliers", "expenses", "staff", "activity"):
-            self.assertEqual(self.till.get(f"{API}{name}/").status_code, 403, name)
-        self.assertEqual(self.till.patch(f"{API}customers/{inv['customer']['id']}/", {"name": "X"}, format="json").status_code, 403)
-        for path in ("invoices", "expenses", "staff", f"invoices/{inv['id']}/void", f"receipts/{receipt['id']}/void"):
-            self.assertEqual(self.post(self.till, path).status_code, 403, path)
+    def test_every_accounting_cashier_becomes_a_finance_officer(self):
+        old, _ = Group.objects.get_or_create(name="Accounting cashier")
+        user = make_user("old@shop.example", self.shop, "Finance officer")
+        user.groups.set([old])
+        import_module("accounts.migrations.0020_merge_accounting_cashier").merge(apps, None)
+        self.assertEqual([g.name for g in user.groups.all()], ["Finance officer"])
+        self.assertFalse(Group.objects.filter(name="Accounting cashier").exists())
 
     def test_a_finance_officer_does_all_but_the_staff(self):
         for name in ("summary", "customers", "suppliers", "invoices", "receipts", "expenses", "business"):
@@ -199,14 +198,14 @@ class RoleTests(AccountingTestCase):
 class CustomerTests(AccountingTestCase):
     def setUp(self):
         super().setUp()
-        self.till = self.client_for(make_user("till@shop.example", self.shop, "Accounting cashier"))
+        self.till = self.client_for(make_user("till@shop.example", self.shop, "Finance officer"))
 
-    def test_a_cashier_adds_a_customer_or_a_student_and_finds_them(self):
+    def test_a_finance_officer_adds_a_customer_or_a_student_and_finds_them(self):
         juan = self.post(self.till, "customers", name="Juan", phone="0917")
         ana = self.post(self.till, "customers", name="Ana", kind="Student", grade="Grade 1", code="123456789012")
         self.assertEqual((juan.status_code, juan.json()["code"], ana.status_code), (201, "C-000001", 201))
-        self.assertEqual(self.till.get(f"{API}customers/").json()[1], {"id": juan.json()["id"], "name": "Juan", "kind": "Customer", "code": "C-000001", "grade": "", "section": "", "total_paid": "0.00"})
-        self.assertIn("phone", self.mine.get(f"{API}customers/").json()[0])
+        found = self.till.get(f"{API}customers/").json()[1]
+        self.assertEqual((found["id"], found["code"], found["phone"], found["total_paid"], found["owes"]), (juan.json()["id"], "C-000001", "0917", "0.00", "0.00"))
 
     def test_an_id_is_used_once_per_business_and_an_lrn_has_12_digits(self):
         self.assertEqual(self.post(self.mine, "customers", name="Juan", code="vip-1").status_code, 201)
@@ -237,28 +236,25 @@ class CustomerTests(AccountingTestCase):
                     {"payer": "A", "lines": [{"description": "a", "amount": "0"}]}, {"lines": lines}):
             self.assertEqual(self.post(self.till, "receipts", method="Cash", **bad).status_code, 400, bad)
 
-    def test_the_cashiers_totals_count_only_their_own_live_receipts(self):
+    def test_the_totals_count_only_live_receipts(self):
         ana = self.post(self.till, "customers", name="Ana", kind="Student", grade="Grade 1", code="123456789012").json()
         sale = {"customer_id": ana["id"], "description": "Books"}
         self.post(self.till, "receipts", method="Cash", amount="100.00", **sale)
         self.post(self.till, "receipts", method="GCash", amount="50.00", invoice_id=self.invoice()["id"])
         wrong = self.post(self.till, "receipts", method="Cash", amount="7.00", **sale).json()
         self.post(self.mine, f"receipts/{wrong['id']}/void", reason="typo")
-        self.post(self.mine, "receipts", method="Cash", amount="30.00", **sale)  # the owner's own
+        self.post(self.mine, "receipts", method="Cash", amount="30.00", **sale)
         self.post(self.theirs, "receipts", method="Cash", amount="999.00", payer="Far", description="a")
-        r = self.till.get(f"{API}report/?start={self.today}&end={self.today}").json()
+        r = self.till.get(f"{API}report/?start={self.today}&end={self.today}&received_by={User.objects.get(email='till@shop.example').pk}").json()
         self.assertEqual((r["total"], r["count"], r["voided"], len(r["receipts"])), ("150.00", 2, 1, 3))
         self.assertEqual([(m["label"], m["amount"]) for m in r["methods"]], [("Cash", "100.00"), ("GCash", "50.00")])
         self.assertEqual([(k["label"], k["amount"]) for k in r["kinds"]], [("Invoice payments", "50.00"), ("Direct payments", "100.00")])
-        d = self.till.get(f"{API}desk/").json()
-        self.assertEqual((d["today"]["total"], d["month"]["count"], d["months"][-1]["received"], d["customers"], d["students"]), ("150.00", 2, "150.00", 1, 1))
-        paid = {c["name"]: c["total_paid"] for c in self.till.get(f"{API}customers/").json()}
-        self.assertEqual(paid, {"Ana": "130.00", "Juan": "50.00"})
+        people = {c["name"]: (c["total_paid"], c["owes"]) for c in self.till.get(f"{API}customers/").json()}
+        self.assertEqual(people, {"Ana": ("130.00", "0.00"), "Juan": ("50.00", "150.00")})
         for bad in ("", f"?start={self.today}", f"?start={self.today}&end={self.today - timedelta(days=1)}"):
             self.assertEqual(self.till.get(f"{API}report/{bad}").status_code, 400, bad)
         outsider = self.client_for(make_user("reg@a.example", School.objects.create(name="School A"), "Cashier"))
-        for name in ("desk", "report"):
-            self.assertEqual((outsider.get(f"{API}{name}/").status_code, APIClient().get(f"{API}{name}/").status_code), (403, 401), name)
+        self.assertEqual((outsider.get(f"{API}report/").status_code, APIClient().get(f"{API}report/").status_code), (403, 401))
 
     def test_another_business_is_out_of_reach(self):
         far = self.post(self.theirs, "customers", name="Far").json()
@@ -272,7 +268,7 @@ class StudentTests(AccountingTestCase):
 
     def setUp(self):
         super().setUp()
-        self.till = self.client_for(make_user("till@shop.example", self.shop, "Accounting cashier"))
+        self.till = self.client_for(make_user("till@shop.example", self.shop, "Finance officer"))
 
     def student(self, client=None, **data):
         return self.post(client or self.mine, "customers", **{"name": "Cruz, Ana", "kind": "Student", "grade": "K-1", **data})
@@ -297,16 +293,6 @@ class StudentTests(AccountingTestCase):
         self.assertEqual(edit(grade="Grade 1", code=self.LRN).json()["code"], self.LRN)
         other = edit(kind="Customer", code="").json()
         self.assertEqual((other["code"], other["grade"], other["section"], other["guardian_name"]), ("C-000001", "", "", ""))
-
-    def test_a_cashier_sees_the_grade_but_never_the_guardian(self):
-        ana = self.student(guardian_name="Rosa", phone="0917", section="Rose").json()
-        self.post(self.mine, "invoices", customer_id=ana["id"], issue_date=str(self.today), due_date=str(self.today),
-                  lines=[{"description": "Tuition", "quantity": "1", "unit_price": "5"}])
-        for name in ("customers", "invoices"):
-            answer = self.till.get(f"{API}{name}/").content.decode()
-            self.assertIn("Rose", answer)
-            for private in ("Rosa", "0917", "guardian"):
-                self.assertNotIn(private, answer, name)
 
     def test_a_list_adds_new_students_and_updates_the_ones_on_file(self):
         self.student(name="Lim, Ben", guardian_name="Joy", phone="0917")  # no LRN yet
@@ -346,20 +332,19 @@ class StudentTests(AccountingTestCase):
             action()
         return len(seen) + 1  # the update of those on file
 
-    def test_a_list_stays_in_its_school_and_a_cashier_cannot_upload(self):
-        self.assertEqual(self.upload(self.row(), client=self.till).status_code, 403)
+    def test_a_list_stays_in_its_school(self):
         self.student(self.theirs, name="Cruz, Ana")
         self.student(self.theirs, name="Far, Kid", grade="Grade 1", code=self.LRN)
         before = self.on_file(self.theirs)
-        self.assertEqual(self.upload(self.row()).json(), {"added": 1, "updated": 0})
+        self.assertEqual(self.upload(self.row(), client=self.till).json(), {"added": 1, "updated": 0})
         self.assertEqual(self.on_file(self.theirs), before)
 
 
 class ReportTests(AccountingTestCase):
     def setUp(self):
         super().setUp()
-        self.users = {n: make_user(f"{n}@shop.example", self.shop, "Accounting cashier") for n in ("ana", "ben")}
-        self.till, self.new = self.client_for(self.users["ana"]), self.client_for(self.users["ben"])
+        self.users = {n: make_user(f"{n}@shop.example", self.shop, "Finance officer") for n in ("ana", "ben")}
+        self.till = self.client_for(self.users["ana"])
         for client, amount in ((self.mine, "10.00"), (self.till, "20.00"), (self.till, "5.00"), (self.theirs, "999.00")):
             self.post(client, "receipts", payer="A", description="b", method="Cash", amount=amount)
 
@@ -375,12 +360,84 @@ class ReportTests(AccountingTestCase):
         far = User.objects.get(email="owner@far.example").pk
         self.assertEqual((self.report(self.mine, received_by=far).status_code, self.report(self.mine, received_by="x").status_code), (404, 400))
 
-    def test_a_cashier_gets_only_their_own_whoever_they_ask_for(self):
-        owner = User.objects.get(email="owner@shop.example").pk
-        for asked in ({}, {"received_by": owner}):
-            r = self.report(self.till, **asked).json()
-            self.assertEqual((r["total"], r["people"]), ("25.00", []))
-        self.assertEqual(self.report(self.new).json()["total"], "0.00")  # nothing collected yet
+
+class RegistrationTests(AccountingTestCase):
+    LRN = "123456789012"
+
+    def setUp(self):
+        super().setUp()
+        self.officer = self.client_for(make_user("fin@shop.example", self.shop, "Finance officer"))
+        School.objects.filter(pk__in=(self.shop.pk, self.other.pk)).update(registration_open=True)
+
+    def send(self, school=None, **data):
+        return self.post(APIClient(), f"register/{(school or self.shop).slug}", **{
+            "last_name": "Cruz", "first_name": "Ana", "grade": "Grade 1", "lrn": self.LRN, "guardian_name": "Rosa Cruz", "phone": "0917 123 4567",
+            "consent": True, "consent_name": "Rosa Cruz", **data})
+
+    def waiting(self, client=None):
+        return (client or self.officer).get(f"{API}registrations/").json()
+
+    def approve(self, registration, client=None, **changes):
+        data = {k: registration[k] for k in ("name", "code", "grade", "section", "guardian_name", "phone", "email", "address")}
+        return self.post(client or self.officer, f"registrations/{registration['id']}/approve", **{**data, **changes})
+
+    def on_file(self, client=None):
+        return (client or self.officer).get(f"{API}customers/").json()
+
+    def test_a_registration_waits_until_the_office_adds_it(self):
+        sent = self.send()
+        self.assertEqual(sent.status_code, 201, sent.content)
+        self.assertEqual(self.on_file(), [])
+        [w] = self.waiting()
+        self.assertEqual((w["number"], w["name"], w["on_file"]), (sent.json()["number"], "Cruz, Ana", None))
+        self.assertEqual(self.approve(w, section="Rizal").status_code, 201)
+        [s] = self.on_file()
+        self.assertEqual((s["kind"], s["code"], s["section"], s["guardian_name"]), ("Student", self.LRN, "Rizal", "Rosa Cruz"))
+        self.assertEqual(self.waiting(), [])
+        self.assertEqual(Customer.objects.get(pk=s["id"]).consent_name, "Rosa Cruz")
+        self.assertEqual(self.approve(w).status_code, 400)  # already done
+
+    def test_a_student_on_file_is_changed_only_when_the_office_says_so(self):
+        self.post(self.mine, "customers", name="Cruz, Ana M.", kind="Student", grade="K-2", code=self.LRN, section="Rosas", email="ana@home.example")
+        self.assertEqual(self.send().status_code, 201)  # the public form does not tell that the LRN is taken
+        [w] = self.waiting()
+        self.assertEqual(w["on_file"]["name"], "Cruz, Ana M.")
+        self.assertEqual(self.approve(w).status_code, 400)
+        self.assertEqual(self.approve(w, update=True).status_code, 201)
+        [s] = self.on_file()
+        self.assertEqual((s["name"], s["grade"], s["section"], s["email"]), ("Cruz, Ana", "Grade 1", "Rosas", "ana@home.example"))
+
+    def test_the_form_refuses_what_is_missing_or_wrong(self):
+        for change in ({"lrn": ""}, {"lrn": "123"}, {"consent": False}, {"consent_name": ""}, {"guardian_name": ""}, {"phone": "call me"}, {"grade": "Grade 99"}, {"last_name": ""}):
+            self.assertEqual(self.send(**change).status_code, 400, change)
+        self.assertEqual(self.send(website="http://spam.example").status_code, 201)  # a bot is not told
+        self.assertEqual(self.waiting(), [])
+        self.assertEqual(self.send(grade="K-1", lrn="").status_code, 201)
+        self.assertEqual(self.approve(self.waiting()[0]).json()["code"], "C-000001")
+
+    def test_only_the_admin_opens_and_closes_the_form(self):
+        link = f"{API}registrations/link/"
+        self.assertEqual(self.officer.get(link).json(), {"school": "Corner Shop", "slug": self.shop.slug, "open": True})
+        self.assertEqual(self.officer.patch(link, {"open": False}, format="json").status_code, 403)
+        self.assertEqual(self.mine.patch(link, {"open": False}, format="json").json()["open"], False)
+        self.assertEqual(self.send().status_code, 400)
+        self.assertEqual(APIClient().get(f"{API}register/{self.shop.slug}/").json(), {"school": "Corner Shop", "open": False})
+        self.assertEqual(self.send(self.other).status_code, 201)
+
+    def test_registrations_stay_in_their_school(self):
+        self.send()
+        [w] = self.waiting()
+        self.assertEqual(self.waiting(self.theirs), [])
+        self.assertEqual(self.approve(w, self.theirs).status_code, 400)
+        self.assertEqual(self.post(self.theirs, f"registrations/{w['id']}/remove").status_code, 400)
+        self.assertEqual((len(self.waiting()), self.on_file(self.theirs)), (1, []))
+        self.assertEqual(APIClient().get(f"{API}registrations/").status_code, 401)
+        self.assertEqual(self.post(self.officer, f"registrations/{w['id']}/remove").status_code, 204)
+        self.assertEqual((self.waiting(), self.on_file()), ([], []))
+
+    def test_a_link_of_the_other_product_does_not_work(self):
+        sis = School.objects.create(name="Corner School", registration_open=True)
+        self.assertEqual((self.send(sis).status_code, APIClient().get(f"/api/v1/enroll/{self.shop.slug}/").status_code), (404, 404))
 
 
 class SchoolDetailsTests(AccountingTestCase):
@@ -388,7 +445,7 @@ class SchoolDetailsTests(AccountingTestCase):
 
     def setUp(self):
         super().setUp()
-        self.staff = [self.client_for(make_user(f"{r[:3].lower()}@shop.example", self.shop, r)) for r in ("Accounting cashier", "Finance officer")]
+        self.staff = [self.client_for(make_user(f"{r[:3].lower()}@shop.example", self.shop, r)) for r in ("Finance officer",)]
 
     def patch(self, client, **data):
         return client.patch(f"{API}business/", data, format="json")
@@ -417,7 +474,7 @@ class SchoolDetailsTests(AccountingTestCase):
 
 
 class StaffTests(AccountingTestCase):
-    new = {"first_name": "Ana", "last_name": "Cruz", "email": "ana.cruz", "role": "Accounting cashier"}
+    new = {"first_name": "Ana", "last_name": "Cruz", "email": "ana.cruz", "role": "Finance officer"}
 
     def test_the_owner_adds_edits_suspends_and_resets(self):
         r = self.post(self.mine, "staff", **self.new)
@@ -426,14 +483,14 @@ class StaffTests(AccountingTestCase):
         log_in = lambda pw: client.post("/api/v1/auth/login/", {"email": "ana.cruz", "password": pw}, format="json").status_code
         self.assertEqual(log_in(r.json()["temporary_password"]), 200)
         self.assertEqual(client.get(f"{API}receipts/").status_code, 403)  # not before they choose their own password
-        self.assertEqual(self.mine.patch(f"{API}staff/{pk}/", {"role": "Finance officer"}, format="json").json()["role"], "Finance officer")
+        self.assertEqual(self.mine.patch(f"{API}staff/{pk}/", {"contact_number": "0917 123 4567", "role": "Finance officer"}, format="json").json()["role"], "Finance officer")
         again = self.post(self.mine, f"staff/{pk}/password").json()["temporary_password"]
         self.assertEqual(self.mine.patch(f"{API}staff/{pk}/", {"status": "Suspended"}, format="json").json()["status"], "Suspended")
         self.assertEqual(log_in(again), 401)
         self.assertTrue(self.mine.get(f"{API}activity/").json())
 
-    def test_staff_never_get_a_role_outside_the_two(self):
-        for change in ({"role": "Accounting admin"}, {"role": "School admin"}, {"role": "Cashier"}, {"first_name": ""}, {"email": "owner@far.example"}):
+    def test_staff_are_finance_officers_and_nothing_else(self):
+        for change in ({"role": "Accounting admin"}, {"role": "School admin"}, {"role": "Cashier"}, {"role": "Accounting cashier"}, {"first_name": ""}, {"email": "owner@far.example"}):
             self.assertEqual(self.post(self.mine, "staff", **{**self.new, **change}).status_code, 400, change)
 
     def test_the_owner_reaches_neither_themselves_nor_another_business(self):
@@ -443,3 +500,89 @@ class StaffTests(AccountingTestCase):
             self.assertEqual(self.mine.patch(f"{API}staff/{pk}/", {"status": "Suspended"}, format="json").status_code, 404)
             self.assertEqual(self.post(self.mine, f"staff/{pk}/password").status_code, 404)
         self.assertNotIn("Ana", str(self.mine.get(f"{API}activity/").json()))
+
+
+class PayerLoginTests(AccountingTestCase):
+    LRN = "123456789012"
+
+    def setUp(self):
+        super().setUp()
+        self.officer = self.client_for(make_user("fin@shop.example", self.shop, "Finance officer"))
+        self.ana = self.post(self.mine, "customers", name="De la Cruz, Ana", kind="Student", grade="Grade 1", code=self.LRN).json()
+        self.ben = self.post(self.mine, "customers", name="Canteen", kind="Customer").json()
+
+    def give(self, person, client=None):
+        return self.post(client or self.officer, f"customers/{person['id']}/login")
+
+    def bill(self, person, price="500.00"):
+        return self.post(self.mine, "invoices", customer_id=person["id"], issue_date=str(self.today), due_date=str(self.today),
+                         lines=[{"description": "Tuition", "quantity": "1", "unit_price": price}]).json()
+
+    def payer(self, person):
+        self.give(person)
+        user = User.objects.get(payer=person["id"])
+        user.must_change_password = False
+        user.save()
+        return self.client_for(user)
+
+    def test_the_office_gives_a_log_in_and_the_payer_must_choose_a_password(self):
+        given = self.give(self.ana)
+        self.assertEqual(given.status_code, 200, given.content)
+        login = given.json()
+        self.assertEqual(login["email"], self.LRN)
+        self.assertRegex(login["temporary_password"], r"^delacruz-[0-9]{4}$")
+        client = APIClient()
+        r = client.post("/api/v1/auth/login/", {"email": self.LRN, "password": login["temporary_password"]}, format="json")
+        self.assertEqual((r.status_code, r.json()["role"]), (200, "Payer"))
+        self.assertEqual(client.get(f"{API}my-account/").status_code, 403)  # not before the password is changed
+        self.assertEqual({c["name"]: c["login"] for c in self.officer.get(f"{API}customers/").json()}, {"De la Cruz, Ana": self.LRN, "Canteen": ""})
+
+    def test_asking_again_gives_a_new_password_not_a_second_log_in(self):
+        self.give(self.ana)
+        user = User.objects.get(payer=self.ana["id"])
+        old = user.password
+        self.assertEqual(self.give(self.ana).json()["email"], self.LRN)
+        user.refresh_from_db()
+        self.assertNotEqual(user.password, old)
+        self.assertEqual(User.objects.filter(groups__name="Payer").count(), 1)
+
+    def test_a_log_in_name_used_at_another_school_gets_a_number(self):
+        far = self.post(self.theirs, "customers", name="De la Cruz, Ana", kind="Student", grade="Grade 1", code=self.LRN).json()
+        self.assertEqual(self.give(far, self.theirs).json()["email"], self.LRN)
+        self.assertEqual(self.give(self.ana).json()["email"], f"{self.LRN}-2")
+
+    def test_only_the_office_of_the_same_school_gives_log_ins(self):
+        self.assertEqual(self.give(self.ana, self.theirs).status_code, 404)
+        self.assertEqual(self.give(self.ben, self.payer(self.ana)).status_code, 403)
+        self.assertFalse(User.objects.filter(payer=self.ben["id"]).exists())
+
+    def test_a_payer_sees_their_own_bills_and_payments_and_nothing_else(self):
+        bill = self.bill(self.ana)
+        self.bill(self.ben, "900.00")
+        self.post(self.mine, "receipts", invoice_id=bill["id"], amount="200.00", method="Cash")
+        self.post(self.mine, "receipts", customer_id=self.ben["id"], amount="70.00", method="Cash", description="Rent")
+        wrong = self.post(self.mine, "receipts", customer_id=self.ana["id"], amount="10.00", method="Cash", description="Books").json()
+        self.post(self.mine, f"receipts/{wrong['id']}/void", reason="office note")
+        ana = self.payer(self.ana)
+        r = ana.get(f"{API}my-account/")
+        a = r.json()
+        self.assertEqual((a["school"]["name"], a["payer"]["name"], a["total_paid"], a["owes"]), ("Corner Shop", "De la Cruz, Ana", "200.00", "300.00"))
+        self.assertEqual([(i["number"], i["paid"], i["balance"]) for i in a["invoices"]], [(bill["number"], "200.00", "300.00")])
+        self.assertEqual([(x["amount"], x["voided"]) for x in a["receipts"]], [("10.00", True), ("200.00", False)])
+        self.assertNotIn("office note", r.content.decode())
+        self.assertNotIn("Canteen", r.content.decode())
+        self.assertEqual(ana.post(f"{API}my-account/", {}, format="json").status_code, 405)
+        self.assertEqual(ana.get(f"{API}logo/").status_code, self.mine.get(f"{API}logo/").status_code)
+        self.assertEqual(ana.post(f"{API}logo/", {}, format="json").status_code, 403)
+
+    def test_staff_have_no_page_of_their_own_and_a_payer_role_without_a_record_sees_nothing(self):
+        self.assertEqual(self.officer.get(f"{API}my-account/").status_code, 403)
+        self.assertEqual(self.client_for(make_user("lost@shop.example", self.shop, "Payer")).get(f"{API}my-account/").status_code, 404)
+
+    def test_the_log_in_follows_a_corrected_name(self):
+        self.give(self.ana)
+        self.mine.patch(f"{API}customers/{self.ana['id']}/", {"name": "De la Cruz, Anna"}, format="json")
+        self.assertEqual(User.objects.get(payer=self.ana["id"]).name, "De la Cruz, Anna")
+        row = {"lrn": self.LRN, "last_name": "De la Cruz", "first_name": "Annie", "grade": "Grade 2"}
+        self.assertEqual(self.post(self.mine, "customers/import", students=[row]).status_code, 200)
+        self.assertEqual(User.objects.get(payer=self.ana["id"]).name, "De la Cruz, Annie")

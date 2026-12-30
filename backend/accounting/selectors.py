@@ -2,15 +2,16 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.db.models import Count, DecimalField, F, Max, OuterRef, Prefetch, Q, Subquery, Sum, Value
-from django.db.models.functions import Coalesce, TruncMonth
+from django.db.models.functions import Coalesce, Lower, TruncMonth
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from accounts import selectors as account_selectors
 from accounts.roles import ACCOUNTING_STAFF
+from schools.models import School
 
-from .models import Customer, Expense, ExpensePayment, Invoice, Receipt, Supplier
+from .models import Customer, Expense, ExpensePayment, Invoice, Receipt, Registration, Supplier
 
 ZERO = Value(Decimal("0.00"), output_field=DecimalField(max_digits=12, decimal_places=2))
 REPORT_MAX_RECEIPTS = 5000  # the totals always count them all
@@ -21,9 +22,36 @@ def customers_of(school_id):
     return Customer.objects.filter(school_id=school_id)
 
 
-def with_total_paid(customers):
-    paid = Receipt.objects.filter(customer=OuterRef("pk"), voided=False).order_by().values("customer").annotate(t=Sum("amount")).values("t")
-    return customers.annotate(total_paid=Coalesce(Subquery(paid), ZERO))
+def with_account(customers):
+    """total_paid counts every receipt; owes is what is left on their invoices. Void ones never count."""
+    def total(model, key, field):
+        rows = model.objects.filter(voided=False, **{key: OuterRef("pk")}).order_by().values(key)
+        return Coalesce(Subquery(rows.annotate(t=Sum(field)).values("t")), ZERO)
+
+    return customers.annotate(total_paid=total(Receipt, "customer", "amount"),
+                              owes=total(Invoice, "customer", "total") - total(Receipt, "invoice__customer", "amount"))
+
+
+def account_of_payer_or_404(user):
+    """Everything a student or other payer may see: their own record, bills and payments, and nobody else's."""
+    customer = get_object_or_404(with_account(customers_of(user.school_id)), user=user)
+    return {"school": user.school, "payer": customer, "invoices": invoices_of(user.school_id).filter(customer=customer),
+            "receipts": receipts_of(user.school_id).filter(customer=customer)}
+
+
+def school_of_link_or_404(slug):
+    return get_object_or_404(School, slug=slug, product=School.Product.ACCOUNTING)
+
+
+def registrations_of(school_id):
+    """The online registrations that wait to be checked. Each gets on_file: the student it may be about, found by LRN or else by name."""
+    waiting = list(Registration.objects.filter(school_id=school_id))
+    students = customers_of(school_id).filter(kind=Customer.Kind.STUDENT).annotate(lower=Lower("name")).filter(
+        Q(code__in=[w.code for w in waiting if w.code]) | Q(lower__in=[w.name.lower() for w in waiting]))
+    by_code, by_name = {s.code: s for s in students}, {s.lower: s for s in students}
+    for w in waiting:
+        w.on_file = by_code.get(w.code) or by_name.get(w.name.lower())
+    return waiting
 
 
 def suppliers_of(school_id):
@@ -96,22 +124,6 @@ def _collected(receipts):
     t = receipts.aggregate(total=Coalesce(Sum("amount", filter=live), ZERO), count=Count("pk", filter=live), voided=Count("pk", filter=~live))
     methods = receipts.filter(live).order_by().values("method").annotate(amount=Sum("amount"), count=Count("pk")).order_by("-amount")
     return {**t, "methods": [{"label": m["method"], "amount": m["amount"], "count": m["count"]} for m in methods]}
-
-
-def desk_of(user):
-    """What one person collected: today, this month, and the last months."""
-    today = timezone.localdate()
-    months = _last_months(today)
-    mine = receipts_of(user.school_id, received_by=user)
-    by_month = {r["m"].date(): r["t"] for r in mine.filter(voided=False, created_at__gte=_start_of(months[0])).order_by()
-                .annotate(m=TruncMonth("created_at")).values("m").annotate(t=Sum("amount"))}
-    return {
-        "today": _collected(mine.filter(created_at__gte=_start_of(today))),
-        "month": _collected(mine.filter(created_at__gte=_start_of(months[-1]))),
-        "months": [{"month": m, "received": by_month.get(m, 0)} for m in months],
-        "customers": customers_of(user.school_id).filter(kind=Customer.Kind.CUSTOMER).count(),
-        "students": customers_of(user.school_id).filter(kind=Customer.Kind.STUDENT).count(),
-    }
 
 
 def collector_or_404(school_id, user_id):

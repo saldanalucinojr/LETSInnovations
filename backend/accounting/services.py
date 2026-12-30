@@ -7,11 +7,15 @@ from django.db import transaction
 from django.db.models import Max, Sum
 from django.utils import timezone
 
+from accounts import roles, selectors as account_selectors, services as account_services
+from accounts.models import User
 from accounts.services import record_event
 from enrollment.models import NO_LRN_GRADES
+from enrollment.selectors import is_open
+from enrollment.services import MAX_PENDING, new_transaction_no
 from schools.models import School
 
-from .models import Customer, Expense, ExpensePayment, Invoice, InvoiceLine, Receipt, ReceiptLine, Supplier
+from .models import Customer, Expense, ExpensePayment, Invoice, InvoiceLine, Receipt, ReceiptLine, Registration, Supplier
 
 LIMIT = Decimal("9999999999.99")
 
@@ -66,7 +70,77 @@ def update_customer(customer, **data):
     kind = data.get("kind", customer.kind)
     data = _for_kind(kind, {"grade": customer.grade, **data})
     data["code"] = _code_for(customer.school_id, kind, data["grade"], data.get("code", customer.code), customer)
-    return update_contact(customer, **data)
+    update_contact(customer, **data)
+    _name_logins([customer])
+    return customer
+
+
+def _name_logins(customers):
+    """A log in shows the name on file."""
+    names = {c.user_id: c.name for c in customers if c.user_id}
+    users = [u for u in User.objects.filter(pk__in=names) if u.name != names[u.pk]]
+    for u in users:
+        u.name = names[u.pk]
+    User.objects.bulk_update(users, ["name"], batch_size=500)
+
+
+@transaction.atomic
+def give_login(user, customer):
+    """The log in of a student or other payer, made the first time: their LRN or ID number is the log in name. Someone who
+    has one gets a new password instead. Returns (login, temporary password); the password is visible only now.
+    customer must already be known to belong to the user's client."""
+    customer = Customer.objects.select_for_update().get(pk=customer.pk)  # two people cannot each make one
+    if customer.user_id:
+        return customer.user, account_services.reset_user_password(actor=user, user=customer.user)
+    customer.user, temporary = account_services.create_school_user(
+        actor=user, name=customer.name, email=account_selectors.free_login(customer.code), school=user.school, role=roles.PAYER)
+    customer.save(update_fields=["user"])
+    return customer.user, temporary
+
+
+@transaction.atomic
+def submit_registration(school, data):
+    """From the public form. The school is the one in the link. It is not told whether the LRN is already on file."""
+    school = School.objects.select_for_update().get(pk=school.pk)  # one at a time, so the limit below holds
+    waiting = Registration.objects.filter(school=school)
+    if not is_open(school):
+        raise RuleBroken("Online registration is closed. Contact the school.")
+    if waiting.count() >= MAX_PENDING:
+        raise RuleBroken("The school cannot take more online registrations right now. Contact the school.")
+    number = new_transaction_no()
+    while waiting.filter(number=number).exists():
+        number = new_transaction_no()
+    return Registration.objects.create(school=school, number=number, **data)
+
+
+def _lock_registration(school_id, pk):
+    registration = Registration.objects.select_for_update().filter(school_id=school_id, pk=pk).first()
+    if registration is None:
+        raise RuleBroken("Someone else already checked this registration.")
+    return registration
+
+
+@transaction.atomic
+def approve_registration(user, pk, *, update, code="", **data):
+    """data is the registration as the office corrected it. A student on file with the same LRN is changed only when
+    update says so, and what the form left empty stays as it was."""
+    registration = _lock_registration(user.school_id, pk)
+    consent = {"consent_name": registration.consent_name, "consent_at": registration.created_at}
+    data["kind"] = Customer.Kind.STUDENT
+    student = Customer.objects.filter(school_id=user.school_id, kind=Customer.Kind.STUDENT, code=code).first() if update and code else None
+    if student:
+        update_customer(student, code=code, **{k: v for k, v in data.items() if v}, **consent)
+    else:
+        student = create_customer(user.school, code=code, **data, **consent)
+    registration.delete()
+    return student
+
+
+@transaction.atomic
+def remove_registration(user, pk):
+    registration = _lock_registration(user.school_id, pk)
+    record_event(user, f"{user.name} removed the online registration of {registration.name}", user.school)
+    registration.delete()
 
 
 class ListRefused(Exception):
@@ -135,6 +209,7 @@ def import_students(user, rows):
         raise ListRefused(problems)
     Customer.objects.bulk_create(new, batch_size=500)
     Customer.objects.bulk_update(known, ["name", "code", "grade", "section", "guardian_name", "phone"], batch_size=500)
+    _name_logins(known)
     record_event(user, f"{user.name} uploaded a student list: {len(new)} added, {len(known)} updated", user.school)
     return {"added": len(new), "updated": len(known)}
 
