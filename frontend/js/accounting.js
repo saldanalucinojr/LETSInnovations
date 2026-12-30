@@ -659,7 +659,8 @@ function invoiceBrowser(all) {
       if (matchMedia("(max-width: 960px)").matches) detail.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); // the details are under the list there
     } }, el("span", { class: "av", "aria-hidden": "true" }, initials(i.customer.name)), el("strong", {}, i.number), el("span", { class: "amt" }, money(i.total)), el("span", { class: "who" }, i.customer.name), status(i.status)))
       : [el("p", { class: "inv-none" }, all.length ? "No invoice matches these filters." : "No invoices yet.")]));
-    detail.replaceChildren(...(open ? invoiceDetail(open) : [el("div", { class: "empty" }, el("p", {}, all.length ? "Change the filters to see an invoice here." : "Create an invoice to bill a student. It opens here."), !all.length && button("New invoice", invoiceForm))]));
+    detail.hidden = !open; // nothing to show: the list takes the whole width and says why
+    detail.replaceChildren(...(open ? invoiceDetail(open) : []));
   }
   who.addEventListener("change", () => { filter.customer = who.value; show(); });
   span.addEventListener("change", () => { filter.months = span.value; show(); });

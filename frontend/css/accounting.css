@@ -184,6 +184,8 @@ html[data-theme="dark"] .acc-filters input[type=date] { color-scheme: dark; }
 
 /* invoices: a list beside the open invoice */
 .inv { display: grid; grid-template-columns: minmax(300px, 5fr) minmax(0, 8fr); gap: 1rem; align-items: start; }
+.inv > [hidden] { display: none; }
+.inv > .inv-list:has(+ [hidden]) { grid-column: 1 / -1; }
 .inv-list { max-height: 760px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .35) transparent; padding: 1.1rem .8rem; border-radius: 22px; background: var(--deep); color: #eefaf6; box-shadow: var(--shade); }
 .inv-list h2 { margin: 0 .5rem .7rem; font-size: 1.15rem; font-weight: 600; }
 .inv-list :focus-visible { outline-color: var(--gold); outline-offset: -3px; }
