@@ -1,17 +1,18 @@
-// The top bar bell for the school admin and the registrar: how many applications wait for a decision, and the newest of them.
+// The top bar bell: how many applications (SIS) or online registrations (Accounting System) wait for a decision, and the newest of them.
 import { api } from "./api.js";
 import { ago, el, plural } from "./portal-kit.js";
 
 const EVERY = 15000;
 
-/** open(id): show that application. open(): show the whole list. Returns refresh(), for right after a decision. */
-export function startBell({ open }) {
+/** open(id): show that one. open(): show the whole list. load() gives {count, latest: [{id, name, grade, transaction_no, created_at}]}.
+    Returns refresh(), for right after a decision. */
+export function startBell({ open, word = "application", load = () => api("GET", "/applications/pending/") }) {
   const bell = document.getElementById("bell");
   const badge = el("span", { class: "bell-count", "aria-hidden": "true", hidden: true });
   const list = el("ul");
   const note = el("p", { class: "bell-note" });
   const choose = (id) => () => { toggle(false); open(id); };
-  const all = el("button", { class: "bell-all", type: "button", onclick: choose() }, "See all applications");
+  const all = el("button", { class: "bell-all", type: "button", onclick: choose() }, `See all ${word}s`);
   const panel = el("div", { class: "bell-panel", id: "bell-panel", role: "region", "aria-label": "Notifications", hidden: true },
     el("h2", {}, "Notifications"), note, list, all);
   const wrap = el("div", { class: "bell-wrap" });
@@ -29,13 +30,13 @@ export function startBell({ open }) {
     drawn = state;
     badge.hidden = !count;
     badge.textContent = count > 99 ? "99+" : String(count);
-    bell.setAttribute("aria-label", count ? `Notifications, ${plural(count, "pending application")}` : "Notifications");
-    note.textContent = count ? `${plural(count, "application")} waiting for approval` : "No new applications";
+    bell.setAttribute("aria-label", count ? `Notifications, ${plural(count, `pending ${word}`)}` : "Notifications");
+    note.textContent = count ? `${plural(count, word)} waiting for approval` : `No new ${word}s`;
     list.replaceChildren(...latest.map((a) => el("li", {}, el("button", { type: "button", onclick: choose(a.id) },
       el("strong", {}, a.name), el("span", {}, `${a.grade}, no. ${a.transaction_no}`), el("time", { datetime: a.created_at }, ago(Date.parse(a.created_at)))))));
   }
   // A failed check keeps the last number; the next one tries again.
-  const refresh = () => api("GET", "/applications/pending/").then(draw).catch(() => {});
+  const refresh = () => load().then(draw).catch(() => {});
 
   function toggle(on) {
     panel.hidden = !on;

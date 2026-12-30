@@ -229,6 +229,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
   draw();
 
   return {
+    refresh: async () => { await load(); draw(); }, // everything typed on the slip stays
     subtitle: "Choose who is paying, enter what it is for, then post the payment.",
     actions: [qrButton(), el("button", { type: "button", class: "btn btn-coral", onclick: () => add() }, icon("userplus", 20), "Add student or other payer")],
     body: el("div", { class: "pay-grid" }, slip, el("div", { class: "side" }, last, todayBox, dueBox, latestBox)),

@@ -15,6 +15,7 @@ import { uploadForm } from "./accounting-import.js";
 import { GRADES } from "./grades.js";
 import { deskPages } from "./accounting-desk.js";
 import { registrationLink } from "./registration-link.js";
+import { startBell } from "./notifications.js";
 
 const $ = (id) => document.getElementById(id);
 const METHODS = ["Cash", "GCash", "Maya", "Bank", "Check"];
@@ -246,6 +247,24 @@ async function showQr() {
 }
 const qrButton = () => el("button", { type: "button", class: "btn btn-outline", onclick: showQr }, icon("qr", 20), "Registration QR code");
 
+// The bell is on every page. After a decision only the pages that list students are read again, so nothing half typed elsewhere is lost.
+let refreshBell, refreshPage = null;
+const decided = async (text) => {
+  refreshBell();
+  if (location.hash === "#customers") await route(); else await refreshPage?.().catch(() => {}); // it is saved; the old list only stays a little longer
+  toast(text);
+};
+let registrations = [];
+const bell = () => startBell({ word: "registration",
+  load: async () => {
+    registrations = await call("GET", "registrations/");
+    return { count: registrations.length, latest: registrations.slice(-5).reverse().map((w) => ({ ...w, grade: classOf(w), transaction_no: w.number })) };
+  },
+  open: (id) => {
+    const w = registrations.find((r) => r.id === id);
+    if (w) checkForm(w); else if (location.hash === "#customers") { scrollTo(0, 0); route(); } else location.hash = "customers";
+  } });
+
 /** The details as the student typed them, for the office to correct before they go on file. */
 function checkForm(w) {
   const known = w.on_file, same = !!known && !!w.code && known.code === w.code; // the same LRN is the same student
@@ -259,12 +278,12 @@ function checkForm(w) {
     el("p", { class: "acc-note" }, `${w.consent_name} agreed to the privacy notice on ${when(w.created_at)}.`),
   ], same ? "Update student" : "Add student", async (values) => {
     const student = await call("POST", `registrations/${w.id}/approve/`, { ...values, update: same && values.code === w.code });
-    await done(`${student.name} ${same ? "updated" : "added"}`);
+    await decided(`${student.name} ${same ? "updated" : "added"}`);
   });
 }
 const removeForm = (w) => formDialog(`Remove registration ${w.number}?`, [el("p", {}, `${w.name} is not added, and what they sent is deleted. This cannot be undone. They can register again.`)], "Remove", async () => {
   await call("POST", `registrations/${w.id}/remove/`);
-  await done(`Registration ${w.number} removed`);
+  await decided(`Registration ${w.number} removed`);
 }, { danger: true });
 
 const voidForm = (title, text, label, path, said, reason) => formDialog(title, [
@@ -380,9 +399,7 @@ const PAGES = {
         el("section", { class: "acc-card w5" }, el("h2", {}, "You owe suppliers"), mark("cart"), big(money(s.payable)), note("Expenses you recorded but have not fully paid."), el("p", {}, el("a", { class: "link", href: "#expenses" }, "See expenses")))),
     };
   }, OFFICE],
-  collect: ["Payment Collection", "cash", async () => { const [page, waiting] = await Promise.all([till({ el, call, money, plain, cents, count, day, sumOf, byMethod, buildSlip, print: printReceipt, openReceipt, addPerson: personForm, qrButton, problem, toast }), call("GET", "registrations/")]);
-    return { ...page, body: [!!waiting.length && el("p", { class: "acc-warn" }, `${count(waiting.length, "online registration")} to check. `, el("a", { href: "#customers" }, "Go to Students")), page.body] };
-  }, OFFICE],
+  collect: ["Payment Collection", "cash", async () => till({ el, call, money, plain, cents, count, day, sumOf, byMethod, buildSlip, print: printReceipt, openReceipt, addPerson: personForm, qrButton, problem, toast }), OFFICE],
   invoices: ["Invoices", "receipt", async () => {
     const [s, all] = await Promise.all([call("GET", "summary/"), call("GET", "invoices/")]);
     const now = s.months.at(-1), pace = el("div"), known = s.months.filter((m) => m.days_to_pay !== null);
@@ -612,6 +629,7 @@ async function route() {
   try {
     const page = await load();
     if (mine !== asked) return; // the user has moved on
+    refreshPage = page.refresh;
     $("subtitle").textContent = page.subtitle;
     $("actions").replaceChildren(...page.actions);
     $("view").replaceChildren(...[page.body].flat(Infinity).filter(Boolean));
@@ -653,6 +671,7 @@ try {
     $("nav").append(...allowed().map((key) => el("a", { href: `#${key}` }, icon(PAGES[key][1], 22), el("strong", {}, PAGES[key][0], PAGES[key][4] && el("small", {}, "Soon")), el("span", {}, HINTS[key]))));
     addEventListener("hashchange", () => { scrollTo(0, 0); route(); });
     await route();
+    refreshBell = bell();
     document.body.hidden = false;
   }
 } catch {
