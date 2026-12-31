@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="css/cube.css">
 <link rel="stylesheet" href="css/look.css">
 <link rel="stylesheet" href="css/admin-reports.css">
+<link rel="stylesheet" href="css/admin-announcements.css">
 <link rel="stylesheet" href="css/loader.css">
 </head>
 <body hidden>
@@ -74,6 +75,7 @@
       <div class="head-actions">
         <button class="btn" type="button" id="add-school" hidden>Add school</button>
         <button class="btn" type="button" id="add-user" hidden>Add school admin</button>
+        <button class="btn" type="button" id="add-announcement" hidden>New announcement</button>
       </div>
     </header>
 
@@ -257,6 +259,11 @@
         <div id="pr-table"></div>
         <p class="read-note" id="pr-note"></p>
       </div>
+    </section>
+
+    <section class="view" id="view-announcements" hidden aria-label="Announcements">
+      <p class="form-error" id="an-error" role="alert"></p>
+      <div id="an-body"></div>
     </section>
 
     <section class="view" id="view-profile" hidden aria-label="My profile">

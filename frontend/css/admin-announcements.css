@@ -1,0 +1,37 @@
+/* The super admin's Announcements page. */
+#an-error:empty { display: none; }
+.an-none { margin: 0; color: var(--ink-soft); }
+.an-list { list-style: none; margin: 0; padding: 0; }
+.an-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .5rem 1rem; padding: 1.1rem 0; border-top: 1px solid var(--line); }
+.an-item:first-child { border-top: 0; padding-top: .25rem; }
+.an-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; background: #dcefe9; color: #14564d; }
+.an-icon[data-kind="maintenance"] { background: #fdeabf; color: #6b4a00; }
+.an-icon[data-kind="feature"] { background: #ecdffd; color: #5b21a8; }
+html[data-theme="dark"] .an-icon { background: #16352f; color: #8fe0cf; }
+html[data-theme="dark"] .an-icon[data-kind="maintenance"] { background: #3a2f0c; color: #ffd772; }
+html[data-theme="dark"] .an-icon[data-kind="feature"] { background: #2e1d45; color: #d3b2fb; }
+.an-what h3 { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; margin: 0; font-size: 1.12rem; font-weight: 500; overflow-wrap: anywhere; }
+.an-what h3 .tag { margin: 0; font-weight: 500; }
+.an-what .an-important { background: #c2301f; color: #fff; }
+.an-what p { margin: .35rem 0 0; max-width: 75ch; }
+.an-what .an-dates { color: var(--ink-soft); font-size: .92rem; }
+.an-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-content: flex-start; gap: .5rem; max-width: 330px; }
+.an-actions .btn { min-height: 40px; }
+.an-readers { margin-top: .4rem; }
+.an-readers summary { display: inline-flex; align-items: center; min-height: 40px; font-weight: 500; cursor: pointer; }
+.an-readers summary::before { content: ""; width: 7px; height: 7px; margin-right: .6rem; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.an-readers[open] summary::before { transform: rotate(45deg); }
+.an-schools ul { list-style: none; margin: 0; padding: 0; max-width: 560px; }
+.an-schools li { display: grid; grid-template-columns: minmax(0, 1fr) 90px 5rem; align-items: center; gap: .75rem; padding: .45rem 0; border-top: 1px solid var(--line); }
+.an-schools li small { display: block; color: var(--ink-soft); }
+.an-schools li strong { text-align: right; font-weight: 500; }
+.an-schools li.none-read strong { color: var(--bad); }
+.an-schools meter { width: 100%; }
+.an-form .an-times { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.an-form .an-times[hidden] { display: none; }
+.an-form :is(input:not([type="checkbox"]), textarea, select) { width: 100%; min-width: 0; }
+.an-form label.an-check { display: flex; align-items: flex-start; gap: .7rem; }
+.an-form .an-check input { flex: none; width: 20px; height: 20px; min-height: 0; margin: .15rem 0 0; }
+@media (max-width: 760px) { .an-item { grid-template-columns: auto minmax(0, 1fr); } .an-actions { grid-column: 1 / -1; justify-content: flex-start; max-width: none; } }
+@media (max-width: 480px) { .an-form .an-times { grid-template-columns: minmax(0, 1fr); } .an-schools li { grid-template-columns: minmax(0, 1fr) 5rem; } .an-schools meter { display: none; } }
+.an-form textarea { padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; line-height: 1.5; resize: vertical; }

@@ -8,6 +8,7 @@ import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
 import { startBell } from "./notifications.js";
 import { bars, icon, pie, statCards, withIcon } from "./charts.js";
+import { renderAnnouncements, startAnnouncements } from "./admin-announcements.js";
 import { databaseWarnings, renderReports, startReports } from "./admin-reports.js";
 import { strength } from "./strength.js";
 import "./password-eye.js";
@@ -36,7 +37,7 @@ const VIEWS = {
   billing: { title: "Subscription & Billing", sub: "Plans, payments, renewals and subscription status", icon: "wallet" },
   plans: { title: "Plans & Pricing", sub: "Create and manage SaaS subscription packages", icon: "tag", soon: "Plans and pricing are not built yet. Today there are two fixed plans, Trial and Standard, and you set a school's plan on School Management.", go: ["schools", "Open School Management"] },
   reports: { title: "Platform Reports", sub: "Schools, users, database and system analytics", icon: "chart" },
-  announcements: { title: "Announcements", sub: "Platform-wide notifications and announcements", icon: "bell", soon: "Announcements are not built yet. They will let you send a notice to every school.", go: ["dashboard", "Back to the dashboard"] },
+  announcements: { title: "Announcements", sub: "Platform-wide notifications and announcements", icon: "bell" },
   roles: { title: "Roles & Permissions", sub: "Manage platform-level access and permissions", icon: "shield" },
   monitoring: { title: "System Monitoring", sub: "System health, errors and activity logs", icon: "pulse" },
   settings: { title: "Platform Settings", sub: "Global configuration and system settings", icon: "gear", soon: "Platform settings are not built yet. Configuration still lives in the server environment.", go: ["dashboard", "Back to the dashboard"] },
@@ -104,6 +105,7 @@ function renderHead() {
   $("subtitle").textContent = v.sub;
   $("add-school").hidden = current !== "schools" || arg !== ""; // schools of the Accounting System register themselves
   $("add-user").hidden = current !== "users";
+  $("add-announcement").hidden = current !== "announcements";
   document.title = `${v.title} — Super admin`;
 }
 function show(address) {
@@ -324,7 +326,7 @@ function renderSoon() {
 }
 const RENDERS = {
   dashboard: renderDashboard, schools: renderSchools, school: renderSchool, users: renderUsers, billing: renderBilling, roles: renderRoles, monitoring: renderMonitoring, profile: renderProfile,
-  reports: () => renderReports(arg), plans: renderSoon, announcements: renderSoon, settings: renderSoon,
+  reports: () => renderReports(arg), plans: renderSoon, announcements: renderAnnouncements, settings: renderSoon,
 };
 
 /* ---------- dialogs ---------- */
@@ -639,6 +641,7 @@ function fillSchoolFilter() {
   }
   fillSchoolFilter();
   startReports({ toast });
+  startAnnouncements({ ask, toast, changed: () => loadAll().catch(() => {}) }); // the activity log has a new line
   document.body.hidden = false;
   show(location.hash.slice(1));
   refreshBell = bell();
@@ -667,6 +670,7 @@ async function databaseNotices() {
 /** New clients of both systems. What the bell finds also shows on the page that is open. */
 const bell = () => startBell({
   word: "notice",
+  notices: false,
   waiting: (n) => `${plural(n, "notice")} for you`,
   load: async () => {
     const [requests, every, warnings] = await Promise.all([api("GET", "/signup-requests/"), api("GET", "/schools/"), databaseNotices()]);

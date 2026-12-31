@@ -195,3 +195,33 @@ html[data-theme="dark"] .bell-panel { background: #16211e; }
 @media (max-width: 560px) { .bell-panel { position: fixed; left: 1rem; right: 1rem; top: auto; width: auto; } }
 
 dialog h2 { cursor: move; touch-action: none; user-select: none; }
+
+/* Announcements from LETS Innovations: unread in the bell, the window, and the strip of an important one */
+.bell-panel ul + h2 { margin-top: .9rem; }
+.bell-panel li strong, .bell-panel li span { overflow-wrap: anywhere; }
+.bell-panel li span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.bell-panel li button.unread { position: relative; padding-left: 1.4rem; }
+.bell-panel li button.unread::before { content: ""; position: absolute; left: .4rem; top: 1.1rem; width: 9px; height: 9px; border-radius: 50%; background: #c2301f; }
+.bell-panel li button:not(.unread) strong { font-weight: 500; }
+.notice-strips { display: grid; gap: .6rem; }
+.notice-strips:not(:empty) { margin-bottom: 1rem; }
+.notice-strip { display: flex; align-items: center; gap: .75rem; padding: .6rem .6rem .6rem 1rem; border: 1px solid #e0a92e; border-radius: 14px; background: #ffedb8; color: #4a3500; }
+.notice-strip > svg { flex: none; }
+.notice-strip p { flex: 1; min-width: 0; margin: 0; }
+.notice-strip p strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.notice-strip p span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.notice-strip .btn { flex: none; min-height: 44px; border: 1px solid currentColor; background: none; color: inherit; }
+.notice-strip .btn:hover { background: rgba(127,127,127,.18); }
+.notice-close { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 10px; background: none; color: inherit; cursor: pointer; }
+.notice-close:hover { background: rgba(127,127,127,.18); }
+html[data-theme="dark"] .notice-strip { background: #3a2f0c; border-color: #8a6c17; color: #ffe6a1; }
+html[data-theme="dark"] .notice-strip .btn { border-color: currentColor; background: none; color: inherit; }
+@media (max-width: 480px) { .notice-strip { flex-wrap: wrap; } .notice-strip p { flex-basis: calc(100% - 100px); } .notice-strip .btn { order: 1; margin-left: 2.25rem; } }
+dialog.notice-window { width: min(560px, 100% - 2rem); }
+.notice-kind, .notice-time { display: flex; align-items: center; gap: .5rem; }
+.notice-kind, .notice-posted { color: var(--ink-soft); font-size: .92rem; }
+.notice-time { font-weight: 600; }
+.notice-kind svg, .notice-time svg { flex: none; }
+.notice-text { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.55; }
+dialog.notice-window h2 { overflow-wrap: anywhere; }
+@media print { .notice-strips { display: none; } }

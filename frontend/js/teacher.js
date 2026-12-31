@@ -5,6 +5,7 @@ import { DAYS, keepFresh, span, weekGrid } from "./timetable.js";
 import { inOrder } from "./names.js";
 import { staffChat } from "./chat.js";
 import { makeFiles } from "./files.js";
+import { startBell } from "./notifications.js";
 import { announce } from "./portal-kit.js";
 import { detailsButton } from "./student-details.js";
 
@@ -248,5 +249,6 @@ export async function startTeacher(user) {
   $("signout").prepend(icon("logout", 22));
   addEventListener("hashchange", show);
   keepFresh(() => current === "schedule", show);
+  startBell({ word: null });
   await show();
 }

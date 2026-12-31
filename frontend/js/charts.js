@@ -56,6 +56,7 @@ const PATHS = {
   up: "M6 16L18 6m0 0h-7m7 0v7",
   down: "M6 6l12 10m0 0h-7m7 0v-7",
   download: "M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14",
+  star: "M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.7-5 2.7 1.1-5.5L4 9.7 9.6 9z",
   ring: "M12 3a9 9 0 109 9h-4.5A4.5 4.5 0 1112 7.5V3zM15.5 3.7a9 9 0 014.8 4.8",
 };
 export function icon(name, size = 22) {

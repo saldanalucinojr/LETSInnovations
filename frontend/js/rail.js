@@ -60,7 +60,7 @@ top.addEventListener("input", () => {
   else document.dispatchEvent(new CustomEvent("topsearch", { detail: top.value }));
 });
 const bell = document.getElementById("bell");
-// The school admin's and registrar's bell opens a list of its own (notifications.js).
+// The bell of the staff opens a list of its own (notifications.js); a student's and a parent's goes to their page.
 bell.addEventListener("click", () => { if (!bell.hasAttribute("aria-expanded")) document.dispatchEvent(new CustomEvent("bell")); });
 document.addEventListener("bell", () => document.getElementById("c1-h")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
 

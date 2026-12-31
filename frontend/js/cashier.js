@@ -10,6 +10,7 @@ import { area, bars, icon, pie, statCards } from "./charts.js";
 import { downloadDocx, downloadPdf, downloadXlsx } from "./export.js";
 import { staffChat } from "./chat.js";
 import { makeFiles } from "./files.js";
+import { startBell } from "./notifications.js";
 import { methodTiles, printReport, printSlip as printNode } from "./slip.js";
 import { detailsButton } from "./student-details.js";
 
@@ -142,7 +143,6 @@ function renderDash() {
   $("dash-empty").hidden = rows.length > 0;
 }
 $("dash-pay").addEventListener("click", () => setView("pay"));
-document.addEventListener("bell", () => setView("payments"));
 document.addEventListener("topsearch", (e) => { setView("payments"); $("pf-q").value = e.detail; renderPayments(); });
 
 /* ---------- take a payment ---------- */
@@ -545,5 +545,6 @@ $("signout").addEventListener("click", async (e) => {
     return;
   }
   document.body.hidden = false;
+  startBell({ word: null });
   setView(location.hash.slice(1));
 })();

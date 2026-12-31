@@ -9,7 +9,7 @@ from . import services
 
 
 ALLOWED_BEFORE_PASSWORD_CHANGE = {"/api/v1/auth/me/", "/api/v1/auth/password/change/", "/api/v1/auth/csrf/"}
-ACCOUNTING_PATHS = ("/api/v1/auth/", "/api/v1/accounting/")
+ACCOUNTING_PATHS = ("/api/v1/auth/", "/api/v1/accounting/", "/api/v1/notices/")
 
 
 class CookieJWTAuthentication(JWTAuthentication):

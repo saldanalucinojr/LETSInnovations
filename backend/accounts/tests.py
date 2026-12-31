@@ -630,7 +630,7 @@ class ProductSeparationTests(ApiTestCase):
         for pattern in get_resolver().url_patterns[1:]:
             for url in getattr(pattern, "url_patterns", []):
                 route = str(url.pattern)
-                if route.startswith(("auth/", "enroll/", "accounting/")) or "<" in route:
+                if route.startswith(("auth/", "enroll/", "accounting/", "notices/")) or "<" in route:
                     continue
                 self.assertEqual(self.client.get(f"/api/v1/{route}").status_code, 403, route)
 
@@ -683,13 +683,13 @@ class UrlAccessTests(ApiTestCase):
         cashier = make_user("till@a.example", self.school_a, "Cashier")
         paths = [p for p in _api_paths() if p not in self.PUBLIC and p != "/api/v1/auth/me/" and p != "/api/v1/auth/password/change/"]
         own = {
-            self.super_admin: ("/api/v1/users/", "/api/v1/schools/", "/api/v1/signup-requests/", "/api/v1/activity/", "/api/v1/schema/", "/api/v1/platform-reports/"),
-            self.admin_a: ("/api/v1/school/", "/api/v1/chat/", "/api/v1/files/", "/api/v1/applications/", "/api/v1/students/", "/api/v1/logo/"),
-            cashier: ("/api/v1/cashier/", "/api/v1/chat/", "/api/v1/files/", "/api/v1/students/", "/api/v1/logo/"),
+            self.super_admin: ("/api/v1/users/", "/api/v1/schools/", "/api/v1/signup-requests/", "/api/v1/activity/", "/api/v1/schema/", "/api/v1/platform-reports/", "/api/v1/announcements/"),
+            self.admin_a: ("/api/v1/school/", "/api/v1/notices/", "/api/v1/chat/", "/api/v1/files/", "/api/v1/applications/", "/api/v1/students/", "/api/v1/logo/"),
+            cashier: ("/api/v1/cashier/", "/api/v1/notices/", "/api/v1/chat/", "/api/v1/files/", "/api/v1/students/", "/api/v1/logo/"),
             make_user("stu@a.example", self.school_a, "Student"): ("/api/v1/portal/student/", "/api/v1/students/", "/api/v1/logo/"),
             make_user("par@a.example", self.school_a, "Parent"): ("/api/v1/portal/children/", "/api/v1/students/", "/api/v1/logo/"),
-            make_user("teach@a.example", self.school_a, "Teacher"): ("/api/v1/portal/teacher/", "/api/v1/chat/", "/api/v1/files/", "/api/v1/students/", "/api/v1/logo/"),
-            make_user("regi@a.example", self.school_a, "Registrar"): ("/api/v1/portal/registrar/", "/api/v1/chat/", "/api/v1/files/", "/api/v1/applications/", "/api/v1/students/", "/api/v1/logo/"),
+            make_user("teach@a.example", self.school_a, "Teacher"): ("/api/v1/portal/teacher/", "/api/v1/notices/", "/api/v1/chat/", "/api/v1/files/", "/api/v1/students/", "/api/v1/logo/"),
+            make_user("regi@a.example", self.school_a, "Registrar"): ("/api/v1/portal/registrar/", "/api/v1/notices/", "/api/v1/chat/", "/api/v1/files/", "/api/v1/applications/", "/api/v1/students/", "/api/v1/logo/"),
         }
         shop = School.objects.create(name="Corner Shop", product=School.Product.ACCOUNTING)
         own[make_user("payer@shop.example", shop, "Payer")] = ("/api/v1/accounting/my-account/", "/api/v1/accounting/logo/")

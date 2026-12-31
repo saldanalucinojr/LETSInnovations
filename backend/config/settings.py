@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "accounting",
     "payroll",
     "insights",
+    "announcements",
 ]
 
 MIDDLEWARE = [

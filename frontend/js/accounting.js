@@ -824,8 +824,7 @@ try {
     $("nav").append(...listed.map((key) => el("a", { href: `#${key}`, class: locked(key) && "locked" }, icon(PAGES[key][1], 22), el("strong", {}, PAGES[key][0], locked(key) && icon("lock", 16)), el("span", {}, locked(key) ? "Standard plan" : HINTS[key]))));
     addEventListener("hashchange", () => { scrollTo(0, 0); route(); });
     await route();
-    if (business.trial_over) { $("bell").hidden = true; refreshBell = () => {}; } // the registrations it counts are locked
-    else refreshBell = bell();
+    refreshBell = business.trial_over ? startBell({ word: null }) : bell(); // the registrations it counts are locked after a Trial
     document.body.hidden = false;
   }
 } catch {
