@@ -16,3 +16,10 @@ class Message(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=["school", "-id"])]
+
+
+class ChatRead(models.Model):
+    """How far one person has read their school's chat. Later messages are new to them."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    up_to = models.PositiveBigIntegerField()  # the id of the newest message they have read

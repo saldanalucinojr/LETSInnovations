@@ -32,7 +32,7 @@ let redraw = () => {}; // redraws the rows of the list on screen
 const gradeOf = (s) => s.grade || "No grade";
 const byNumber = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 
-const chat = staffChat();
+const chat = staffChat({ home: "dashboard", onRead: () => refreshBell() });
 const files = makeFiles({ say: (m) => announce(m) });
 let refreshBell = () => {}; // set once the registrar is signed in
 const applications = makeApplications({ say: (m) => announce(m), onChange: () => refreshBell(), onApproved: async () => { students = await api("GET", "/portal/registrar/students/"); } });
@@ -53,10 +53,10 @@ function dashboard() {
   const chart = el("div");
   bars(chart, [...map].sort((a, b) => byNumber(a[0], b[0])).map(([label, value]) => ({ label, value })), (n) => plural(n, "student"));
   const latest = [...students].sort((a, b) => b.id - a.id).slice(0, 5);
-  return [stats, chat, el("div", { class: "panels even" },
+  return [stats, el("div", { class: "panels even" },
     el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Students by grade")), chart),
     el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Newest records"), el("a", { class: "panel-note", href: "#students" }, "See all")),
-      el("ul", { class: "mini-list" }, ...(latest.length ? latest.map((s) => el("li", {}, el("span", {}, s.name, el("small", {}, gradeOf(s))), el("span", { class: "amt" }, s.student_no))) : [el("li", {}, "No students yet. Approve a registration in Enrollment.")]))))];
+      el("ul", { class: "mini-list" }, ...(latest.length ? latest.map((s) => el("li", {}, el("span", {}, s.name, el("small", {}, gradeOf(s))), el("span", { class: "amt" }, s.student_no))) : [el("li", {}, "No students yet. Approve a registration in Enrollment.")])))), chat];
 }
 
 function enrollmentView() {
@@ -232,7 +232,7 @@ export async function startRegistrar(user) {
   $("signout").prepend(icon("logout", 22));
   $("add-parent").addEventListener("click", openParentDialog);
   addEventListener("hashchange", show);
-  refreshBell = startBell({ notices: [SCHOOL, LETS], open: (id) => {
+  refreshBell = startBell({ notices: [SCHOOL, LETS], chat: chat.show, open: (id) => {
     if (location.hash === "#enrollment") applications.reload().catch(() => {}); // no hashchange to do it
     else location.hash = "enrollment";
     if (id) applications.review(id);

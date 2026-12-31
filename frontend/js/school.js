@@ -151,7 +151,7 @@ function loadFailed(e) {
 }
 
 /* ---------- sections ---------- */
-const chat = staffChat();
+const chat = staffChat({ home: "dashboard", onRead: () => refreshBell() });
 const files = makeFiles({ say: (m) => toast(m) });
 let refreshBell = () => {}; // set once the signed-in role is known to have the bell
 const applications = makeApplications({
@@ -542,7 +542,7 @@ addEventListener("hashchange", () => show(location.hash.slice(1)));
     return;
   }
   document.body.hidden = false;
-  refreshBell = startBell({ open: (id) => {
+  refreshBell = startBell({ chat: chat.show, open: (id) => {
     if (location.hash === "#enrollment") applications.reload().catch(() => {}); // no hashchange to do it
     else location.hash = "enrollment";
     if (id) applications.review(id);

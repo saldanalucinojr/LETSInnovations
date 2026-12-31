@@ -2,9 +2,11 @@ from rest_framework.test import APIClient
 
 from cashier.tests import CashierTestCase, base
 
-from .models import Message
+from .models import ChatRead, Message
 
 URL = "/api/v1/chat/messages/"
+UNREAD = "/api/v1/chat/unread/"
+READ = "/api/v1/chat/read/"
 
 
 class ChatTests(CashierTestCase):
@@ -36,4 +38,34 @@ class ChatTests(CashierTestCase):
             client = self.client_for(base.make_user(f"n{n}@a.example", self.school_a, role))
             self.assertEqual(client.get(URL).status_code, 403, role)
             self.assertEqual(client.post(URL, {"text": "hi"}, format="json").status_code, 403, role)
+            self.assertEqual(client.get(UNREAD).status_code, 403, role)
+            self.assertEqual(client.post(READ, {"up_to": 1}, format="json").status_code, 403, role)
         self.assertEqual(APIClient().get(URL).status_code, 401)
+
+    def test_messages_are_new_until_read_and_only_to_colleagues(self):
+        ana, ben = base.make_user("t@a.example", self.school_a, "Teacher"), base.make_user("r@a.example", self.school_a, "Registrar")
+        teacher, registrar = self.client_for(ana), self.client_for(ben)
+        other = self.client_for(base.make_user("t@b.example", self.school_b, "Teacher"))
+        first, second = [teacher.post(URL, {"text": t}, format="json").json()["id"] for t in ("One", "Two")]
+        unread = registrar.get(UNREAD).json()
+        self.assertEqual((unread["count"], [m["text"] for m in unread["latest"]]), (2, ["Two", "One"]))
+        self.assertEqual(teacher.get(UNREAD).json(), {"count": 0, "latest": []})  # their own are not news
+        self.assertEqual(other.get(UNREAD).json()["count"], 0)
+
+        self.assertEqual(registrar.post(READ, {"up_to": second}, format="json").status_code, 204)
+        self.assertEqual(registrar.get(UNREAD).json()["count"], 0)
+        registrar.post(READ, {"up_to": first}, format="json")  # a late request does not bring it back
+        self.assertEqual(registrar.get(UNREAD).json()["count"], 0)
+        registrar.post(READ, {"up_to": second + 1000}, format="json")  # cannot hide messages that are still to come
+        self.assertEqual(ChatRead.objects.get(user=ben).up_to, second)
+        teacher.post(URL, {"text": "Three"}, format="json")
+        self.assertEqual(registrar.get(UNREAD).json()["count"], 1)
+
+        other.post(READ, {"up_to": second}, format="json")  # another school's message
+        self.assertFalse(ChatRead.objects.exclude(user=ben).exists())
+        for bad in ({}, {"up_to": 0}, {"up_to": 2**63}):
+            self.assertEqual(registrar.post(READ, bad, format="json").status_code, 400, bad)
+
+    def test_what_was_said_before_someone_joined_is_not_new_to_them(self):
+        self.client_for(base.make_user("t@a.example", self.school_a, "Teacher")).post(URL, {"text": "Old"}, format="json")
+        self.assertEqual(self.client_for(base.make_user("c@a.example", self.school_a, "Cashier")).get(UNREAD).json()["count"], 0)

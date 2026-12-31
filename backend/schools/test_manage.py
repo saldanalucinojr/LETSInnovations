@@ -190,7 +190,7 @@ class BackupTests(ManageTestCase):
     def test_every_table_with_a_link_to_a_school_is_backed_up(self):
         listed = {label for label, _, _ in backup.TABLES}
         reach = {School._meta.label, User._meta.label} | listed
-        reach |= {"announcements.AnnouncementRead", "announcements.SchoolAnnouncementRead"}  # go with their user, and are not worth restoring
+        reach |= {"announcements.AnnouncementRead", "announcements.SchoolAnnouncementRead", "chat.ChatRead"}  # go with their user, and are not worth restoring
         ours = {c.name for c in apps.get_app_configs() if (c.path and "site-packages" not in c.path)}
         for model in apps.get_models():
             if model._meta.app_config.name in ours and any(f.related_model and f.related_model._meta.label in reach for f in model._meta.concrete_fields):

@@ -3,7 +3,7 @@ import { hold } from "./busy.js";
 import { API_BASE } from "./config.js";
 
 // Checked on a timer by the bell and the chat, so no button waits for them.
-const BACKGROUND = ["/applications/pending/", "/notices/", "/school-notices/", "/chat/messages/", "/auth/me/?beat", "/users/?live", "/school/users/?live", "/school/students/?live", "/portal/registrar/students/?live", "/portal/registrar/staff/?live", "/platform-reports/database/health/"];
+const BACKGROUND = ["/applications/pending/", "/notices/", "/school-notices/", "/chat/messages/", "/chat/unread/", "/auth/me/?beat", "/users/?live", "/school/users/?live", "/school/students/?live", "/portal/registrar/students/?live", "/portal/registrar/staff/?live", "/platform-reports/database/health/"];
 
 export class ApiError extends Error {
   constructor(status, body) {
@@ -41,7 +41,7 @@ const refresh = () => (refreshing ??= send("POST", "/auth/refresh/").finally(() 
 
 // Tokens live in HttpOnly cookies the browser attaches itself. On 401 the access token has expired: refresh once, retry once.
 export async function api(method, path, body) {
-  const done = method === "GET" && BACKGROUND.includes(path) ? () => {} : hold();
+  const done = (method === "GET" && BACKGROUND.includes(path)) || path === "/chat/read/" ? () => {} : hold();
   try { return await request(method, path, body); }
   finally { done(); }
 }

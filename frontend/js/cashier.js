@@ -116,7 +116,7 @@ function renderHead() {
 
 /* ---------- dashboard ---------- */
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const chat = staffChat();
+const chat = staffChat({ home: "dash", onRead: () => refreshBell() });
 const files = makeFiles({ say: (m) => toast(m) });
 
 function renderDash() {
@@ -373,10 +373,10 @@ function renderStudents() {
   const q = $("sf-q").value.trim().toLowerCase(), st = $("sf-status").value;
   const gsel = $("sf-grade"), g0 = gsel.value;
   const levels = [...GRADES, ...new Set(data.students.map((s) => s.grade).filter((g) => g && !GRADES.includes(g)))];
-  gsel.replaceChildren(new Option("All grades", ""), ...levels.map((g) => new Option(g, g)));
-  gsel.value = levels.includes(g0) ? g0 : "";
+  gsel.replaceChildren(new Option("", ""), new Option("All grades", "all"), ...levels.map((g) => new Option(g, g)));
+  gsel.value = g0 === "all" || levels.includes(g0) ? g0 : "";
   const idle = !q && !st && !gsel.value; // nothing is listed until someone searches or picks a filter
-  const rows = idle ? [] : data.students.filter((s) => (!q || `${s.name} ${s.student_no} ${s.guardian_name}`.toLowerCase().includes(q)) && (!st || s.status === st) && (!gsel.value || s.grade === gsel.value));
+  const rows = idle ? [] : data.students.filter((s) => (!q || `${s.name} ${s.student_no} ${s.guardian_name}`.toLowerCase().includes(q)) && ["", "all", s.status].includes(st) && ["", "all", s.grade].includes(gsel.value));
   $("stu-rows").replaceChildren(...rows.map((s) => el("tr", {},
     el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, `LRN ${s.student_no}`)),
     el("td", { "data-label": "Grade" }, s.grade || "-"),
@@ -548,6 +548,6 @@ $("signout").addEventListener("click", async (e) => {
     return;
   }
   document.body.hidden = false;
-  refreshBell = startBell({ word: null, notices: [SCHOOL, LETS] });
+  refreshBell = startBell({ word: null, notices: [SCHOOL, LETS], chat: chat.show });
   setView(location.hash.slice(1));
 })();

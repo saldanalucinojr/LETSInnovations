@@ -52,7 +52,7 @@ const byGrade = () => {
   return [...map].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }));
 };
 
-const chat = staffChat();
+const chat = staffChat({ home: "dashboard", onRead: () => refreshBell() });
 const files = makeFiles({ say: (m) => announce(m) });
 
 function dashboard() {
@@ -70,11 +70,11 @@ function dashboard() {
   const list = el("ul", { class: "mini-list" }, ...(latest.length
     ? latest.map((s) => el("li", {}, el("span", {}, s.name, el("small", {}, s.grade || "No grade")), el("span", { class: "amt" }, s.student_no)))
     : [el("li", {}, "No students yet. Your school adds them.")]));
-  return [stats, chat,
+  return [stats,
     el("div", { class: "panels even" },
       el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Students by grade")), chart),
       el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Newest students"), el("a", { class: "panel-note", href: "#students" }, "See all")), list)),
-    el("p", { class: "read-note" }, "Attendance is marked Soon in the menu. It shows here when your school turns it on.")];
+    el("p", { class: "read-note" }, "Attendance is marked Soon in the menu. It shows here when your school turns it on."), chat];
 }
 
 const plan = (periods) => (periods.length ? periods.map((p) => `${DAYS[p.day].slice(0, 3)} ${span(p)}${p.room ? `, Room ${p.room}` : ""}`).join("; ") : "Not on the timetable yet");
@@ -115,17 +115,18 @@ function classesView() {
 
 function studentsView() {
   const q = el("input", { id: "t-q", type: "search", placeholder: "Name, LRN or guardian", autocomplete: "off" });
-  const grade = el("select", { id: "t-grade" }, el("option", { value: "" }, "All grades"), ...[...new Set(students.map((s) => s.grade).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((g) => el("option", {}, g)));
-  const status = el("select", { id: "t-status" }, el("option", { value: "" }, "All statuses"), el("option", {}, "Active"), el("option", {}, "Inactive"));
-  const section = el("select", { id: "t-section" }, el("option", { value: "" }, "All sections"), ...[...new Set(students.map((s) => s.section_name).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((g) => el("option", { value: g }, g)));
+  const grade = el("select", { id: "t-grade" }, el("option", { value: "" }), el("option", { value: "all" }, "All grades"), ...[...new Set(students.map((s) => s.grade).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((g) => el("option", {}, g)));
+  const status = el("select", { id: "t-status" }, el("option", { value: "" }), el("option", { value: "all" }, "All statuses"), el("option", {}, "Active"), el("option", {}, "Inactive"));
+  const section = el("select", { id: "t-section" }, el("option", { value: "" }), el("option", { value: "all" }, "All sections"), ...[...new Set(students.map((s) => s.section_name).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((g) => el("option", { value: g }, g)));
   if (presetSection) { section.value = presetSection; presetSection = ""; }
   const body = el("tbody");
   const empty = el("div", { class: "empty" }, el("p"));
   const note = el("p", { class: "form-error", role: "alert" });
   const draw = () => {
     const needle = q.value.trim().toLowerCase();
-    const idle = !needle && !grade.value && !status.value && !section.value;
-    const rows = idle ? [] : students.filter((s) => (!needle || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(needle))) && (!grade.value || s.grade === grade.value) && (!section.value || s.section_name === section.value) && (!status.value || s.status === status.value));
+    const idle = !needle && !grade.value && !status.value && !section.value; // nothing is listed until they search or pick a filter
+    const picked = (select, value) => ["", "all", value].includes(select.value);
+    const rows = idle ? [] : students.filter((s) => (!needle || [s.name, s.student_no, s.guardian_name].some((x) => x.toLowerCase().includes(needle))) && picked(grade, s.grade) && picked(section, s.section_name) && picked(status, s.status));
     body.replaceChildren(...rows.map((s) => el("tr", {},
       el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.student_no)),
       el("td", { "data-label": "Grade" }, s.grade || "None"),
@@ -135,7 +136,7 @@ function studentsView() {
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
       el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, detailsButton(s, { say: (m) => { note.textContent = m; } }))))));
     empty.hidden = rows.length > 0;
-    empty.firstChild.textContent = idle ? (students.length ? "Search for a student, or choose a grade level, section or status, to see students." : "No students yet. You see the students of the sections you advise or teach in, once your school assigns you.") : "No students match these filters.";
+    empty.firstChild.textContent = !students.length ? "No students yet. You see the students of the sections you advise or teach in, once your school assigns you." : idle ? "Search for a student, or choose a grade level, section or status, to see students." : "No students match these filters.";
   };
   for (const c of [q, grade, section, status]) c.addEventListener("input", draw);
   draw();
@@ -253,6 +254,6 @@ export async function startTeacher(user) {
   $("signout").prepend(icon("logout", 22));
   addEventListener("hashchange", show);
   keepFresh(() => current === "schedule", show);
-  refreshBell = startBell({ word: null, notices: [SCHOOL, LETS] });
+  refreshBell = startBell({ word: null, notices: [SCHOOL, LETS], chat: chat.show });
   await show();
 }
