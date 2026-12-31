@@ -10,6 +10,7 @@ import { area, bars, icon, pie, statCards } from "./charts.js";
 import { downloadDocx, downloadPdf, downloadXlsx } from "./export.js";
 import { staffChat } from "./chat.js";
 import { makeFiles } from "./files.js";
+import { LETS, noticesPage, SCHOOL } from "./notices.js";
 import { startBell } from "./notifications.js";
 import { methodTiles, printReport, printSlip as printNode } from "./slip.js";
 import { detailsButton } from "./student-details.js";
@@ -75,7 +76,7 @@ const VIEWS = {
   fees: { title: "Fee Management", sub: "View tuition fees and payment schedules", icon: "wallet", soon: "Fee Management is not built yet. It will hold your tuition fees and payment schedules. Until then, enter the amount on Payment Collection.", go: ["pay", "Open Payment Collection"] },
   report: { title: "Reports", sub: "Pick a date, view the details, print or download", icon: "clipboard" },
   files: { title: "File Management", sub: "Upload and download school files", icon: "folder" },
-  announcements: { title: "Announcements", sub: "View school announcements", icon: "bell", soon: "Announcements are not built yet. Notices from your school will appear here.", go: ["dash", "Back to the dashboard"] },
+  announcements: { title: "Announcements", sub: "View school announcements", icon: "bell" },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
 const pageOf = (k) => (VIEWS[k].soon ? "soon" : k);
@@ -87,7 +88,9 @@ function setView(v) {
   render();
   if (v === "report") startReportDates();
   if (v === "files") { if (!files.root.isConnected) $("view-files").append(files.root); files.reload(); }
+  if (v === "announcements") noticesPage(refreshBell).then((news) => $("view-announcements").replaceChildren(...news)).catch((e) => { if (!authLost(e)) toast(failMsg(e)); });
 }
+let refreshBell; // set once the cashier is signed in
 addEventListener("hashchange", () => setView(location.hash.slice(1)));
 
 function renderRail() {
@@ -545,6 +548,6 @@ $("signout").addEventListener("click", async (e) => {
     return;
   }
   document.body.hidden = false;
-  startBell({ word: null });
+  refreshBell = startBell({ word: null, notices: [SCHOOL, LETS] });
   setView(location.hash.slice(1));
 })();

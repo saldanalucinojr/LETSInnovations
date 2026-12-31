@@ -1,5 +1,4 @@
-/* The super admin's Announcements page. */
-#an-error:empty { display: none; }
+/* The Announcements pages: of the super admin and the School admin who write them, and of the people who read them. */
 .an-none { margin: 0; color: var(--ink-soft); }
 .an-list { list-style: none; margin: 0; padding: 0; }
 .an-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .5rem 1rem; padding: 1.1rem 0; border-top: 1px solid var(--line); }
@@ -35,3 +34,19 @@ html[data-theme="dark"] .an-icon[data-kind="feature"] { background: #2e1d45; col
 @media (max-width: 760px) { .an-item { grid-template-columns: auto minmax(0, 1fr); } .an-actions { grid-column: 1 / -1; justify-content: flex-start; max-width: none; } }
 @media (max-width: 480px) { .an-form .an-times { grid-template-columns: minmax(0, 1fr); } .an-schools li { grid-template-columns: minmax(0, 1fr) 5rem; } .an-schools meter { display: none; } }
 .an-form textarea { padding: .6rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; line-height: 1.5; resize: vertical; }
+.an-icon[data-kind="event"], .an-icon[data-kind="reminder"] { background: #dbe8fd; color: #1b4a9c; }
+.an-icon[data-kind="no_classes"] { background: #fdeabf; color: #6b4a00; }
+html[data-theme="dark"] :is(.an-icon[data-kind="event"], .an-icon[data-kind="reminder"]) { background: #16294a; color: #a9c8ff; }
+html[data-theme="dark"] .an-icon[data-kind="no_classes"] { background: #3a2f0c; color: #ffd772; }
+.an-what .an-new { background: #14564d; color: #fff; }
+.an-groups { margin-top: .5rem; }
+.an-groups ul { max-width: 460px; }
+.an-groups li:first-child { border-top: 0; }
+.an-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.an-form fieldset:not([hidden]) { display: grid; gap: .7rem; }
+.an-form legend { margin-bottom: .35rem; padding: 0; }
+.an-form .an-who { grid-template-columns: 1fr 1fr; }
+.an-form .an-who .an-check { align-items: center; min-height: 32px; }
+.an-form .an-who .an-check input { margin: 0; }
+.an-form small.hint:empty { display: none; }
+@media (max-width: 480px) { .an-form .an-who { grid-template-columns: minmax(0, 1fr); } }

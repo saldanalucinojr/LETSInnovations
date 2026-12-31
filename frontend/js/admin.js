@@ -670,7 +670,7 @@ async function databaseNotices() {
 /** New clients of both systems. What the bell finds also shows on the page that is open. */
 const bell = () => startBell({
   word: "notice",
-  notices: false,
+  notices: [], // the super admin writes them
   waiting: (n) => `${plural(n, "notice")} for you`,
   load: async () => {
     const [requests, every, warnings] = await Promise.all([api("GET", "/signup-requests/"), api("GET", "/schools/"), databaseNotices()]);

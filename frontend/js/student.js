@@ -5,6 +5,8 @@ import { icon, statCards } from "./charts.js";
 import { DAYS, keepFresh, span, weekGrid } from "./timetable.js";
 import { inOrder } from "./names.js";
 import { detailsPanel } from "./student-details.js";
+import { noticesPage, SCHOOL } from "./notices.js";
+import { startBell } from "./notifications.js";
 import { returningView } from "./enroll-returning.js";
 
 const $ = (id) => document.getElementById(id);
@@ -30,7 +32,7 @@ const VIEWS = {
   attendance: { title: "My Attendance", sub: "Attendance and absence records", icon: "check", soon: "My Attendance is not built yet. It will show the days you were present or absent." },
   schedule: { title: "Class Schedule", sub: "Daily and weekly class schedules", icon: "calendar" },
   payments: { title: "My Payments", sub: "Tuition fees, balances and payment history", icon: "wallet" },
-  announcements: { title: "Announcements", sub: "School news and announcements", icon: "bell", soon: "Announcements are not built yet. News from your school will appear here." },
+  announcements: { title: "Announcements", sub: "School news and announcements", icon: "bell" },
 };
 
 let me, rec, tt = null, mine = null, marks = [], current = "dashboard";
@@ -134,6 +136,8 @@ function grades() {
 
 const soon = (v) => [el("section", { class: "panel soon-card" }, el("h2", {}, `${v.title} is coming`), el("p", {}, v.soon), el("a", { class: "btn btn-outline", href: "#dashboard" }, "Back to the dashboard"))];
 
+let refreshBell; // set once the student is signed in
+
 async function show() {
   current = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard";
   const v = VIEWS[current];
@@ -144,9 +148,10 @@ async function show() {
   if (current === "schedule") tt = await api("GET", "/portal/student/timetable/");
   if (current === "subjects") mine = await api("GET", "/portal/student/subjects/");
   if (current === "grades") marks = await api("GET", "/portal/student/grades/");
+  const news = current === "announcements" ? await noticesPage(refreshBell) : null;
   const enrollment = current === "enrollment" ? await returningView(me.school_name, show) : null;
   if (current !== (VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard")) return; // moved on while loading
-  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, enrollment: () => enrollment, profile, subjects, grades, payments, schedule }[current]()));
+  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, enrollment: () => enrollment, profile, subjects, grades, payments, schedule, announcements: () => news }[current]()));
 }
 
 export async function startStudent(user) {
@@ -155,6 +160,7 @@ export async function startStudent(user) {
   $("nav-profile").remove();
   $("signout").prepend(icon("logout", 22));
   $("title").textContent = "Dashboard";
+  refreshBell = startBell({ word: null, notices: [SCHOOL], every: 60000 }); // there are many students, so it looks less often
   try {
     rec = await api("GET", "/portal/student/");
   } catch (e) {

@@ -18,6 +18,7 @@ import { openDetails } from "./student-details.js";
 import { loadReports } from "./reports.js";
 import { registrationLink } from "./registration-link.js";
 import { startBell } from "./notifications.js";
+import { renderAnnouncements, startAnnouncements } from "./school-announcements.js";
 import { ago, presence } from "./portal-kit.js";
 
 const ROLES = ["School admin", "Teacher", "Registrar", "Cashier", "Student", "Parent"];
@@ -46,6 +47,7 @@ const VIEWS = {
   finance: { title: "Accounting & Finance", sub: "Tuition, payments and receipts", icon: "wallet" },
   enrollment: { title: "Enrollment", sub: "Applications and admissions", icon: "clipboard" },
   attendance: { title: "Attendance", sub: "Student and teacher attendance", icon: "calendar", soon: "Attendance is not built yet. It will record who was present each day, for students and for teachers.", go: ["students", "See students"] },
+  announcements: { title: "Announcements", sub: "Write to your staff, students and parents", icon: "bell" },
   reports: { title: "Reports", sub: "Student, academic and financial reports", icon: "chart" },
   files: { title: "File Management", sub: "Upload and download school files", icon: "folder" },
   settings: { title: "Settings", sub: "School profile, accounts and permissions", icon: "gear" },
@@ -122,6 +124,7 @@ function renderHead() {
   $("add-parent").hidden = current !== "students";
   $("walk-in").hidden = !["students", "enrollment"].includes(current);
   $("add-employee").hidden = current !== "staff";
+  $("add-announcement").hidden = current !== "announcements";
   document.title = `${v.title} — ${s ? s.name : "School admin"}`;
 }
 
@@ -337,7 +340,7 @@ function renderSoon() {
 const RENDERS = {
   files: () => { if (!files.root.isConnected) $("view-files").append(files.root); },
   dashboard: renderDashboard, students: renderStudents, staff: renderStaff, finance: renderFinance, settings: renderSettings, profile: renderProfile,
-  enrollment: () => { if (!applications.root.isConnected) $("view-enrollment").append(applications.root); }, attendance: renderSoon, academics: () => academics.render(), reports: () => {},
+  enrollment: () => { if (!applications.root.isConnected) $("view-enrollment").append(applications.root); }, attendance: renderSoon, announcements: renderAnnouncements, academics: () => academics.render(), reports: () => {},
 };
 
 /* ---------- dialogs ---------- */
@@ -544,5 +547,6 @@ addEventListener("hashchange", () => show(location.hash.slice(1)));
     else location.hash = "enrollment";
     if (id) applications.review(id);
   } });
+  startAnnouncements({ ask: (title, text, ok, mark) => ask(title, text, ok, mark === "pause"), toast });
   show(location.hash.slice(1));
 })();

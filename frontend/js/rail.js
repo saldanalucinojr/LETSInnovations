@@ -59,10 +59,6 @@ top.addEventListener("input", () => {
   if (target) { target.value = top.value; target.dispatchEvent(new Event("input", { bubbles: true })); }
   else document.dispatchEvent(new CustomEvent("topsearch", { detail: top.value }));
 });
-const bell = document.getElementById("bell");
-// The bell of the staff opens a list of its own (notifications.js); a student's and a parent's goes to their page.
-bell.addEventListener("click", () => { if (!bell.hasAttribute("aria-expanded")) document.dispatchEvent(new CustomEvent("bell")); });
-document.addEventListener("bell", () => document.getElementById("c1-h")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
 
 // ---- Dark mode: dark, like the landing page, until the user picks light; the choice is kept on this device ----
 const root = document.documentElement;

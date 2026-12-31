@@ -3,6 +3,8 @@ import { api } from "./api.js";
 import { icon, statCards } from "./charts.js";
 import { keepFresh, weekGrid } from "./timetable.js";
 import { $, el, money, when, plural, kv, drawNav, soonCard, setHead } from "./portal-kit.js";
+import { noticesPage, SCHOOL } from "./notices.js";
+import { startBell } from "./notifications.js";
 import { inOrder } from "./names.js";
 import { detailsPanel } from "./student-details.js";
 
@@ -13,7 +15,7 @@ const VIEWS = {
   attendance: { title: "Attendance", sub: "Monitor attendance and absences", icon: "check", soon: "Attendance is not built yet. It will show the days your children were present or absent." },
   schedule: { title: "Class Schedule", sub: "View children's class schedules", icon: "calendar" },
   payments: { title: "Payments & Fees", sub: "View tuition balances and payment history", icon: "wallet" },
-  announcements: { title: "Announcements", sub: "School news and important updates", icon: "bell", soon: "Announcements are not built yet. News from the school will appear here." },
+  announcements: { title: "Announcements", sub: "School news and important updates", icon: "bell" },
   notifications: { title: "Notifications", sub: "Receive school alerts and reminders", icon: "bell", soon: "Notifications are not built yet. Alerts and reminders from the school will appear here." },
   messages: { title: "Messages", sub: "Communicate with teachers and school staff", icon: "chat", soon: "Messages are not built yet. You will be able to write to teachers and school staff here." },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
@@ -90,20 +92,24 @@ function paymentsView() {
 
 const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")), kv([["Name", me.name], ["Log in username", me.email], ["Role", "Parent"], ["School", me.school_name]]))];
 
+let refreshBell; // set once the parent is signed in
+
 async function show() {
   const name = location.hash.slice(1);
   current = VIEWS[name] ? name : "dashboard";
   const v = VIEWS[current];
   drawNav(VIEWS, current);
   if (current === "schedule") tts = await api("GET", "/portal/children/timetable/");
+  const news = current === "announcements" ? await noticesPage(refreshBell) : null;
   setHead(current === "dashboard" ? `Welcome, ${inOrder(me.name).split(/\s+/)[0]}` : v.title, v.sub);
-  $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, children: childrenView, payments: paymentsView, schedule: scheduleView, profile }[current]()));
+  $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, children: childrenView, payments: paymentsView, schedule: scheduleView, announcements: () => news, profile }[current]()));
 }
 
 export async function startParent(user) {
   me = user;
   $("school-tag").textContent = "Parent Portal";
   $("signout").prepend(icon("logout", 22));
+  refreshBell = startBell({ word: null, notices: [SCHOOL], every: 60000 }); // there are many parents, so it looks less often
   kids = await api("GET", "/portal/children/");
   addEventListener("hashchange", show);
   keepFresh(() => current === "schedule", show);

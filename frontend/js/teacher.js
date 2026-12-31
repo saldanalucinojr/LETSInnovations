@@ -5,6 +5,7 @@ import { DAYS, keepFresh, span, weekGrid } from "./timetable.js";
 import { inOrder } from "./names.js";
 import { staffChat } from "./chat.js";
 import { makeFiles } from "./files.js";
+import { LETS, noticesPage, SCHOOL } from "./notices.js";
 import { startBell } from "./notifications.js";
 import { announce } from "./portal-kit.js";
 import { detailsButton } from "./student-details.js";
@@ -30,7 +31,7 @@ const VIEWS = {
   grades: { title: "Grades", sub: "Encode grades for the subjects you teach", icon: "clipboard" },
   schedule: { title: "Class Schedule", sub: "View teaching schedule", icon: "calendar" },
   files: { title: "File Management", sub: "Upload and download school files", icon: "folder" },
-  announcements: { title: "Announcements", sub: "View school announcements", icon: "bell", soon: "Announcements are not built yet. Notices from your school will appear here." },
+  announcements: { title: "Announcements", sub: "View school announcements", icon: "bell" },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
 
@@ -226,6 +227,8 @@ const schedule = () => [slots.length
 
 const soon = (v) => [el("section", { class: "panel soon-card" }, el("h2", {}, `${v.title} is coming`), el("p", {}, v.soon), el("a", { class: "btn btn-outline", href: "#dashboard" }, "Back to the dashboard"))];
 
+let refreshBell; // set once the teacher is signed in
+
 async function show() {
   const name = location.hash.slice(1);
   current = VIEWS[name] ? name : "dashboard";
@@ -238,9 +241,10 @@ async function show() {
   if (current === "schedule") slots = await api("GET", "/portal/teacher/timetable/");
   if (current === "classes") mine = await api("GET", "/portal/teacher/my-classes/");
   if (current === "grades") classes = await api("GET", "/portal/teacher/classes/");
+  const news = current === "announcements" ? await noticesPage(refreshBell) : null;
   if (current !== (VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard")) return; // moved on while loading
   if (current === "files") await files.reload();
-  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, classes: classesView, students: studentsView, schedule, grades: gradesView, files: () => [files.root], profile }[current]()));
+  $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, classes: classesView, students: studentsView, schedule, grades: gradesView, files: () => [files.root], announcements: () => news, profile }[current]()));
 }
 
 export async function startTeacher(user) {
@@ -249,6 +253,6 @@ export async function startTeacher(user) {
   $("signout").prepend(icon("logout", 22));
   addEventListener("hashchange", show);
   keepFresh(() => current === "schedule", show);
-  startBell({ word: null });
+  refreshBell = startBell({ word: null, notices: [SCHOOL, LETS] });
   await show();
 }

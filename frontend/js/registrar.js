@@ -4,6 +4,7 @@ import { lockDialog } from "./dialogs.js";
 import { GRADES } from "./grades.js";
 import { bars, icon, statCards } from "./charts.js";
 import { $, el, plural, drawNav, soonCard, setHead, kv, announce, presence } from "./portal-kit.js";
+import { LETS, noticesPage, SCHOOL } from "./notices.js";
 import { startBell } from "./notifications.js";
 import { inOrder } from "./names.js";
 import { childPicker } from "./kids.js";
@@ -22,7 +23,7 @@ const VIEWS = {
   transfer: { title: "Student Transfer", sub: "Process incoming and outgoing transfers", icon: "swap", soon: "Student Transfer is not built yet. Until then, set a leaving student to Inactive on Student Records." },
   staff: { title: "Teachers & Staff", sub: "See who is online", icon: "cap" },
   files: { title: "File Management", sub: "Upload and download school files", icon: "folder" },
-  announcements: { title: "Announcements", sub: "View school announcements", icon: "bell", soon: "Announcements are not built yet. Notices from your school will appear here." },
+  announcements: { title: "Announcements", sub: "View school announcements", icon: "bell" },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
 
@@ -221,7 +222,8 @@ async function show() {
   if (current === "enrollment") await Promise.all([applications.reload(), api("GET", "/applications/link/").then(registration.set)]);
   if (current === "staff") staff = await api("GET", "/portal/registrar/staff/");
   if (current === "files") await files.reload();
-  $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, students: studentsView, staff: staffView, enrollment: enrollmentView, files: () => [files.root], profile }[current]()));
+  const news = current === "announcements" ? await noticesPage(refreshBell) : null;
+  $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, students: studentsView, staff: staffView, enrollment: enrollmentView, files: () => [files.root], announcements: () => news, profile }[current]()));
 }
 
 export async function startRegistrar(user) {
@@ -230,7 +232,7 @@ export async function startRegistrar(user) {
   $("signout").prepend(icon("logout", 22));
   $("add-parent").addEventListener("click", openParentDialog);
   addEventListener("hashchange", show);
-  refreshBell = startBell({ open: (id) => {
+  refreshBell = startBell({ notices: [SCHOOL, LETS], open: (id) => {
     if (location.hash === "#enrollment") applications.reload().catch(() => {}); // no hashchange to do it
     else location.hash = "enrollment";
     if (id) applications.review(id);

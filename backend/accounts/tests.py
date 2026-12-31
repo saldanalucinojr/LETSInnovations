@@ -685,11 +685,11 @@ class UrlAccessTests(ApiTestCase):
         own = {
             self.super_admin: ("/api/v1/users/", "/api/v1/schools/", "/api/v1/signup-requests/", "/api/v1/activity/", "/api/v1/schema/", "/api/v1/platform-reports/", "/api/v1/announcements/"),
             self.admin_a: ("/api/v1/school/", "/api/v1/notices/", "/api/v1/chat/", "/api/v1/files/", "/api/v1/applications/", "/api/v1/students/", "/api/v1/logo/"),
-            cashier: ("/api/v1/cashier/", "/api/v1/notices/", "/api/v1/chat/", "/api/v1/files/", "/api/v1/students/", "/api/v1/logo/"),
-            make_user("stu@a.example", self.school_a, "Student"): ("/api/v1/portal/student/", "/api/v1/students/", "/api/v1/logo/"),
-            make_user("par@a.example", self.school_a, "Parent"): ("/api/v1/portal/children/", "/api/v1/students/", "/api/v1/logo/"),
-            make_user("teach@a.example", self.school_a, "Teacher"): ("/api/v1/portal/teacher/", "/api/v1/notices/", "/api/v1/chat/", "/api/v1/files/", "/api/v1/students/", "/api/v1/logo/"),
-            make_user("regi@a.example", self.school_a, "Registrar"): ("/api/v1/portal/registrar/", "/api/v1/notices/", "/api/v1/chat/", "/api/v1/files/", "/api/v1/applications/", "/api/v1/students/", "/api/v1/logo/"),
+            cashier: ("/api/v1/school-notices/", "/api/v1/cashier/", "/api/v1/notices/", "/api/v1/chat/", "/api/v1/files/", "/api/v1/students/", "/api/v1/logo/"),
+            make_user("stu@a.example", self.school_a, "Student"): ("/api/v1/school-notices/", "/api/v1/portal/student/", "/api/v1/students/", "/api/v1/logo/"),
+            make_user("par@a.example", self.school_a, "Parent"): ("/api/v1/school-notices/", "/api/v1/portal/children/", "/api/v1/students/", "/api/v1/logo/"),
+            make_user("teach@a.example", self.school_a, "Teacher"): ("/api/v1/school-notices/", "/api/v1/portal/teacher/", "/api/v1/notices/", "/api/v1/chat/", "/api/v1/files/", "/api/v1/students/", "/api/v1/logo/"),
+            make_user("regi@a.example", self.school_a, "Registrar"): ("/api/v1/school-notices/", "/api/v1/portal/registrar/", "/api/v1/notices/", "/api/v1/chat/", "/api/v1/files/", "/api/v1/applications/", "/api/v1/students/", "/api/v1/logo/"),
         }
         shop = School.objects.create(name="Corner Shop", product=School.Product.ACCOUNTING)
         own[make_user("payer@shop.example", shop, "Payer")] = ("/api/v1/accounting/my-account/", "/api/v1/accounting/logo/")

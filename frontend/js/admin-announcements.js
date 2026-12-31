@@ -1,58 +1,26 @@
-// The super admin's Announcements: write one notice for the staff of every school, change it, end it, and see how many have read it.
+// The super admin's Announcements: one notice for the staff of every school, in both systems.
 import { ZONE, today } from "./time.js";
-import { api, ApiError } from "./api.js";
-import { icon } from "./charts.js";
-import { lockDialog } from "./dialogs.js";
-import { KINDS, timeOf } from "./notices.js";
-import { ago, el, plural } from "./portal-kit.js";
+import { api } from "./api.js";
+import { check, daysLater, formWindow, input, kindSelect, makeBoard, says, untilInput } from "./announcement-board.js";
+import { timeOf } from "./notices.js";
+import { el } from "./portal-kit.js";
 
-const $ = (id) => document.getElementById(id);
 const SYSTEM = { SIS: "School Information System", Accounting: "Accounting System" };
-let ask, toast, changed;
-let all = [];
+let board;
 
-const day = (iso) => new Date(`${iso.slice(0, 10)}T00:00:00+08:00`).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: ZONE });
-const says = (e) => (e instanceof ApiError ? e.message : "Could not reach the server. Check your connection and try again.");
 // A date and time box holds "2027-01-05T22:00", always Philippine time.
 const toBox = (iso) => new Date(iso).toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "short", timeZone: ZONE }).replace(" ", "T");
 const fromBox = (value) => `${value}:00+08:00`;
-const later = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 864e5).toISOString().slice(0, 10);
 
 /** kit: { ask, toast, changed } of admin.js. */
 export function startAnnouncements(kit) {
-  ({ ask, toast, changed } = kit);
-  $("add-announcement").addEventListener("click", () => openForm());
+  board = makeBoard({ ...kit, root: document.getElementById("view-announcements"), path: "/announcements/", readers, openForm,
+    none: "Nothing is showing. Choose New announcement to tell every school something.",
+    leaves: "It leaves the bell of every school now. It stays in your list under Ended.",
+    gone: "It is deleted forever, with its read counts. No school can open it again." });
+  document.getElementById("add-announcement").addEventListener("click", () => openForm());
 }
-
-export async function renderAnnouncements() {
-  try { all = await api("GET", "/announcements/"); $("an-error").textContent = ""; }
-  catch (e) {
-    if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return location.replace("index.html");
-    $("an-error").textContent = says(e);
-    return;
-  }
-  draw();
-}
-
-function draw() {
-  const showing = all.filter((a) => a.showing), ended = all.filter((a) => !a.showing);
-  const section = (title, rows, none) => el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, title), el("span", { class: "panel-note" }, plural(rows.length, "announcement"))),
-    rows.length ? el("ul", { class: "an-list" }, ...rows.map(item)) : el("p", { class: "an-none" }, none));
-  $("an-body").replaceChildren(section("Showing now", showing, "Nothing is showing. Choose New announcement to tell every school something."), ended.length ? section("Ended", ended, "") : "");
-}
-
-function item(a) {
-  const button = (word, mark, onclick) => el("button", { class: "btn btn-outline btn-sm with-ico", type: "button", "aria-label": `${word}: ${a.title}`, onclick }, icon(mark, 18), word);
-  return el("li", { class: "an-item" },
-    el("span", { class: "an-icon", "data-kind": a.kind }, icon(KINDS[a.kind][1], 24)),
-    el("div", { class: "an-what" },
-      el("h3", {}, a.title, el("span", { class: "tag" }, KINDS[a.kind][0]), a.important ? el("span", { class: "tag an-important" }, "Important") : ""),
-      timeOf(a) ? el("p", { class: "notice-time" }, icon("calendar", 18), timeOf(a)) : "",
-      el("p", { class: "notice-text" }, a.message),
-      el("p", { class: "an-dates" }, `Posted ${ago(Date.parse(a.posted_at)).toLowerCase()}. ${a.showing ? `Shows until ${day(a.show_until)}.` : a.ended_at ? `You ended it on ${day(new Date(a.ended_at).toLocaleDateString("en-CA", { timeZone: ZONE }))}.` : `Ended after ${day(a.show_until)}.`}`),
-      readers(a)),
-    el("div", { class: "an-actions" }, ...(a.showing ? [button("Edit", "edit", () => openForm(a)), button("End now", "pause", () => end(a))] : []), button("Delete", "trash", () => remove(a))));
-}
+export const renderAnnouncements = () => board.render();
 
 /** How many have read it. Opening it asks for the count of each school. */
 function readers(a) {
@@ -70,37 +38,17 @@ function readers(a) {
   return details;
 }
 
-async function save(method, path, body, done) {
-  all = await api(method, path, body);
-  draw();
-  toast(done);
-  changed();
-}
-const act = (...what) => save(...what).catch((e) => { toast(says(e)); renderAnnouncements(); });
-
-async function end(a) {
-  if (await ask(`End ${a.title}?`, "It leaves the bell of every school now. It stays in your list under Ended.", "End now", "pause")) act("POST", `/announcements/${a.id}/end/`, undefined, "Announcement ended.");
-}
-async function remove(a) {
-  if (await ask(`Delete ${a.title}?`, "It is deleted forever, with its read counts. No school can open it again.", "Delete", "trash")) act("DELETE", `/announcements/${a.id}/`, undefined, "Announcement deleted.");
-}
-
 const READY = {
   title: "System maintenance",
   message: (a) => `LETS Innovations will be unavailable ${a ? `from ${timeOf(a)}` : "during the maintenance"}. Please save your work and log out before it starts. Your records are safe.`,
 };
 
 function openForm(a) {
-  const input = (props) => el("input", { required: true, ...props });
-  const kind = el("select", {}, ...Object.entries(KINDS).map(([value, [name]]) => el("option", { value }, name)));
+  const kind = kindSelect(["maintenance", "feature", "general"]);
   const starts = input({ type: "datetime-local" }), ends = input({ type: "datetime-local" });
   const title = input({ maxlength: 120, autocomplete: "off" }), message = el("textarea", { required: true, rows: 5, maxlength: 2000 });
-  const until = input({ type: "date", min: today() });
-  const important = el("input", { type: "checkbox" }), again = el("input", { type: "checkbox" });
+  const until = untilInput(), important = el("input", { type: "checkbox" });
   const times = el("div", { class: "an-times" }, el("label", {}, "Starts", starts), el("label", {}, "Ends", ends));
-  const error = el("p", { class: "form-error", role: "alert" });
-  const check = (box, text, hint) => el("label", { class: "an-check" }, box, el("span", {}, text, el("small", { class: "hint" }, hint)));
-  const send = el("button", { class: "btn", type: "submit" }, a ? "Save changes" : "Post to all schools");
 
   // The ready words and the last day follow the maintenance time until they are typed over.
   let ready = { title: "", message: "" }, untilTyped = !!a;
@@ -113,7 +61,7 @@ function openForm(a) {
     if (title.value === ready.title) title.value = next.title;
     if (message.value === ready.message) message.value = next.message;
     ready = next;
-    if (!untilTyped) until.value = maintenance && ends.value ? ends.value.slice(0, 10) : later(today(), 7);
+    if (!untilTyped) until.value = maintenance && ends.value ? ends.value.slice(0, 10) : daysLater(today(), 7);
   }
   if (a) {
     kind.value = a.kind;
@@ -128,29 +76,12 @@ function openForm(a) {
   });
   ends.addEventListener("change", fill);
   until.addEventListener("input", () => { untilTyped = true; });
-
-  const dialog = el("dialog", { class: "staff an-form", "aria-labelledby": "an-form-h", onclose: () => dialog.remove() }, el("form", { onsubmit: async (e) => {
-    e.preventDefault();
-    error.textContent = "";
-    const body = { kind: kind.value, title: title.value.trim(), message: message.value.trim(), important: important.checked, show_until: until.value };
-    if (kind.value === "maintenance") Object.assign(body, { starts_at: fromBox(starts.value), ends_at: fromBox(ends.value) });
-    if (a) body.notify_again = again.checked;
-    send.disabled = true;
-    try {
-      await save(a ? "PUT" : "POST", a ? `/announcements/${a.id}/` : "/announcements/", body, a ? "Announcement saved." : "Announcement posted to all schools.");
-      dialog.close();
-    } catch (x) { error.textContent = says(x); send.disabled = false; }
-  } },
-    el("h2", { id: "an-form-h" }, a ? "Edit announcement" : "New announcement"),
-    el("p", { class: "hint" }, "Goes to the staff of every school, in both systems. Students, parents, payers and employees do not see it."),
-    el("label", {}, "Type", kind), times, el("label", {}, "Title", title), el("label", {}, "Message", message),
-    el("label", {}, "Last day to show", until),
-    check(important, "Important", "Also shows at the top of every page until each person closes it."),
-    a ? check(again, "Notify again", "Marks it unread for everyone, for a change they must see.") : "",
-    error,
-    el("div", { class: "dlg-actions" }, el("button", { class: "btn btn-outline", type: "button", "data-close": true }, "Cancel"), send)));
   fill();
-  lockDialog(dialog);
-  document.body.append(dialog);
-  dialog.showModal();
+
+  formWindow({ a, board, post: "Post to all schools", posted: "Announcement posted to all schools.",
+    hint: "Goes to the staff of every school, in both systems. Students, parents, payers and employees do not see it.",
+    fields: [el("label", {}, "Type", kind), times, el("label", {}, "Title", title), el("label", {}, "Message", message), el("label", {}, "Last day to show", until),
+      check(important, "Important", "Also shows at the top of every page until each person closes it.")],
+    values: () => ({ kind: kind.value, title: title.value.trim(), message: message.value.trim(), important: important.checked, show_until: until.value,
+      ...(kind.value === "maintenance" && { starts_at: fromBox(starts.value), ends_at: fromBox(ends.value) }) }) });
 }

@@ -1,10 +1,12 @@
-from drf_spectacular.utils import extend_schema
+from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsSuperAdmin
+from accounts.permissions import IsSchoolAdmin, IsSuperAdmin
 
 from . import selectors, services
 from .serializers import (
@@ -12,6 +14,10 @@ from .serializers import (
     AnnouncementSerializer,
     AnnouncementWriteSerializer,
     NoticeSerializer,
+    SchoolAnnouncementEditSerializer,
+    SchoolAnnouncementSerializer,
+    SchoolAnnouncementWriteSerializer,
+    SchoolNoticeSerializer,
     SchoolReadersSerializer,
 )
 
@@ -100,4 +106,83 @@ class NoticeReadView(APIView):
     @extend_schema(request=None, responses={204: None})
     def post(self, request, pk):
         services.mark_read(selectors.announcement_or_404(pk), request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# ---------- a school's own announcements ----------
+class IsReaderInASchool(BasePermission):
+    """Everyone a school admin can write to. The school admin reads them on their own page."""
+
+    message = "School announcements are for the people of a school."
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.is_active and not user.is_superuser and user.school_id
+                    and user.groups.filter(name__in=selectors.READER_ROLES).exists())
+
+
+def _school_list(request, code=status.HTTP_200_OK):
+    return Response(SchoolAnnouncementSerializer(selectors.announcements_of(request.user.school), many=True).data, status=code)
+
+
+class SchoolAnnouncementsView(APIView):
+    """The school always comes from the account. Every change answers with the new list."""
+
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(responses=SchoolAnnouncementSerializer(many=True))
+    def get(self, request):
+        return _school_list(request)
+
+    @extend_schema(request=SchoolAnnouncementWriteSerializer, responses={201: SchoolAnnouncementSerializer(many=True)})
+    def post(self, request):
+        serializer = SchoolAnnouncementWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.post_to_school(actor=request.user, **serializer.validated_data)
+        return _school_list(request, status.HTTP_201_CREATED)
+
+
+class SchoolAnnouncementView(APIView):
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(request=SchoolAnnouncementEditSerializer, responses=SchoolAnnouncementSerializer(many=True))
+    def put(self, request, pk):
+        announcement = selectors.school_announcement_or_404(request.user.school, pk)
+        serializer = SchoolAnnouncementEditSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.edit(announcement, actor=request.user, **serializer.validated_data)
+        return _school_list(request)
+
+    @extend_schema(responses=SchoolAnnouncementSerializer(many=True))
+    def delete(self, request, pk):
+        services.delete(selectors.school_announcement_or_404(request.user.school, pk), actor=request.user)
+        return _school_list(request)
+
+
+class SchoolAnnouncementEndView(APIView):
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(request=None, responses=SchoolAnnouncementSerializer(many=True))
+    def post(self, request, pk):
+        services.end(selectors.school_announcement_or_404(request.user.school, pk), actor=request.user)
+        return _school_list(request)
+
+
+class SchoolNoticesView(APIView):
+    """What the school announced to the group of the person who asks. The bell asks for what shows now, their page for the past too."""
+
+    permission_classes = [IsReaderInASchool]
+
+    @extend_schema(parameters=[OpenApiParameter("past", OpenApiTypes.BOOL, description="Also the ones of this school year that no longer show.")],
+                   responses=SchoolNoticeSerializer(many=True))
+    def get(self, request):
+        return Response(SchoolNoticeSerializer(selectors.school_announcements_for(request.user, past="past" in request.query_params), many=True).data)
+
+
+class SchoolNoticeReadView(APIView):
+    permission_classes = [IsReaderInASchool]
+
+    @extend_schema(request=None, responses={204: None})
+    def post(self, request, pk):
+        services.mark_read(get_object_or_404(selectors.school_announcements_for(request.user, past=True), pk=pk), request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
