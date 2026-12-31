@@ -733,8 +733,23 @@ async function requestStandard() {
   if (locked(location.hash.slice(1))) await route();
 }
 const askStandard = (cls) => (business.upgrade_requested ? el("span", { class: "asked" }, "Standard plan requested. LETS Innovations will contact you.") : button("Request Standard plan", requestStandard, cls));
+/** The demo's banner: the other view of the same sample school, and the way to a real account. */
+function paintDemo(note) {
+  const other = me.role === ADMIN ? { role: "finance", label: FINANCE } : { role: "admin", label: ADMIN };
+  const change = async () => {
+    try {
+      await api("POST", "/auth/demo/", { role: other.role });
+      location.hash = "";
+      location.reload();
+    } catch (err) { toast(err.status === 429 ? "Too many switches. Try again in an hour." : problem(err)); }
+  };
+  note.hidden = false;
+  note.replaceChildren(el("p", {}, "This is a demo school with made-up records. It is deleted after 24 hours."),
+    el("div", { class: "note-actions" }, button(`Switch to ${other.label}`, change, "btn btn-outline"), el("a", { class: "btn btn-coral", href: "index.html#register-accounting" }, "Get yours now!")));
+}
 function paintPlan() {
   const note = $("plan-note"), left = business.trial_days_left;
+  if (me.is_demo) return paintDemo(note);
   note.hidden = !business.limited;
   if (!business.limited) return;
   note.classList.toggle("over", business.trial_over);

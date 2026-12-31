@@ -167,10 +167,11 @@ class MeSerializer(serializers.ModelSerializer):
     role = serializers.CharField(read_only=True)
     school = serializers.IntegerField(source="school_id", read_only=True)
     school_name = serializers.CharField(source="school.name", read_only=True, default="")
+    is_demo = serializers.BooleanField(source="school.is_demo", read_only=True, default=False)
 
     class Meta:
         model = User
-        fields = ["id", "email", "name", "is_super_admin", "role", "school", "school_name", "must_change_password"]
+        fields = ["id", "email", "name", "is_super_admin", "role", "school", "school_name", "is_demo", "must_change_password"]
 
 
 class PresenceFields(serializers.Serializer):

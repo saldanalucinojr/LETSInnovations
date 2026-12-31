@@ -16,12 +16,12 @@ def school_users():
 
 
 def list_school_users(school_id=None):
-    qs = school_users()
+    qs = school_users().exclude(school__is_demo=True)
     return qs.filter(school_id=school_id) if school_id else qs
 
 
 def get_school_user_or_404(user_id):
-    return get_object_or_404(school_users(), pk=user_id)
+    return get_object_or_404(school_users().exclude(school__is_demo=True), pk=user_id)
 
 
 def has_kept_records(user):
@@ -76,7 +76,7 @@ def role_names(product=School.Product.SIS):
 
 
 def recent_events(limit=20):
-    return AuditEvent.objects.all()[:limit]
+    return AuditEvent.objects.exclude(school__is_demo=True)[:limit]
 
 
 # ---------- tenant-scoped reads for a school admin: every query filters by the caller's school ----------

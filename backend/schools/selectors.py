@@ -2,11 +2,11 @@ from .models import School, SchoolLogo
 
 
 def list_schools():
-    return School.objects.all()
+    return School.objects.filter(is_demo=False)
 
 
 def find_school(school_id):
-    return School.objects.filter(pk=school_id).first()
+    return School.objects.filter(pk=school_id, is_demo=False).first()
 
 
 def school_name_taken(name, product=School.Product.SIS, exclude_id=None):

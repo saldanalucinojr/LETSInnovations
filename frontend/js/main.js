@@ -30,6 +30,19 @@ function showForm(name) {
   $("panel-signup").hidden = !registering;
   dialog.setAttribute("aria-label", registering ? "Register your school" : "Log in");
 }
+// The demo: a private sample school, no registration. The server makes it and logs the visitor in.
+document.querySelectorAll("[data-demo]").forEach((b) => b.addEventListener("click", async () => {
+  const say = b.closest("li, .start-side").querySelector(".demo-say");
+  say.textContent = "";
+  showLoader("Opening your demo school");
+  try {
+    await api("POST", "/auth/demo/", { role: b.dataset.demo });
+    location.href = "accounting.html";
+  } catch (err) {
+    hideLoader();
+    say.textContent = err.status === 429 ? "Too many demos from here. Try again in an hour." : "The demo did not open. Try again.";
+  }
+}));
 document.querySelectorAll("[data-open-login]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); setProduct(b.dataset.product ?? "SIS"); showForm(b.dataset.openLogin || "login"); dialog.showModal(); }));
 dialog.querySelector("[data-close-login]").addEventListener("click", () => dialog.close());
 // The form stays open until the close button is used: no Escape key, no click outside.
@@ -178,3 +191,5 @@ toggle.addEventListener("click", () => {
   document.startViewTransition(flipTheme).finished.finally(() => root.classList.remove("theme-wipe"));
 });
 labelTheme();
+// The demo's "Get yours now!" lands here.
+if (location.hash === "#register-accounting") document.querySelector('.badge[data-product="Accounting"]').click();

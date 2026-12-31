@@ -33,6 +33,15 @@ button.badge:active { scale: .96; }
 .picks button:hover { background: rgba(27, 107, 99, .12); }
 .picks button[aria-pressed="true"] { background: var(--teal); color: #fff; text-decoration: none; }
 .picks button:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+/* the demo sign is taped under the photo */
+.demo-try { display: flex; }
+.sys .demo-try { --w: 8.5rem; position: absolute; z-index: 2; right: calc((var(--d) - var(--w)) / 2); top: calc(50% + var(--d) / 2 - .7rem); }
+.demo-try button { display: block; width: var(--w, 9rem); min-height: 44px; padding: 0; border: 0; border-radius: 12px; background: none; cursor: pointer; }
+.demo-try img { display: block; width: 100%; height: auto; }
+.demo-try button:focus-visible { outline: 3px solid #e3b04b; outline-offset: 2px; scale: 1.1; }
+@media (hover: hover) { .demo-try button:hover { scale: 1.1; } }
+@media (prefers-reduced-motion: no-preference) { .demo-try button { transition: scale .18s cubic-bezier(.3, 1.6, .5, 1); } }
+.demo-say:not(:empty) { display: block; margin-top: .4rem; font-size: .85rem; font-weight: 700; }
 .badge:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
 
 /* the photo sits at its zoomed-in size, and is scaled down until a button is tapped */
@@ -67,6 +76,7 @@ button.badge:active { scale: .96; }
   .sys.flip .strip { margin-left: 1.6rem; padding: .6rem calc(var(--d) / 2 + .8rem) .6rem 4.2rem; }
   .strip h3 { margin: 0; font-size: 1.15rem; }
   .plate { border-width: 4px; }
+  .sys .demo-try { --w: 5.8rem; }
   button.badge { width: 5.4rem; height: 5.4rem; margin-top: -2.7rem; font-size: .95rem; }
 }
 @media (prefers-reduced-motion: no-preference) {

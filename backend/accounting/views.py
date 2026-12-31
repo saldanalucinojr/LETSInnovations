@@ -1,3 +1,6 @@
+from django.conf import settings
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_protect
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import serializers
 from rest_framework.exceptions import APIException
@@ -9,19 +12,21 @@ from rest_framework.views import APIView
 from accounts import services as account_services
 from accounts.permissions import IsAccountingAdmin, IsAccountingUser, IsEmployee, IsPayer
 from accounts.selectors import recent_events_of_school
-from accounts.serializers import AuditEventSerializer, SchoolUserSerializer
+from accounts.serializers import AuditEventSerializer, MeSerializer, SchoolUserSerializer
+from accounts.views import set_auth_cookies
 from enrollment.selectors import is_open
 from enrollment.services import new_transaction_no
 from schools import services as school_services
 from schools.serializers import SchoolDetailsSerializer
 from schools.views import LogoView
 
-from . import selectors, services
+from . import demo, selectors, services
 from .serializers import (
     BusinessSerializer,
     CustomerAccountSerializer,
     CustomerCreateSerializer,
     CustomerSerializer,
+    DemoSerializer,
     ExpensePaymentSerializer,
     ExpenseSerializer,
     ImportResultSerializer,
@@ -463,3 +468,27 @@ class ActivityView(APIView):
     @extend_schema(responses=AuditEventSerializer(many=True))
     def get(self, request):
         return Response(AuditEventSerializer(recent_events_of_school(request.user.school_id), many=True).data)
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class DemoView(APIView):
+    """Open to anyone: it only ever opens a sample school of their own."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "demo"
+
+    @extend_schema(request=DemoSerializer, responses={200: MeSerializer, 429: None})
+    def post(self, request):
+        serializer = DemoSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        old = request.COOKIES.get(settings.AUTH_COOKIE_REFRESH)
+        school = demo.school_of(old)
+        user = demo.start(serializer.validated_data["role"], school)
+        if school:
+            account_services.revoke_refresh_token(old)
+        access, refresh = account_services.issue_tokens(user)
+        response = Response(MeSerializer(user).data)
+        set_auth_cookies(response, access, refresh)
+        return response

@@ -488,3 +488,7 @@ class SummarySerializer(serializers.Serializer):
     payable = _money()
     methods = SliceSerializer(many=True)
     categories = SliceSerializer(many=True)
+
+
+class DemoSerializer(serializers.Serializer):
+    role = serializers.ChoiceField(choices=["admin", "finance"])

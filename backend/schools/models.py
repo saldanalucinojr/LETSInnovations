@@ -45,6 +45,8 @@ class School(models.Model):
     deleted_at = models.DateTimeField(null=True, blank=True, editable=False)  # in the super admin's Trash since then; nobody of the school can log in
     backed_up_at = models.DateTimeField(null=True, blank=True, editable=False)  # when the super admin last downloaded its data
 
+    is_demo = models.BooleanField(default=False, db_default=False, editable=False)  # a visitor's sample school: hidden from the super admin, erased after a day
+
     TRIAL_DAYS = 30
     TRASH_DAYS = 30
 

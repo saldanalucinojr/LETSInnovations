@@ -2,6 +2,7 @@ from datetime import timedelta
 from importlib import import_module
 
 from django.apps import apps
+from django.conf import settings
 from django.contrib.auth.models import Group
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -839,3 +840,45 @@ class TrialTests(AccountingTestCase):
         import_module("schools.migrations.0012_trial").start_trials(apps, None)
         self.shop.refresh_from_db()
         self.assertEqual(self.shop.trial_days_left, 30)
+
+
+class DemoTests(AccountingTestCase):
+    def start(self, client, role="admin"):
+        return client.post("/api/v1/auth/demo/", {"role": role}, format="json")
+
+    def test_each_visitor_gets_a_private_school_with_sample_data(self):
+        first, second = APIClient(), APIClient()
+        a, b = self.start(first), self.start(second)
+        self.assertEqual((a.status_code, a.data["role"], a.data["is_demo"]), (200, "Accounting admin", True))
+        self.assertNotEqual(a.data["school"], b.data["school"])
+        self.assertEqual(len(first.get(API + "customers/").data), 12)
+        self.assertTrue(first.get(API + "receipts/").data)
+        self.assertFalse(Customer.objects.filter(school=self.shop).exists())
+
+    def test_the_browser_sends_the_refresh_cookie_to_the_demo(self):
+        self.assertTrue("/api/v1/auth/demo/".startswith(settings.AUTH_COOKIE_REFRESH_PATH))
+
+    def test_switching_role_keeps_the_same_school(self):
+        client = APIClient()
+        school = self.start(client).data["school"]
+        finance = self.start(client, "finance")
+        self.assertEqual((finance.data["school"], finance.data["role"]), (school, "Finance officer"))
+
+    def test_old_demos_are_erased_and_real_schools_are_not(self):
+        self.start(APIClient())
+        old = School.objects.get(is_demo=True)
+        School.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(hours=25))
+        self.start(APIClient())
+        self.assertFalse(School.objects.filter(pk=old.pk).exists())
+        self.assertEqual(School.objects.filter(is_demo=False).count(), 2)
+
+    def test_the_super_admin_never_sees_demos(self):
+        self.start(APIClient())
+        boss = User.objects.create_superuser("boss@lets.example", "Str0ng!pass")
+        client = self.client_for(boss)
+        self.assertEqual({s["name"] for s in client.get("/api/v1/schools/").data}, {"Corner Shop", "Far Shop"})
+        self.assertFalse([u for u in client.get("/api/v1/users/").data if u["email"].startswith("demo-")])
+        self.assertFalse([e for e in client.get("/api/v1/activity/").data if "Demo Academy" in e["text"]])
+
+    def test_only_the_two_demo_roles(self):
+        self.assertEqual(self.start(APIClient(), "payer").status_code, 400)

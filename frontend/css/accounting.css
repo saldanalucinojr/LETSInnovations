@@ -51,6 +51,8 @@ html[data-theme="dark"] {
 .plan-note[hidden] { display: none; }
 .plan-note.over { border: 2px solid var(--coral); }
 .plan-note p { margin: 0; font-weight: 600; }
+.note-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.note-actions a { display: inline-flex; align-items: center; text-decoration: none; }
 .lock-page { display: grid; justify-items: center; gap: .8rem; padding-block: 2.5rem; text-align: center; }
 .lock-page h2, .lock-page p { margin: 0; }
 .acc-nav a:hover { background: rgba(255, 255, 255, .1); }

@@ -659,7 +659,7 @@ class ProductSeparationTests(ApiTestCase):
 class UrlAccessTests(ApiTestCase):
     """Typing a URL by hand must never get anyone further than their log in allows."""
 
-    PUBLIC = {"/api/v1/auth/csrf/", "/api/v1/auth/login/", "/api/v1/auth/refresh/", "/api/v1/auth/logout/", "/api/v1/auth/signup/", "/api/v1/enroll/<slug:slug>/",
+    PUBLIC = {"/api/v1/auth/csrf/", "/api/v1/auth/login/", "/api/v1/auth/refresh/", "/api/v1/auth/logout/", "/api/v1/auth/signup/", "/api/v1/auth/demo/", "/api/v1/enroll/<slug:slug>/",
               "/api/v1/accounting/register/<slug:slug>/", "/api/v1/accounting/register-employee/<slug:slug>/"}
     METHODS = ("get", "post", "patch", "delete")
 

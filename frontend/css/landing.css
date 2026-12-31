@@ -98,6 +98,7 @@ html[data-theme="light"] .landing .who :focus-visible { outline-color: var(--gol
 .start-btn { min-height: 54px; padding: .6rem 1.8rem; border: 0; border-radius: 999px; background: #fff; color: #123f36; font-weight: 700; cursor: pointer; }
 .acc-band .start-btn { color: #3a35b0; }
 .start-btn:hover { box-shadow: 0 0 0 6px rgba(255, 255, 255, .25); }
+.start .demo-try { margin-top: .9rem; }
 .start-note { grid-column: 1 / -1; margin: 0; padding: 1.5rem; text-align: center; color: var(--fg-soft); }
 
 @media (prefers-reduced-motion: no-preference) {

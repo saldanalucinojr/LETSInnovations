@@ -3,6 +3,7 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path("auth/demo/", views.DemoView.as_view()),  # under /auth/ so the refresh cookie is sent: it finds the visitor's school again
     path("accounting/summary/", views.SummaryView.as_view()),
     path("accounting/business/", views.BusinessView.as_view()),
     path("accounting/logo/", views.BusinessLogoView.as_view()),
