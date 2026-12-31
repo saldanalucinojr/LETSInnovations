@@ -87,3 +87,15 @@ function openDesk(product, role) {
 $("who-pick").append(...Object.entries(ROLES).map(([product, roles], p) => el("fieldset", { className: p ? "acc" : "" }, el("legend", { textContent: product }),
   ...Object.keys(roles).map((role, i) => el("label", {}, el("input", { type: "radio", name: "role", checked: !p && !i, onchange: () => openDesk(product, role) }), role)))));
 openDesk("School Information System", "School admin");
+
+/* the floating button: up once the visitor has scrolled down, down while they are at the top */
+const jump = $("jump");
+function aim() {
+  const up = scrollY > innerHeight / 2;
+  jump.classList.toggle("up", up);
+  jump.title = up ? "Go to the top" : "Go to the bottom";
+  jump.setAttribute("aria-label", jump.title);
+}
+addEventListener("scroll", aim, { passive: true });
+jump.addEventListener("click", () => scrollTo({ top: jump.classList.contains("up") ? 0 : document.documentElement.scrollHeight })); // smooth or not is set on <html>
+aim();

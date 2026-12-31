@@ -136,3 +136,17 @@ html[data-theme="light"] .landing .who :focus-visible { outline-color: var(--gol
   .desk-menu li { padding: .25rem .7rem; }
 }
 @media (max-width: 640px) { .book-totals { order: -1; } } /* the totals stay in view above the entries being tapped */
+
+/* the floating button: down to the bottom from the top of the page, back up from anywhere else */
+.jump { position: fixed; z-index: 9; right: max(1.25rem, env(safe-area-inset-right)); bottom: max(1.25rem, env(safe-area-inset-bottom)); display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 2px solid rgba(255, 255, 255, .85); border-radius: 50%; background: linear-gradient(135deg, #12806d, #8b3fe0); color: #fff; box-shadow: 0 8px 22px -6px rgba(0, 0, 0, .55); cursor: pointer; }
+.jump:hover { box-shadow: 0 0 0 5px rgba(139, 63, 224, .35), 0 8px 22px -6px rgba(0, 0, 0, .55); }
+.jump.up svg { transform: rotate(-180deg); }
+@media (max-width: 640px) {
+  .jump { right: auto; left: max(1.25rem, env(safe-area-inset-left)); } /* the right side holds the first "Get yours now!" */
+  footer { padding-bottom: 5.5rem; } /* the last line ends above the button */
+}
+@media (prefers-reduced-motion: no-preference) {
+  .jump { transition: box-shadow .2s, scale .12s; }
+  .jump:active { scale: .92; }
+  .jump svg { transition: transform .4s cubic-bezier(.3, 1.4, .5, 1); }
+}
