@@ -71,7 +71,6 @@ nav a:hover { text-decoration: underline; text-underline-offset: 5px; }
 
 .hero-grid { flex: 1; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(2rem, 5vw, 4.5rem); align-items: center; padding: 1rem clamp(1.5rem, 5vw, 5rem) 5rem; }
 .hero-copy { display: flex; flex-direction: column; align-items: flex-start; }
-.trust { display: flex; align-items: center; gap: .75rem; margin: 0 0 1.25rem; font-size: .95rem; color: var(--fg); max-width: 30ch; line-height: 1.3; }
 h1 { text-wrap: balance; margin: 0 0 1.1rem; font-size: clamp(2.4rem, 4.8vw, 4.2rem); font-weight: 400; line-height: 1.04; letter-spacing: -.03em; }
 .lede { margin: 0 0 2rem; max-width: 38ch; font-size: clamp(1.05rem, 1.5vw, 1.25rem); color: var(--fg); }
 
@@ -94,37 +93,6 @@ dialog[open] { animation: rise .2s ease-out; }
   .wrap { width: calc(100% - 2rem); }
   .hero-grid { padding-bottom: 3rem; }
 }
-
-/* a dashboard for each role */
-.roles { border-top: 1px solid var(--line); padding-block: clamp(3rem, 6vw, 5rem); }
-.roles h2 { margin: 0 0 1.75rem; font-size: clamp(1.9rem, 3.6vw, 2.9rem); font-weight: 400; line-height: 1.08; letter-spacing: -.025em; }
-.role-intro { margin: -1.25rem 0 1.75rem; color: var(--fg-soft); }
-.role-explorer { display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); gap: 1.5rem; align-items: stretch; }
-.role-picker { display: grid; grid-auto-rows: 1fr; gap: .25rem; margin: 0; padding: 0; border: 0; min-width: 0; }
-.role-picker label { position: relative; display: flex; align-items: center; min-height: 48px; padding: .6rem 1rem; border-radius: 10px; color: var(--fg-soft); font-size: 1.15rem; cursor: pointer; transition: background-color .2s, color .2s; }
-.role-picker input { position: absolute; opacity: 0; pointer-events: none; }
-.role-picker label:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 7%, transparent); }
-.role-picker label:has(:checked) { background: var(--fg); color: var(--bg); font-weight: 600; }
-.role-picker label:has(:focus-visible) { outline: 3px solid var(--gold); outline-offset: 2px; }
-/* every screen shares one cell, so the box keeps the tallest height and nothing jumps when the role changes */
-.role-screens { display: grid; }
-.role-screen { grid-area: 1 / 1; display: grid; grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; visibility: hidden; opacity: 0; }
-.role-menu { padding: 1.25rem 1rem; background: linear-gradient(165deg, #1b6b63, #10453f); color: #fff; }
-.role-badge { display: inline-block; margin: 0 0 1rem; padding: .25rem .8rem; border: 1px solid #e3b04b; border-radius: 99px; color: #ffd98a; font-size: .875rem; }
-.role-menu ul { list-style: none; margin: 0; padding: 0; }
-.role-menu li { padding: .45rem .8rem; border-radius: 8px; }
-.role-menu li:first-child { background: #e3b04b; color: #12252b; font-weight: 600; }
-.role-does { align-self: center; margin: 0; padding: clamp(1.5rem, 4vw, 3.5rem); max-width: 22ch; font-size: clamp(1.5rem, 2.8vw, 2.25rem); line-height: 1.3; text-wrap: balance; box-sizing: content-box; }
-.roles:has(#role-admin:checked) [data-role="admin"], .roles:has(#role-registrar:checked) [data-role="registrar"], .roles:has(#role-cashier:checked) [data-role="cashier"],
-.roles:has(#role-teacher:checked) [data-role="teacher"], .roles:has(#role-student:checked) [data-role="student"], .roles:has(#role-parent:checked) [data-role="parent"] { visibility: visible; opacity: 1; transition: opacity .25s; }
-@media (max-width: 760px) {
-  .role-explorer { grid-template-columns: minmax(0, 1fr); }
-  .role-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .role-picker label { justify-content: center; text-align: center; font-size: 1rem; border: 1px solid var(--line); }
-  .role-screen { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  .role-does { order: -1; max-width: none; box-sizing: border-box; }
-}
-@media (prefers-reduced-motion: reduce) { .roles * { transition: none !important; } }
 
 /* theme toggle. Dark is the default look; the block below it is light mode. */
 .theme-toggle { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border: 1px solid var(--line); border-radius: 50%; background: none; color: var(--fg); cursor: pointer; }

@@ -24,7 +24,6 @@ html[data-theme="light"] #login { --card: #fff; --a-ink: #12252b; --soft: #46595
 .auth-ad.flip { text-align: right; }
 .auth-ad h3 { margin: .9rem 0 .5rem; font-family: "Clash Grotesk", var(--font); font-size: 1.45rem; font-weight: 700; line-height: 1.1; }
 .auth-ad p { color: #d5ebe7; font-size: .95rem; line-height: 1.4; }
-.auth-soon { display: inline-block; margin-bottom: .4rem; padding: .1rem .7rem; border-radius: 99px; background: #e3b04b; color: #2a1d02; font-size: .85rem; font-weight: 700; }
 .auth-mini { padding: 1rem; border: 1px solid rgba(255, 255, 255, .22); border-radius: 16px; background: rgba(0, 0, 0, .18); overflow-wrap: anywhere; }
 .auth-mini b { display: block; font-size: 1.3rem; line-height: 1.2; }
 .auth-badge { display: inline-block; margin: .6rem 0 .8rem; padding: .15rem .7rem; border: 1px solid #e3b04b; border-radius: 99px; color: #ffd98a; font-size: .8rem; }
@@ -100,7 +99,6 @@ html[data-theme="light"] #login { --card: #fff; --a-ink: #12252b; --soft: #46595
   .auth-ad, .auth-ad.flip { display: flex; align-items: center; gap: .75rem; text-align: left; }
   .auth-ad img, .auth-ad.flip img { flex: none; width: 3.25rem; height: 3.25rem; margin: 0; border-width: 2px; }
   .auth-ad h3 { margin: 0; font-size: 1.05rem; }
-  .auth-soon { flex: none; margin: 0 0 0 auto; }
   .auth-ad p, .auth-lead, .auth-mini ul, .auth-side .auth-mini p { display: none; }
   .auth-mini { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .6rem .9rem; }
   .auth-mini b { font-size: 1.05rem; }
