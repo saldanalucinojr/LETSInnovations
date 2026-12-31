@@ -119,8 +119,8 @@ html[data-theme] .rail .brand .wordmark.tech span { color: #8ff5e6; }
 .site-header .nav-link:hover { text-decoration: none; }
 .site-header .nav-link::after { content: ""; position: absolute; left: 1rem; right: 1rem; bottom: .3rem; height: 2px; border-radius: 2px; background: #2dd4bf; transform: scaleX(0); transform-origin: left; }
 .site-header .nav-link:hover::after, .site-header .nav-link:focus-visible::after { transform: scaleX(1); }
-.site-header .login-btn { display: inline-flex; align-items: center; gap: .5rem; min-height: 46px; padding: 0 1.4rem; border: 0; border-radius: 999px; background: linear-gradient(135deg, #99f6e4, #2dd4bf); color: #042f2a; font-weight: 700; box-shadow: 0 6px 20px -8px rgba(45, 212, 191, .9); }
-.site-header .login-btn:hover { box-shadow: 0 0 0 4px rgba(45, 212, 191, .25), 0 10px 26px -8px rgba(45, 212, 191, .9); }
+.site-header .login-btn { display: inline-flex; align-items: center; gap: .5rem; min-height: 46px; padding: 0 1.4rem; border: 0; border-radius: 999px; background: linear-gradient(135deg, #12806d, #8b3fe0); color: #fff; font-weight: 700; box-shadow: 0 6px 20px -8px rgba(139, 63, 224, .9); }
+.site-header .login-btn:hover { color: #fff; box-shadow: 0 0 0 4px rgba(139, 63, 224, .3), 0 10px 26px -8px rgba(139, 63, 224, .9); }
 .site-header .login-btn:hover svg, .site-header .login-btn:focus-visible svg { transform: translateX(4px); }
 .site-header .theme-toggle { width: 46px; height: 46px; margin: 0; color: #5b4bd6; }
 html[data-theme="dark"] .site-header .theme-toggle { color: #ffcf5c; }
