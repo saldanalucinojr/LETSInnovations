@@ -446,7 +446,7 @@ class RegistrationTests(AccountingTestCase):
     def send(self, school=None, **data):
         return self.post(APIClient(), f"register/{(school or self.shop).slug}", **{
             "last_name": "Cruz", "first_name": "Ana", "grade": "Grade 1", "lrn": self.LRN, "guardian_name": "Rosa Cruz", "phone": "0917 123 4567",
-            "consent": True, "consent_name": "Rosa Cruz", **data})
+            "consent": True, **data})
 
     def waiting(self, client=None):
         return (client or self.officer).get(f"{API}registrations/").json()
@@ -468,7 +468,7 @@ class RegistrationTests(AccountingTestCase):
         [s] = self.on_file()
         self.assertEqual((s["kind"], s["code"], s["section"], s["guardian_name"]), ("Student", self.LRN, "Rizal", "Rosa Cruz"))
         self.assertEqual(self.waiting(), [])
-        self.assertEqual(Customer.objects.get(pk=s["id"]).consent_name, "Rosa Cruz")
+        self.assertEqual(Customer.objects.get(pk=s["id"]).consent_name, "")
         self.assertEqual(self.approve(w).status_code, 400)  # already done
 
     def test_a_student_on_file_is_changed_only_when_the_office_says_so(self):
@@ -482,11 +482,11 @@ class RegistrationTests(AccountingTestCase):
         self.assertEqual((s["name"], s["grade"], s["section"], s["email"]), ("Cruz, Ana", "Grade 1", "Rosas", "ana@home.example"))
 
     def test_the_form_refuses_what_is_missing_or_wrong(self):
-        for change in ({"lrn": ""}, {"lrn": "123"}, {"consent": False}, {"consent_name": ""}, {"guardian_name": ""}, {"phone": "call me"}, {"grade": "Grade 99"}, {"last_name": ""}):
+        for change in ({"lrn": ""}, {"lrn": "123"}, {"consent": False}, {"guardian_name": ""}, {"phone": "call me"}, {"grade": "Grade 99"}, {"last_name": ""}):
             self.assertEqual(self.send(**change).status_code, 400, change)
         self.assertEqual(self.send(website="http://spam.example").status_code, 201)  # a bot is not told
         self.assertEqual(self.waiting(), [])
-        self.assertEqual(self.send(grade="K-1", lrn="").status_code, 201)
+        self.assertEqual(self.send(grade="K-1", lrn="", phone="").status_code, 201)  # the phone is optional
         self.assertEqual(self.approve(self.waiting()[0]).json()["code"], "C-000001")
 
     def test_only_the_admin_opens_and_closes_the_form(self):

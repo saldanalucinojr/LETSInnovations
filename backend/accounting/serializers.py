@@ -102,11 +102,10 @@ class RegistrationSubmitSerializer(StudentRowSerializer):
     """What the public form sends."""
 
     guardian_name = serializers.CharField(max_length=150)
-    phone = phone_field(required=True)
+    phone = phone_field()
     email = serializers.EmailField(max_length=254, allow_blank=True, default="")
     address = serializers.CharField(max_length=300, allow_blank=True, default="")
     consent = serializers.BooleanField()
-    consent_name = serializers.CharField(max_length=150)
 
     def validate_consent(self, value):
         if not value:

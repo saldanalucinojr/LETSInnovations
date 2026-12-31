@@ -22,7 +22,7 @@ const STUDENT = [
   ]],
   ["Parent or guardian", [
     { name: "guardian_name", label: "Full name", max: 150, required: true, wide: true },
-    { name: "phone", label: "Phone", type: "tel", max: 30, required: true },
+    { name: "phone", label: "Phone", type: "tel", max: 30 },
     { name: "email", label: "Email", type: "email", max: 254 },
     { name: "address", label: "Home address", max: 300, wide: true },
   ]],
@@ -113,13 +113,13 @@ $("en-form").addEventListener("submit", async (e) => {
   const err = $("en-error"), button = $("en-submit"), name = $("en-consent-name"), agree = $("en-agree");
   err.textContent = check();
   if (err.textContent) return;
-  if (!name.value.trim()) { err.textContent = "Enter the full name of the person who agrees to the privacy notice."; name.focus(); return; }
+  if (name && !name.value.trim()) { err.textContent = "Enter the full name of the person who agrees to the privacy notice."; name.focus(); return; }
   if (!agree.checked) { err.textContent = "Tick the box to agree to the privacy notice."; agree.focus(); return; }
   button.disabled = true;
   button.textContent = "Sending";
   let sent;
   try {
-    sent = await api("POST", path, { ...Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, k.startsWith("password") ? i.value : i.value.trim()])), password2: undefined, consent: true, consent_name: name.value.trim(), website: $("en-website").value });
+    sent = await api("POST", path, { ...Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, k.startsWith("password") ? i.value : i.value.trim()])), password2: undefined, consent: true, consent_name: name?.value.trim(), website: $("en-website").value });
   } catch (x) {
     button.disabled = false;
     button.textContent = "Send registration";

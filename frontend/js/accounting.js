@@ -338,7 +338,7 @@ function checkForm(w) {
       : `${known.name}, ${idOf(known)}, ${classOf(known)} is already on file with this name. Add this one only if it is another student.`),
     fields,
     el("div", { class: "two-up" }, field("Email (optional)", { name: "email", type: "email", maxlength: 254, value: w.email }), field("Address (optional)", { name: "address", maxlength: 300, value: w.address })),
-    el("p", { class: "acc-note" }, `${w.consent_name} agreed to the privacy notice on ${when(w.created_at)}.`),
+    el("p", { class: "acc-note" }, w.consent_name ? `${w.consent_name} agreed to the privacy notice on ${when(w.created_at)}.` : `The privacy notice was agreed to on ${when(w.created_at)}.`),
   ], same ? "Update student" : "Add student", async (values) => {
     const student = await call("POST", `registrations/${w.id}/approve/`, { ...values, update: same && values.code === w.code });
     await decided(`${student.name} ${same ? "updated" : "added"}`);
