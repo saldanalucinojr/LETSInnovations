@@ -79,14 +79,14 @@ html[data-theme] .rail .brand:hover .lets stop + stop { stop-color: #d9b3ff; }
 html[data-theme] .rail .brand .wordmark.tech span { color: #8ff5e6; }
 @media (prefers-reduced-motion: no-preference) { .lets stop { transition: stop-color .3s; } }
 @media (max-width: 420px) {
-  .site-header { gap: .5rem; padding-left: 1rem; }
+  .site-header { gap: .5rem; }
   .site-header .wordmark.tech { gap: .4rem; }
   .site-header .wordmark.tech span { letter-spacing: .02em; }
   .site-header nav .login-btn { padding-inline: 1rem; }
   .site-header nav .login-btn svg { display: none; }
 }
 @media (max-width: 350px) {
-  .site-header { padding-left: .8rem; }
+  .site-header { padding-inline: 1rem; }
   .site-header .lets { height: .95rem; }
   .site-header .wordmark.tech span { font-size: .66rem; }
   .site-header nav .login-btn { padding-inline: .7rem; white-space: nowrap; }

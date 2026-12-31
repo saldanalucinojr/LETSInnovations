@@ -54,7 +54,13 @@ button, input { font: inherit; }
 }
 
 /* one glass bar across the page that stays in view; it stands outside the hero, which would clip it and let later sections cover it */
-.site-header { position: fixed; z-index: 10; top: .75rem; inset-inline: clamp(.6rem, 2vw, 1.5rem); display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .45rem .5rem .45rem clamp(1.1rem, 2.5vw, 2rem); border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.site-header { position: fixed; z-index: 10; top: 0; inset-inline: 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem clamp(1.5rem, 5vw, 5rem); }
+/* no box: once the page scrolls, it fades out behind the header so the two never read through each other */
+.site-header::before { content: ""; position: absolute; z-index: -1; inset: 0 0 -1.25rem; pointer-events: none; background: color-mix(in srgb, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); -webkit-mask-image: linear-gradient(#000 65%, transparent); mask-image: linear-gradient(#000 65%, transparent); }
+@supports (animation-timeline: scroll()) {
+  .site-header::before { animation: veil linear both; animation-timeline: scroll(root); animation-range: 0 80px; }
+}
+@keyframes veil { from { opacity: 0; } }
 .brand { position: relative; display: flex; align-items: center; gap: .7rem; color: var(--white); text-decoration: none; letter-spacing: -.01em; padding-block: .2rem; }
 .wordmark { position: relative; font-size: clamp(1.6rem, 3vw, 2.3rem); line-height: 1; font-weight: 300; white-space: nowrap; }
 .wordmark span { color: rgba(255, 255, 255, .82); }
