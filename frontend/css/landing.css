@@ -1,6 +1,6 @@
 /* Landing page under the hero. Each product keeps its own colour in both themes: chalkboard green for the SIS,
    the Accounting sidebar's blue to violet for the Accounting System. */
-.sis-band { background: #123f36; color: #f1f6ee; --soft: #c4d8d0; --rule: rgba(241, 246, 238, .28); }
+.sis-band { overflow-x: clip; background: #123f36; color: #f1f6ee; --soft: #c4d8d0; --rule: rgba(241, 246, 238, .28); }
 .acc-band { background: linear-gradient(125deg, #2447b5, #6a2fb5); color: #fff; --soft: #dfe0ff; --rule: rgba(255, 255, 255, .32); }
 .landing main :focus-visible { outline-color: #ffd98a; }
 html[data-theme="light"] .landing .who :focus-visible { outline-color: var(--gold); }

@@ -56,20 +56,45 @@
 html[data-theme="light"] .brand .wordmark.tech b { color: #073b39; text-shadow: none; }
 html[data-theme="light"] .brand .wordmark.tech span { color: #0b6f66; }
 /* the line under the name becomes a circuit trace ending in the amber module's light */
-.brand:has(.tech)::after { bottom: -6px; background: radial-gradient(circle at calc(100% - 3px) 50%, #ffb020 0 3px, transparent 4px), linear-gradient(90deg, #2ee6d0, rgba(46, 230, 208, .2)) center / 100% 2px no-repeat; height: 8px; }
+.wordmark.tech::after { bottom: -8px; background: radial-gradient(circle at calc(100% - 3px) 50%, #ffb020 0 3px, transparent 4px), linear-gradient(90deg, #2ee6d0, rgba(46, 230, 208, .2)) center / 100% 2px no-repeat; height: 8px; }
 .rail .brand .wordmark.tech b { font-size: 1.3rem; }
 .rail .brand .wordmark.tech span { font-size: .64rem; }
 @media (min-width: 901px) { .rail-mini .brand .wordmark.tech { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 
+/* Landing page header: one line. LETS is drawn, not typed: plates with cut corners and seams, like the cube's modules. */
+.site-header .wordmark.tech { display: flex; align-items: baseline; gap: .6rem; }
+.site-header .lets { height: clamp(1.05rem, 2vw, 1.6rem); width: auto; flex: none; fill: url(#lets-ink); filter: drop-shadow(0 0 5px rgba(46, 230, 208, .75)); }
+.lets stop { stop-color: #d9fffa; }
+.site-header .wordmark.tech span { font-size: clamp(.72rem, 1.5vw, 1.2rem); letter-spacing: .08em; }
+html[data-theme="light"] .site-header .lets { filter: none; }
+html[data-theme="light"] .lets stop { stop-color: #073b39; }
+/* under the mouse, LETS takes the Accounting button's blue to violet (menu.css) */
+html .brand:hover .lets { filter: drop-shadow(0 0 5px rgba(124, 92, 245, .8)); }
+html[data-theme] .brand:hover .lets stop { stop-color: #3b6ff5; }
+html[data-theme] .brand:hover .lets stop + stop { stop-color: #9b4dee; }
+@media (prefers-reduced-motion: no-preference) { .lets stop { transition: stop-color .3s; } }
+@media (max-width: 420px) {
+  .site-header { gap: .5rem; padding-left: 1rem; }
+  .site-header .wordmark.tech { gap: .4rem; }
+  .site-header .wordmark.tech span { letter-spacing: .02em; }
+  .site-header nav .login-btn { padding-inline: 1rem; }
+  .site-header nav .login-btn svg { display: none; }
+}
+@media (max-width: 350px) {
+  .site-header { padding-left: .8rem; }
+  .site-header .lets { height: .95rem; }
+  .site-header .wordmark.tech span { font-size: .66rem; }
+  .site-header nav .login-btn { padding-inline: .7rem; white-space: nowrap; }
+}
+
+/* Landing page: the cube alone, big and centred above the headline. A finger moving up or down on it still scrolls the page. */
+.hero-copy .stage { --s: 118px; width: calc(var(--s) * 1.7); height: calc(var(--s) * 1.7); align-self: center; margin-bottom: 1rem; touch-action: pan-y; }
+
 /* Landing page, wide screens: the first screen is one window tall, so every size in it follows the window's height too. */
 @media (min-width: 901px) {
   .hero { min-height: max(100svh, 34rem); }
-  .hero .site-header { padding-block: clamp(1rem, 3vh, 2rem) 0; }
-  .hero .site-header .brand { gap: 1.4rem; }
-  .hero .site-header .stage.mini { --s: clamp(56px, 11.5vh, 116px); --gap: 4px; --round: 12px; --pop: 6px; perspective: 900px; margin: .6rem .4rem .6rem .8rem; }
-  .hero .site-header .wordmark.tech b { font-size: clamp(2rem, 6vh, 3.6rem); }
-  .hero .site-header .wordmark.tech span { font-size: clamp(.8rem, 2.15vh, 1.3rem); }
-  .hero .hero-grid { padding-block: 1rem clamp(1.25rem, 4vh, 3rem); }
+  .hero-copy .stage { --s: clamp(80px, min(42vh - 165px, 13vw), 240px); margin: calc(var(--s) * -.17) 0 clamp(1.25rem, 5.5vh, 4rem); } /* takes the height the text leaves free; pulled up so the cube's top, not its box, is level with "Pick your system" */
+  .hero .hero-grid { align-items: start; align-content: center; padding-block: 1rem clamp(1.25rem, 4vh, 3rem); }
   .hero h1 { font-size: clamp(2.6rem, min(5.4vw, 11.5vh), 6rem); }
   .hero .lede { margin: 0; }
   .hero .systems { --d: clamp(9.5rem, 25vh, 15rem); }
@@ -83,8 +108,8 @@ html[data-theme="light"] .brand .wordmark.tech span { color: #0b6f66; }
   .hero .strip p { margin-bottom: .1rem; font-size: .9rem; min-height: 4.26em; }
 }
 
-/* the header's links and buttons: one glass bar, a bright Log in, and a sun that turns into a moon */
-.hero .site-header nav { display: flex; align-items: center; gap: .5rem; padding: .4rem; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--fg) 6%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+/* the header's links and buttons: a bright Log in, and a sun that turns into a moon */
+.site-header nav { gap: .5rem; }
 .site-header .nav-link { position: relative; padding: .6rem 1rem; font-weight: 500; }
 .site-header .nav-link:hover { text-decoration: none; }
 .site-header .nav-link::after { content: ""; position: absolute; left: 1rem; right: 1rem; bottom: .3rem; height: 2px; border-radius: 2px; background: #2dd4bf; transform: scaleX(0); transform-origin: left; }
