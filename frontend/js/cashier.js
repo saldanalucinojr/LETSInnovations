@@ -169,7 +169,8 @@ function closeCats() { $("cat-results").hidden = true; $("cat-q").setAttribute("
 function chooseCat(c) { category = c; $("cat-q").value = c; closeCats(); $("pay-error").textContent = ""; $("amount").focus(); }
 function renderCats() {
   const q = $("cat-q").value.trim().toLowerCase();
-  catList = CATEGORIES.filter((c) => !q || c.toLowerCase().includes(q));
+  if (!q) { catList = []; return closeCats(); } // nothing is suggested until something is typed
+  catList = CATEGORIES.filter((c) => c.toLowerCase().includes(q));
   $("cat-results").replaceChildren(...(catList.length
     ? catList.map((c, i) => el("li", { role: "option", id: `cat-opt-${i}`, "aria-selected": i === catActive ? "true" : "false" },
         el("button", { type: "button", tabindex: "-1", onclick: () => chooseCat(c) }, c)))
@@ -229,11 +230,12 @@ let active = -1;
 function closeResults() { $("stu-results").hidden = true; $("stu-q").setAttribute("aria-expanded", "false"); active = -1; }
 function renderResults() {
   const q = $("stu-q").value.trim().toLowerCase();
-  const list = data.students.filter((s) => s.status === "Active" && (!q || `${s.name} ${s.student_no}`.toLowerCase().includes(q))).slice(0, 8);
+  if (!q) { $("stu-results")._list = []; return closeResults(); }
+  const list = data.students.filter((s) => s.status === "Active" && `${s.name} ${s.student_no}`.toLowerCase().includes(q)).slice(0, 8);
   $("stu-results").replaceChildren(...(list.length
     ? list.map((s, i) => el("li", { role: "option", id: `stu-opt-${i}`, "aria-selected": i === active ? "true" : "false" },
         el("button", { type: "button", tabindex: "-1", onclick: () => pick(s) }, el("span", {}, s.name), el("small", {}, `LRN ${s.student_no}${s.grade ? `, ${s.grade}` : ""}`))))
-    : [el("li", { class: "none" }, q ? "No active student matches. Ask the registrar or school admin to add the student." : "No students yet. The registrar or school admin adds them.")]));
+    : [el("li", { class: "none" }, "No active student matches. Ask the registrar or school admin to add the student.")]));
   $("stu-results")._list = list;
   $("stu-results").hidden = false;
   $("stu-q").setAttribute("aria-expanded", "true");

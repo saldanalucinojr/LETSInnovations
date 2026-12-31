@@ -2,7 +2,7 @@
 // register-employee.html for employees.
 // The server decides which school the link belongs to. Nothing is on file until that school's office adds it.
 import { api, ApiError } from "./api.js";
-import { addCancel, message, sendProblem } from "./enroll-page.js";
+import { addCancel, loginLink, message, sendProblem } from "./enroll-page.js";
 import { GRADES } from "./grades.js";
 import { addPasswordEye } from "./password-eye.js";
 import { $, el } from "./portal-kit.js";
@@ -131,7 +131,7 @@ $("en-form").addEventListener("submit", async (e) => {
     el("dl", { class: "en-slip" }, el("dt", {}, "Registration no."), el("dd", { class: "en-number" }, sent.number),
       el("dt", {}, WORDS.who), el("dd", {}, [inputs.first_name.value, inputs.last_name.value].join(" ")), el("dt", {}, "School"), el("dd", {}, school)),
     WORDS.sent,
-    el("p", { class: "en-copy" }, el("button", { class: "btn btn-outline", type: "button", onclick: () => location.reload() }, WORDS.again)));
+    el("p", { class: "en-copy" }, loginLink(), el("button", { class: "btn btn-outline", type: "button", onclick: () => location.reload() }, WORDS.again)));
 });
 
 (async () => {

@@ -33,7 +33,8 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
     const close = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); active = -1; };
     const choose = (option) => { close(); option.pick(); };
     const draw = () => {
-      const { options, none } = choices(input.value.trim());
+      const text = input.value.trim();
+      const { options, none } = text ? choices(text) : { options: [] }; // nothing is suggested until something is typed
       shown = options;
       if (!options.length && !none) return close();
       list.replaceChildren(...options.map((o, i) => el("li", { role: "option", id: `${id}-${i}`, "aria-selected": String(i === active) },
@@ -70,7 +71,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
       options.push({ title: `Add "${text}" as a student or other payer`, small: "Saved, so you can find them next time", pick: () => add(text) });
       if (!/\d/.test(q)) options.push({ title: `Use "${text}" on this receipt only`, small: "For a walk-in. Nothing is saved about them", pick: () => pickPerson({ name: text }) });
     }
-    return { options, none: !options.length && "Nobody on file yet. Type a name to add them." };
+    return { options };
   });
   personBox.input.addEventListener("enter", (e) => { if (e.detail) personBox.choose(e.detail); else personBox.input.dispatchEvent(new Event("input")); }); // a closed list opens again
   const pickedName = el("strong"), pickedMeta = el("span");
@@ -90,7 +91,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
   const supply = () => (invoice ? undefined : supplies.find((s) => s.name.toLowerCase() === what.input.value.trim().toLowerCase()));
   const left = (s) => s.quantity - items.reduce((t, i) => t + (i.supply_id === s.id ? i.quantity : 0), 0);
   const billed = (i) => i.lines.map((l) => l.description).join(", ");
-  const what = combo("till-what", "Type or pick: Tuition Fee, ID holder, Textbooks", (text) => {
+  const what = combo("till-what", "Type to search: Tuition Fee, ID holder, Textbooks", (text) => {
     const q = text.toLowerCase(), bills = who?.id ? owedBy(who) : [];
     const used = [...new Set(mine.filter((r) => !r.invoice_id).flatMap((r) => (r.lines.length ? r.lines : [r]).map((l) => l.description.replace(/ \(.*\)$/, ""))))]; // what was typed before
     const match = (d) => d.toLowerCase().includes(q) && d.toLowerCase() !== q, recent = used.filter(match).slice(0, 6), listed = new Set(recent.map((d) => d.toLowerCase())), sold = new Set(supplies.map((s) => s.name.toLowerCase()));
@@ -98,7 +99,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
       ...(items.length ? [] : bills.filter((i) => `${i.number} ${billed(i)}`.toLowerCase().includes(q)).map((i) => ({ title: `${i.number}: ${billed(i)}`, small: `${money(i.balance)} still owed, ${i.status === "Overdue" ? "was due" : "due"} ${day(i.due_date)}`, pick: () => pickInvoice(i) }))),
       ...supplies.filter((s) => match(s.name)).slice(0, q ? 12 : 6).map((s) => ({ title: s.name, small: `${money(s.price)} each, ${left(s) > 0 ? `${left(s).toLocaleString("en-US")} left` : "none left"}`, pick: () => { what.input.value = s.name; drawKind(); pieces.focus(); pieces.select(); } })),
       ...[...recent, ...CATEGORIES.filter((c) => c !== "Other" && match(c) && !listed.has(c.toLowerCase()))].filter((d) => !sold.has(d.toLowerCase())).map((d) => ({ title: d, pick: () => { what.input.value = d; drawKind(); amount.focus(); } })),
-    ], none: !invoice && items.length && bills.length && !q && "To pay an invoice, post these items first. An invoice gets its own receipt." };
+    ] };
   });
   // Enter keeps what was typed; a suggestion is taken only when the arrow keys are on it.
   what.input.addEventListener("enter", (e) => { const on = what.input.hasAttribute("aria-activedescendant"); if (e.detail && (on || !what.input.value.trim())) what.choose(e.detail); else (supply() ? pieces : amount).focus(); });

@@ -18,6 +18,9 @@ function confirmLeave(leave) {
   dialog.showModal();
 }
 
+// Offered once a form is sent: the home page is where people log in.
+export const loginLink = () => el("a", { class: "btn", href: "index.html" }, "Go to log in page");
+
 // The form can be given up: back to the page the person came from. Opened directly, they go to backTo.
 export function addCancel(backTo) {
   let typed = false;
