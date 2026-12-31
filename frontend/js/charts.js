@@ -55,6 +55,8 @@ const PATHS = {
   play: "M7 4l13 8-13 8V4z",
   up: "M6 16L18 6m0 0h-7m7 0v7",
   down: "M6 6l12 10m0 0h-7m7 0v-7",
+  download: "M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14",
+  ring: "M12 3a9 9 0 109 9h-4.5A4.5 4.5 0 1112 7.5V3zM15.5 3.7a9 9 0 014.8 4.8",
 };
 export function icon(name, size = 22) {
   return svg("svg", { viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, svg("path", { d: PATHS[name] }));

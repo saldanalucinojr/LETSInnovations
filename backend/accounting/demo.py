@@ -12,6 +12,8 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts import roles
 from accounts.models import User
+from insights.models import DailyCount
+from insights.services import count
 from payroll import services as payroll_services
 from schools import backup
 from schools.models import School
@@ -74,6 +76,7 @@ def _make_school():
         )
         users[kind].groups.set([Group.objects.get(name=ROLES[kind])])
     _seed(school, users["admin"], users["finance"])
+    count(DailyCount.Kind.DEMO)
     return school
 
 

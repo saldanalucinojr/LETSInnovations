@@ -34,7 +34,7 @@ export function startBell({ open, word = "application", waiting = (n) => `${plur
     bell.setAttribute("aria-label", count ? `Notifications, ${plural(count, `pending ${word}`)}` : "Notifications");
     note.textContent = count ? waiting(count) : `No new ${word}s`;
     list.replaceChildren(...latest.map((a) => el("li", {}, el("button", { type: "button", onclick: choose(a.id) },
-      el("strong", {}, a.name), el("span", {}, a.line ?? `${a.grade}, no. ${a.transaction_no}`), el("time", { datetime: a.created_at }, ago(Date.parse(a.created_at)))))));
+      el("strong", {}, a.name), el("span", {}, a.line ?? `${a.grade}, no. ${a.transaction_no}`), a.created_at ? el("time", { datetime: a.created_at }, ago(Date.parse(a.created_at))) : ""))));
   }
   // A failed check keeps the last number; the next one tries again.
   const refresh = () => load().then(draw).catch(() => {});

@@ -1,5 +1,5 @@
 // Builds real .xlsx, .docx and .pdf files in the browser, with no library.
-// A report is { title, lines: ["School", "Period"], summary: [[label, value]], tables: [{ heading, head: [], rows: [[]], right: [colIndex] }] }.
+// A report is { title, lines: ["School", "Period"], summary: [[label, value]], tables: [{ heading, head: [], rows: [[]], right: [colIndex], widest: characters of a PDF column }] }.
 // Cells are strings, or numbers in an Excel number column.
 
 const enc = new TextEncoder();
@@ -97,7 +97,7 @@ export function downloadDocx(report, name) {
 export function downloadPdf(report, name) {
   const text = (v) => (typeof v === "number" ? v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : String(v));
   const out = [[report.title.toUpperCase(), 13], ...report.lines.map((l) => [l, 9]), [""], ...report.summary.map(([k, v]) => [`${k}: ${v}`, 9])];
-  const widths = (t) => t.head.map((_, i) => Math.min(Math.max(...[t.head, ...t.rows].map((r) => text(r[i]).length)), 28));
+  const widths = (t) => t.head.map((_, i) => Math.min(Math.max(...[t.head, ...t.rows].map((r) => text(r[i]).length)), t.widest ?? 28));
   const wide = report.tables.some((t) => widths(t).reduce((n, w) => n + w + 2, -2) > 96); // 96 characters fill an upright page
   const [COLS, W, H] = wide ? [158, 842, 595] : [96, 595, 842];
   for (const t of report.tables) {

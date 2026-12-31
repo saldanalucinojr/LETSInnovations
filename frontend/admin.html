@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="css/password.css">
 <link rel="stylesheet" href="css/cube.css">
 <link rel="stylesheet" href="css/look.css">
+<link rel="stylesheet" href="css/admin-reports.css">
 <link rel="stylesheet" href="css/loader.css">
 </head>
 <body hidden>
@@ -222,6 +223,42 @@
       <p class="read-note">Server health and error tracking are not built yet. This log shows account and school changes.</p>
     </section>
 
+    <section class="view" id="view-reports" hidden aria-label="Platform reports">
+      <div class="rep-tabs" id="pr-tabs" role="group" aria-label="Report"></div>
+      <form class="pr-bar" id="pr-bar" aria-label="Report options">
+        <label id="pr-period-label">Time period
+          <select id="pr-period">
+            <option value="7">Last 7 days</option>
+            <option value="30" selected>Last 30 days</option>
+            <option value="month">This month</option>
+            <option value="year">This year</option>
+            <option value="custom">Choose dates</option>
+          </select>
+        </label>
+        <label class="pr-date" hidden>From <input id="pr-from" type="date"></label>
+        <label class="pr-date" hidden>To <input id="pr-to" type="date"></label>
+        <label>System
+          <select id="pr-system">
+            <option value="">All systems</option>
+            <option value="SIS">School Information System</option>
+            <option value="Accounting">Accounting System</option>
+          </select>
+        </label>
+        <div class="pr-switch" role="group" aria-label="Show">
+          <button type="button" id="pr-totals" data-trends="no" aria-pressed="true">Totals</button>
+          <button type="button" id="pr-trends" data-trends="yes" aria-pressed="false">Trends</button>
+        </div>
+        <button class="btn btn-outline with-ico" type="button" id="pr-download" disabled>Download</button>
+      </form>
+      <p class="form-error" id="pr-error" role="alert"></p>
+      <div id="pr-body" hidden>
+        <p class="notice" id="pr-warning" hidden></p>
+        <div class="pr-cards" id="pr-cards"></div>
+        <div id="pr-table"></div>
+        <p class="read-note" id="pr-note"></p>
+      </div>
+    </section>
+
     <section class="view" id="view-profile" hidden aria-label="My profile">
       <section class="panel" aria-labelledby="pf-h">
         <div class="panel-head"><h2 id="pf-h">Your account</h2></div>
@@ -380,6 +417,19 @@
       <button class="btn btn-danger" type="submit" id="confirm-ok"></button>
     </div>
   </form>
+</dialog>
+
+<dialog id="download-dialog" aria-labelledby="dl-h">
+  <div class="dl-body">
+    <h2 id="dl-h">Download as</h2>
+    <p class="auth-sub" id="dl-sub"></p>
+    <div class="dl-types">
+      <button class="btn btn-outline" type="button" data-export="docx"><svg class="ft" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 3h13l6 6v20H7z" fill="#fff" stroke="#1d5fb4" stroke-width="1.8" stroke-linejoin="round"/><path d="M20 3v6h6" fill="none" stroke="#1d5fb4" stroke-width="1.8" stroke-linejoin="round"/><rect x="3" y="14" width="20" height="11" rx="2.5" fill="#1d5fb4"/><text x="13" y="22.4" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" font-weight="700" fill="#fff">W</text></svg><span>Word file</span></button>
+      <button class="btn btn-outline" type="button" data-export="xlsx"><svg class="ft" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 3h13l6 6v20H7z" fill="#fff" stroke="#1e7a46" stroke-width="1.8" stroke-linejoin="round"/><path d="M20 3v6h6" fill="none" stroke="#1e7a46" stroke-width="1.8" stroke-linejoin="round"/><rect x="3" y="14" width="20" height="11" rx="2.5" fill="#1e7a46"/><text x="13" y="22.4" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" font-weight="700" fill="#fff">X</text></svg><span>Excel file</span></button>
+      <button class="btn btn-outline" type="button" data-export="pdf"><svg class="ft" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 3h13l6 6v20H7z" fill="#fff" stroke="#c2301f" stroke-width="1.8" stroke-linejoin="round"/><path d="M20 3v6h6" fill="none" stroke="#c2301f" stroke-width="1.8" stroke-linejoin="round"/><rect x="3" y="14" width="20" height="11" rx="2.5" fill="#c2301f"/><text x="13" y="22.4" text-anchor="middle" font-family="Arial,sans-serif" font-size="9" font-weight="700" fill="#fff">PDF</text></svg><span>PDF file</span></button>
+    </div>
+  </div>
+  <div class="dlg-actions receipt-actions"><button class="btn btn-outline" type="button" data-close>Cancel</button></div>
 </dialog>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

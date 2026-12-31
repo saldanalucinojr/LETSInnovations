@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import environ
@@ -32,6 +32,7 @@ INSTALLED_APPS = [
     "enrollment",
     "accounting",
     "payroll",
+    "insights",
 ]
 
 MIDDLEWARE = [
@@ -63,6 +64,10 @@ ASGI_APPLICATION = "config.asgi.application"
 DATABASES = {"default": env.db("DATABASE_URL")}
 # Transaction-mode poolers (Supabase port 6543) cannot keep a cursor open between queries.
 DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
+# What the hosting plan allows, for the warnings in Platform Reports: the app cannot ask Render. Leave the date blank on a plan that never expires.
+DATABASE_LIMIT_MB = env.int("DATABASE_LIMIT_MB", default=1024)
+DATABASE_EXPIRES_ON = env("DATABASE_EXPIRES_ON", default="2027-01-25")
+DATABASE_EXPIRES_ON = date.fromisoformat(DATABASE_EXPIRES_ON) if DATABASE_EXPIRES_ON else None
 # Log in throttles are counted here. Serverless hosts need a shared cache: CACHE_URL=dbcache://django_cache
 CACHES = {"default": env.cache("CACHE_URL", default="locmemcache://")}
 AUTH_USER_MODEL = "accounts.User"

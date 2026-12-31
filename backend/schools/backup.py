@@ -68,6 +68,7 @@ TABLES = [
     ("payroll.Payroll", "school", "Payrolls"),
     ("payroll.Payslip", "payroll__school", "Payslips"),
     ("accounts.AuditEvent", "school", "Activity log"),
+    ("insights.DailyCount", "school", "Log ins per day"),
 ]
 LEFT_OUT = {
     "accounts.User": {"password", "is_superuser", "last_seen"},

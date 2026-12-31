@@ -8,6 +8,7 @@ import { lockDialog } from "./dialogs.js";
 import { showCredentials } from "./credentials.js";
 import { startBell } from "./notifications.js";
 import { bars, icon, pie, statCards, withIcon } from "./charts.js";
+import { databaseWarnings, renderReports, startReports } from "./admin-reports.js";
 import { strength } from "./strength.js";
 import "./password-eye.js";
 
@@ -34,7 +35,7 @@ const VIEWS = {
   users: { title: "User Management", sub: "Manage users across all schools", icon: "users" },
   billing: { title: "Subscription & Billing", sub: "Plans, payments, renewals and subscription status", icon: "wallet" },
   plans: { title: "Plans & Pricing", sub: "Create and manage SaaS subscription packages", icon: "tag", soon: "Plans and pricing are not built yet. Today there are two fixed plans, Trial and Standard, and you set a school's plan on School Management.", go: ["schools", "Open School Management"] },
-  reports: { title: "Platform Reports", sub: "Revenue, schools, users and system analytics", icon: "chart", soon: "Platform reports are not built yet. The dashboard shows schools, users and recent activity in the meantime.", go: ["dashboard", "Back to the dashboard"] },
+  reports: { title: "Platform Reports", sub: "Schools, users, database and system analytics", icon: "chart" },
   announcements: { title: "Announcements", sub: "Platform-wide notifications and announcements", icon: "bell", soon: "Announcements are not built yet. They will let you send a notice to every school.", go: ["dashboard", "Back to the dashboard"] },
   roles: { title: "Roles & Permissions", sub: "Manage platform-level access and permissions", icon: "shield" },
   monitoring: { title: "System Monitoring", sub: "System health, errors and activity logs", icon: "pulse" },
@@ -323,7 +324,7 @@ function renderSoon() {
 }
 const RENDERS = {
   dashboard: renderDashboard, schools: renderSchools, school: renderSchool, users: renderUsers, billing: renderBilling, roles: renderRoles, monitoring: renderMonitoring, profile: renderProfile,
-  plans: renderSoon, reports: renderSoon, announcements: renderSoon, settings: renderSoon,
+  reports: () => renderReports(arg), plans: renderSoon, announcements: renderSoon, settings: renderSoon,
 };
 
 /* ---------- dialogs ---------- */
@@ -637,6 +638,7 @@ function fillSchoolFilter() {
     return;
   }
   fillSchoolFilter();
+  startReports({ toast });
   document.body.hidden = false;
   show(location.hash.slice(1));
   refreshBell = bell();
@@ -654,12 +656,20 @@ async function resetPassword(u) {
 
 /* ---------- account requests ---------- */
 let refreshBell = () => {};
+let health = null; // { at, warnings }
+/** The database changes slowly, so it is asked about once an hour. A failed check never hides the other notices. */
+async function databaseNotices() {
+  if (!health || now() - health.at > 3600e3) {
+    try { health = { at: now(), warnings: databaseWarnings(await api("GET", "/platform-reports/database/health/")) }; } catch { return health?.warnings ?? []; }
+  }
+  return health.warnings;
+}
 /** New clients of both systems. What the bell finds also shows on the page that is open. */
 const bell = () => startBell({
   word: "notice",
   waiting: (n) => `${plural(n, "notice")} for you`,
   load: async () => {
-    const [requests, every] = await Promise.all([api("GET", "/signup-requests/"), api("GET", "/schools/")]);
+    const [requests, every, warnings] = await Promise.all([api("GET", "/signup-requests/"), api("GET", "/schools/"), databaseNotices()]);
     const schools = every.filter((s) => !s.deleted_at);
     const found = requests.map(asRequest), watch = (reqs, list) => JSON.stringify([reqs.map((r) => r.id), list.map((s) => [s.id, s.plan, s.status, s.unseen, s.upgrade_requested_at])]);
     if (watch(found, schools) !== watch(state.requests, state.schools)) {
@@ -675,9 +685,11 @@ const bell = () => startBell({
       ...schools.filter((s) => s.unseen).map((s) => ({ id: `school-${s.id}`, name: s.name, line: "New Trial, Accounting System", created_at: s.created_at })),
       ...schools.filter((s) => s.upgrade_requested_at).map((s) => ({ id: `school-${s.id}`, name: s.name, line: "Asks for the Standard plan", created_at: s.upgrade_requested_at })),
     ].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+    items.unshift(...warnings.map((w) => ({ id: "database", name: w.line, line: "Open the Database report" })));
     return { count: items.length, latest: items.slice(0, 5) };
   },
   open: async (id) => {
+    if (id === "database") { location.hash = "reports/database"; return; }
     const aSchool = String(id).startsWith("school-");
     const list = aSchool ? listOf(school(Number(id.slice(7)))) : "#schools";
     if (current !== "schools" || (aSchool && location.hash !== list)) { history.pushState(null, "", list); show(list.slice(1)); }

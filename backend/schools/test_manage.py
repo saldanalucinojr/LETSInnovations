@@ -22,7 +22,8 @@ from schools.models import School
 from schools.test_logo import PNG
 
 OLD = datetime(2025, 3, 4, 5, 6, 7, tzinfo=tz.utc)
-FORCED = {"day": 2, "quarter": 3, "score": Decimal("88.50"), "start_time": time(8), "end_time": time(9), "content_type": "image/png", "status": "Active"}
+FORCED = {"day": 2, "quarter": 3, "score": Decimal("88.50"), "start_time": time(8), "end_time": time(9), "content_type": "image/png", "status": "Active",
+          "date": timezone.localdate()}  # a daily count older than a year is removed at the next log in
 
 
 def fill(school):

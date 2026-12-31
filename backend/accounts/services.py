@@ -13,6 +13,9 @@ from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from insights.models import DailyCount
+from insights.services import count
+
 from . import roles
 from .models import AuditEvent, EmployeeDetails, SignupRequest, User
 
@@ -50,6 +53,8 @@ def login_dashboard_user(*, email, password):
     if user.status == User.Status.INVITED and not user.must_change_password:
         user.status = User.Status.ACTIVE
     user.save(update_fields=["last_login", "status"])
+    if user.school_id:
+        count(DailyCount.Kind.LOGIN, school=user.school)
     return user
 
 
