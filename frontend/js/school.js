@@ -73,7 +73,7 @@ const LOADERS = {
   staff: loadCore,
   academics: async () => { await Promise.all([academics.load(), loadCore()]); },
   finance: async () => { [state.summary, state.payments] = await Promise.all([api("GET", "/school/summary/"), api("GET", "/school/payments/?limit=100")]); },
-  enrollment: () => applications.reload(),
+  enrollment: () => Promise.all([applications.reload(), loadCore()]),
   reports: async () => { const [academic] = await Promise.all([api("GET", "/school/academics/"), loadCore()]); await loadReports(academic.years); },
   settings: loadCore,
 };
@@ -313,7 +313,6 @@ function renderSettings() {
     ["Plan", s.plan], ["Status", s.status], ["Registered", new Date(s.created_at).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: ZONE })],
   ].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
   $("accounts-note").textContent = `${plural(state.users.length, "staff account")}. Add people, suspend them or reset what they can do on the Teachers & Staff screen.`;
-  registration.set({ school: state.school.name, slug: state.school.slug, open: state.school.registration_open, year: state.school.enrollment_year });
   $("role-rows").replaceChildren(...ROLE_INFO.map(([r, what, dash]) => el("tr", {}, el("td", {}, el("span", { class: "u-name" }, r)), el("td", { "data-label": "What they can do" }, what), el("td", { "data-label": "Dashboard" }, dash))));
 }
 const registration = registrationLink({
@@ -325,7 +324,10 @@ const registration = registrationLink({
     if (await commit(() => api("PATCH", "/school/", { enrollment_year: year }), actionFailed)) toast(`Registration is now for ${year || "the current school year"}`);
   },
 });
-$("reg-panel").replaceWith(registration.root);
+function renderEnrollment() {
+  registration.set({ school: state.school.name, slug: state.school.slug, open: state.school.registration_open, year: state.school.enrollment_year });
+  if (!registration.root.isConnected) $("view-enrollment").append(applications.root, registration.root);
+}
 function renderProfile() {
   $("profile-card").replaceChildren(...[["Name", me.name], ["Log in username", me.email], ["Role", roleName(me.role)], ["School", state.school?.name ?? ""]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)]));
 }
@@ -340,7 +342,7 @@ function renderSoon() {
 const RENDERS = {
   files: () => { if (!files.root.isConnected) $("view-files").append(files.root); },
   dashboard: renderDashboard, students: renderStudents, staff: renderStaff, finance: renderFinance, settings: renderSettings, profile: renderProfile,
-  enrollment: () => { if (!applications.root.isConnected) $("view-enrollment").append(applications.root); }, attendance: renderSoon, announcements: renderAnnouncements, academics: () => academics.render(), reports: () => {},
+  enrollment: renderEnrollment, attendance: renderSoon, announcements: renderAnnouncements, academics: () => academics.render(), reports: () => {},
 };
 
 /* ---------- dialogs ---------- */

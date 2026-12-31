@@ -40,8 +40,8 @@ async function poster(school, url, title) {
  * the form and choose the school year it is for. title: when it is not for students. page is the public form; opened and closed say what happens then. */
 export function registrationLink({
   say, onToggle = null, onYear = null, page = "enroll.html", title = "",
-  opened = "Families scan this code or open the link to register a student. Each registration appears in Enrollment, under Online applications.",
-  closed = `The form is closed. People who scan the code or open the link are told to contact your school.${onToggle ? "" : " Your school admin can open it in Settings."}`,
+  opened = "Families scan this code or open the link to register a student. Each registration appears on this page, under Online applications.",
+  closed = `The form is closed. People who scan the code or open the link are told to contact your school.${onToggle ? "" : " Your school admin can open it in Enrollment."}`,
 }) {
   let now = null;
   const state = el("span", { class: "panel-note" }), text = el("p"), code = el("div", { class: "reg-qr" });
