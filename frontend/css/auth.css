@@ -1,5 +1,5 @@
 /* Log in / Register school dialog: the school on the left, the form on the right */
-#login { --card: #0d1315; --a-ink: #eef3f1; --soft: #a9bbb8; --edge: rgba(238, 243, 241, .2); --field: #070b0c; --link: #5fe0c4; --bad: #ffb4ab;
+#login { --violet: linear-gradient(165deg, #7436c9, #2a1660); --card: #0d1315; --a-ink: #eef3f1; --soft: #a9bbb8; --edge: rgba(238, 243, 241, .2); --field: #070b0c; --link: #5fe0c4; --bad: #ffb4ab;
   width: min(58rem, 100% - 1.5rem); max-width: none; max-height: calc(100svh - 1.5rem); padding: 0; border: 1px solid var(--edge); border-radius: 22px; background: var(--card); color: var(--a-ink); overflow: auto; }
 #login::backdrop { background: rgba(0, 0, 0, .65); backdrop-filter: blur(4px); }
 #login[open] { display: grid; grid-template-columns: 20rem minmax(0, 1fr); height: min(40rem, calc(100svh - 1.5rem)); overflow: hidden; }
@@ -9,21 +9,25 @@ html[data-theme="light"] #login { --card: #fff; --a-ink: #12252b; --soft: #46595
 #login .close { position: absolute; z-index: 1; top: .6rem; right: .6rem; width: 44px; height: 44px; background: none; border: 0; border-radius: 50%; font-size: 1.6rem; line-height: 1; color: var(--a-ink); cursor: pointer; }
 #login .close:hover { background: color-mix(in srgb, var(--a-ink) 10%, transparent); }
 
-.auth-side { display: flex; flex-direction: column; gap: 1.25rem; min-height: 0; overflow: hidden auto; padding: 2rem 1.5rem; background: linear-gradient(165deg, #1b6b63, #10453f); color: #fff; }
+.auth-side { display: flex; flex-direction: column; gap: 1.25rem; min-height: 0; overflow: hidden auto; padding: 2rem 1.5rem; background: linear-gradient(165deg, #1b6b63, #0a302d); color: #fff; }
 .auth-side p { margin: 0; }
 .auth-brand, .auth-headline, .auth-mini b { font-family: "Clash Grotesk", var(--font); font-weight: 700; }
 .auth-brand { font-size: 1.25rem; }
 .auth-side .auth-headline { margin-top: auto; font-size: 2rem; line-height: 1.1; text-wrap: balance; }
 .auth-lead { color: #d5ebe7; }
 .auth-mine { display: contents; }
-/* log in: one ad for each system, the photo running off alternate edges and the text wrapped around it */
-.auth-ad { display: flow-root; }
-.auth-ads { flex: 1; display: grid; align-content: space-evenly; gap: 1.5rem; }
+/* registering for the Accounting System: its purple */
+.auth-side:has(#auth-mine:not([hidden]) [data-for="Accounting"]:not([hidden])) { background: var(--violet); }
+.auth-side:has(#auth-mine:not([hidden]) [data-for="Accounting"]:not([hidden])) :is(.auth-lead, .auth-mini p) { color: #e9e0fb; }
+/* log in: one half for each system, green (the panel's own) and purple, edge to edge; the photo running off alternate edges and the text wrapped around it */
+.auth-ads { flex: 1; display: grid; grid-auto-rows: minmax(min-content, 1fr); margin: 0 -1.5rem -2rem; }
+.auth-ad { display: flow-root; align-content: center; padding: 1.25rem 1.5rem; }
 .auth-ad img { float: right; width: 10rem; height: 10rem; margin: 0 -3.75rem .5rem 1rem; shape-outside: margin-box; border: 4px solid #f4f7f5; border-radius: 50%; object-fit: cover; object-position: 50% 14%; }
 .auth-ad.flip img { float: left; margin: 0 1rem .5rem -3.75rem; object-position: 100% 50%; }
-.auth-ad.flip { text-align: right; }
+.auth-ad.flip { text-align: right; background: var(--violet); }
 .auth-ad h3 { margin: .9rem 0 .5rem; font-family: "Clash Grotesk", var(--font); font-size: 1.45rem; font-weight: 700; line-height: 1.1; }
 .auth-ad p { color: #d5ebe7; font-size: .95rem; line-height: 1.4; }
+.auth-ad.flip p { color: #e9e0fb; }
 .auth-mini { padding: 1rem; border: 1px solid rgba(255, 255, 255, .22); border-radius: 16px; background: rgba(0, 0, 0, .18); overflow-wrap: anywhere; }
 .auth-mini b { display: block; font-size: 1.3rem; line-height: 1.2; }
 .auth-badge { display: inline-block; margin: .6rem 0 .8rem; padding: .15rem .7rem; border: 1px solid #e3b04b; border-radius: 99px; color: #ffd98a; font-size: .8rem; }
@@ -93,11 +97,11 @@ html[data-theme="light"] #login { --card: #fff; --a-ink: #12252b; --soft: #46595
 /* phones: the school card becomes a short band above the form, and the whole window scrolls */
 @media (max-width: 760px) {
   #login[open] { display: block; overflow: auto; }
-  .auth-side { gap: .5rem; padding: 1.25rem; overflow: visible; }
+  .auth-side { gap: .25rem; padding: 1.25rem; overflow: visible; }
   .auth-side .auth-headline { margin: .25rem 0 0; font-size: 1.4rem; }
-  .auth-ads { gap: .6rem; }
-  .auth-ad, .auth-ad.flip { display: flex; align-items: center; gap: .75rem; text-align: left; }
-  .auth-ad img, .auth-ad.flip img { flex: none; width: 3.25rem; height: 3.25rem; margin: 0; border-width: 2px; }
+  .auth-ads { margin: 0 -1.25rem -1.25rem; }
+  .auth-ad, .auth-ad.flip { display: flex; align-items: center; gap: .75rem; padding: .45rem 1.25rem; text-align: left; }
+  .auth-ad img, .auth-ad.flip img { flex: none; width: 2.6rem; height: 2.6rem; margin: 0; border-width: 2px; }
   .auth-ad h3 { margin: 0; font-size: 1.05rem; }
   .auth-ad p, .auth-lead, .auth-mini ul, .auth-side .auth-mini p { display: none; }
   .auth-mini { display: flex; justify-content: space-between; align-items: center; gap: .75rem; padding: .6rem .9rem; }
