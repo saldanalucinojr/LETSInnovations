@@ -76,3 +76,32 @@ html[data-theme="light"] .brand .wordmark.tech span { color: #0b6f66; }
   .hero .hero-copy { align-self: end; padding-top: calc(var(--cube) + var(--mark) * 1.37 + .5rem); } /* clears the logo hanging out of the header */
   .hero .showcase { align-self: start; }
 }
+
+/* the header's links and buttons: one glass bar, a bright Log in, and a sun that turns into a moon */
+.hero .site-header nav { display: flex; align-items: center; gap: .5rem; padding: .4rem; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--fg) 6%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.site-header .nav-link { position: relative; padding: .6rem 1rem; font-weight: 500; }
+.site-header .nav-link:hover { text-decoration: none; }
+.site-header .nav-link::after { content: ""; position: absolute; left: 1rem; right: 1rem; bottom: .3rem; height: 2px; border-radius: 2px; background: #2dd4bf; transform: scaleX(0); transform-origin: left; }
+.site-header .nav-link:hover::after, .site-header .nav-link:focus-visible::after { transform: scaleX(1); }
+.site-header .login-btn { display: inline-flex; align-items: center; gap: .5rem; min-height: 46px; padding: 0 1.4rem; border: 0; border-radius: 999px; background: linear-gradient(135deg, #99f6e4, #2dd4bf); color: #042f2a; font-weight: 700; box-shadow: 0 6px 20px -8px rgba(45, 212, 191, .9); }
+.site-header .login-btn:hover { box-shadow: 0 0 0 4px rgba(45, 212, 191, .25), 0 10px 26px -8px rgba(45, 212, 191, .9); }
+.site-header .login-btn:hover svg, .site-header .login-btn:focus-visible svg { transform: translateX(4px); }
+.site-header .theme-toggle { width: 46px; height: 46px; margin: 0; color: #5b4bd6; }
+html[data-theme="dark"] .site-header .theme-toggle { color: #ffcf5c; }
+.site-header .theme-toggle:hover { background: color-mix(in srgb, currentColor 16%, transparent); border-color: currentColor; }
+.sky { overflow: visible; }
+.sky .orb, .sky .rays { transform-origin: 12px 12px; }
+.sky .rays { opacity: 0; transform: rotate(-90deg) scale(.4); }
+html[data-theme="dark"] .sky .orb { transform: scale(.55); }
+html[data-theme="dark"] .sky .bite { transform: translate(12px, -12px); }
+html[data-theme="dark"] .sky .rays { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .site-header .nav-link::after, .site-header .login-btn, .site-header .login-btn svg { transition: transform .22s ease, box-shadow .22s; }
+  .sky { transition: transform .45s cubic-bezier(.3, 1.6, .5, 1); }
+  .sky .orb, .sky .bite, .sky .rays { transition: transform .55s cubic-bezier(.3, 1.5, .5, 1), opacity .35s; }
+  .site-header .theme-toggle:hover .sky { transform: rotate(35deg) scale(1.12); }
+  .site-header .theme-toggle:active .sky { transform: scale(.85); }
+}
+html.theme-wipe::view-transition-old(root) { animation: none; }
+html.theme-wipe::view-transition-new(root) { animation: theme-wipe .6s ease-in-out; }
+@keyframes theme-wipe { from { clip-path: circle(0 at var(--wipe-x) var(--wipe-y)); } to { clip-path: circle(160% at var(--wipe-x) var(--wipe-y)); } }
