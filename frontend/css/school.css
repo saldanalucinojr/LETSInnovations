@@ -229,16 +229,35 @@ dialog.staff small.opt { font-weight: 400; opacity: .7; }
 .days label { display: flex; align-items: center; gap: .5rem; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-weight: 400; }
 .days label:has(:checked) { border-color: var(--navy-2); font-weight: 500; }
 
-/* staff chat on the dashboards */
-.chat { display: flex; flex-direction: column; gap: .75rem; margin-block: 1rem; }
-.chat-log { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: .6rem; }
+/* The Chat Box on the dashboards: the chatbot on the left, its speech bubble beside it. On a phone the bubble goes below. */
+.chat { --bubble: #fff; --rim: #1f8a7d; display: grid; grid-template-columns: 180px minmax(0, 1fr); align-items: center; gap: 1.75rem; margin-block: 1.25rem; }
+html[data-theme="dark"] .chat { --bubble: #111a20; --rim: #2a9d8a; }
+.chat-side { display: grid; justify-items: center; gap: .7rem; text-align: center; }
+.chat-logo { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; background: linear-gradient(145deg, #2a9d8a, #14564d); color: #fff; }
+.chat h2 { margin: 0; font-size: 1.35rem; font-weight: 600; }
+.chat-side p { margin: .2rem 0 0; font-size: .85rem; line-height: 1.4; color: var(--ink-soft); }
+.chat-bubble { position: relative; display: flex; flex-direction: column; gap: .75rem; min-width: 0; min-height: 250px; padding: 1.25rem 1.4rem; border: 2px solid var(--rim); border-radius: 28px; background: var(--bubble); box-shadow: var(--shade); }
+/* the tail: a turned square whose two outer sides carry the border on */
+.chat-bubble::before { content: ""; position: absolute; left: -13px; top: calc(50% - 12px); width: 24px; height: 24px; border: solid var(--rim); border-width: 0 0 2px 2px; border-radius: 0 0 0 5px; background: var(--bubble); transform: rotate(45deg); }
+.chat-bubble > * { position: relative; }
+.chat-bubble .read-note { margin: auto; text-align: center; }
+.chat-log:empty { display: none; }
+.chat-log { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: .6rem; }
 .chat-log li { align-self: flex-start; max-width: min(85%, 34rem); padding: .5rem .8rem; border-radius: 4px 14px 14px 14px; background: rgba(127, 140, 150, .14); }
 .chat-log li.mine { align-self: flex-end; border-radius: 14px 4px 14px 14px; background: rgba(46, 230, 208, .18); }
 .chat-log small { display: block; font-size: .75rem; opacity: .75; }
 .chat-log p { margin: .15rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.chat-form { display: flex; gap: .6rem; }
-.chat-form input { flex: 1; min-width: 0; }
+.chat-form { display: flex; gap: .6rem; margin-top: auto; }
+.chat-form input { flex: 1; min-width: 0; border-radius: 999px; padding-inline: 1.1rem; }
 .chat .form-error:empty { display: none; }
+@media (max-width: 760px) {
+  .chat { grid-template-columns: minmax(0, 1fr); gap: 1.1rem; }
+  .chat-side { grid-template-columns: auto minmax(0, 1fr); justify-items: start; align-items: center; text-align: left; }
+  .chat-logo { width: 60px; height: 60px; }
+  .chat-logo svg { width: 34px; height: 34px; }
+  .chat-bubble { min-height: 220px; padding: 1rem; border-radius: 22px; }
+  .chat-bubble::before { left: 20px; top: -13px; border-width: 2px 0 0 2px; border-radius: 5px 0 0; }
+}
 
 /* reports */
 .rep-tabs { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: 1rem; padding: .25rem; width: fit-content; max-width: 100%; border: 1.5px solid var(--line); border-radius: 999px; }

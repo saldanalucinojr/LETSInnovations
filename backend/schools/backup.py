@@ -51,7 +51,7 @@ TABLES = [
     ("academics.Grade", "school", "Grades"),
     ("cashier.Payment", "school", "Payments"),
     ("cashier.PaymentLine", "payment__school", "Payment items"),
-    ("chat.Message", "school", "Staff chat"),
+    ("chat.Message", "school", "Chat Box"),
     ("announcements.SchoolAnnouncement", "school", "Announcements"),
     ("files.SchoolFile", "school", "Files"),
     ("accounting.Customer", "school", "Students and payers"),

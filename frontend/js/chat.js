@@ -1,5 +1,6 @@
-// Staff chat on the school admin, teacher, registrar and cashier dashboards. The server decides which school's chat this is.
+// The Chat Box on the school admin, teacher, registrar and cashier dashboards. The server decides which school's chat this is.
 import { api, ApiError } from "./api.js";
+import { icon } from "./charts.js";
 import { el, when } from "./portal-kit.js";
 import { inOrder } from "./names.js";
 
@@ -9,7 +10,7 @@ export function staffChat() {
   const list = el("ol", { class: "chat-log", role: "log", "aria-label": "Messages", tabindex: "0" });
   const empty = el("p", { class: "read-note" }, "Loading messages.");
   const error = el("p", { class: "form-error", role: "alert" });
-  const input = el("input", { type: "text", maxlength: "500", autocomplete: "off", "aria-label": "Message", placeholder: "Write a message to school staff" });
+  const input = el("input", { type: "text", maxlength: "500", autocomplete: "off", "aria-label": "Message", placeholder: "Write a message" });
   const send = el("button", { class: "btn", type: "submit" }, "Send");
   const seen = new Set();
   let busy = false, timer = null;
@@ -58,9 +59,10 @@ export function staffChat() {
     input.focus();
   } }, input, send);
 
-  const panel = el("section", { class: "panel chat" },
-    el("div", { class: "panel-head" }, el("h2", {}, "Staff chat"), el("span", { class: "panel-note" }, "Only your school's admins, teachers, registrars and cashiers")),
-    list, empty, form, error);
+  const panel = el("section", { class: "chat", "aria-labelledby": "chat-h" },
+    el("div", { class: "chat-side" }, el("span", { class: "chat-logo" }, icon("robot", 46)), el("div", {}, el("h2", { id: "chat-h" }, "Chat Box"),
+      el("p", {}, "Only your school's admins, teachers, registrars and cashiers"))),
+    el("div", { class: "chat-bubble" }, list, empty, form, error));
 
   // Call each time the dashboard is drawn. Asks only while the box is on screen.
   panel.start = () => {
