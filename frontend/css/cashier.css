@@ -170,7 +170,11 @@ html[data-theme="dark"] .postbar { background: linear-gradient(180deg, transpare
 
 /* payment method: one square icon tile each */
 #methods { gap: .6rem; }
-.chip.method span { width: 62px; height: 56px; padding: 0; justify-content: center; border-radius: 14px; }
+.chip.method span { width: 46px; height: 44px; padding: 0; justify-content: center; border-radius: 12px; transition: transform .12s; }
+.chip.method span svg { width: 20px; height: 20px; }
+.chip.method .mark { width: 24px; height: 24px; border-radius: 7px; font-size: .95rem; }
+@media (hover: hover) { .chip.method:hover span { transform: scale(1.2); } }
+@media (prefers-reduced-motion: reduce) { .chip.method span { transition: none; } }
 .picked-name { margin-left: .2rem; color: var(--ink-soft); font-weight: 400; }
 .mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: #fff; font-style: normal; font-weight: 600; font-size: 1.1rem; line-height: 1; }
 .mark-gcash { background: #0b6cf0; }

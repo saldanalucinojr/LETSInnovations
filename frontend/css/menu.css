@@ -5,14 +5,27 @@
 .systems ul { display: grid; gap: 1.4rem; margin: 0; padding: 0; list-style: none; }
 .sys { position: relative; display: flex; align-items: center; min-height: var(--d); }
 .plate { position: absolute; z-index: 1; left: 0; top: 50%; width: var(--d); height: var(--d); margin-top: calc(var(--d) / -2); border-radius: 50%; overflow: hidden; background: #14342f; border: 5px solid #f4f7f5; box-shadow: 0 14px 28px -10px rgba(0, 0, 0, .65); }
-.strip { flex: 1; min-width: 0; margin: 0 2.6rem 0 calc(var(--d) / 2); padding: 1.1rem 3.1rem 1rem calc(var(--d) / 2 + 1.1rem); border-radius: 18px; background: #eef2f0; color: var(--ink); box-shadow: 0 16px 30px -18px rgba(0, 0, 0, .6); }
+.strip { flex: 1; min-width: 0; margin: 0 2.6rem 0 calc(var(--d) / 2); padding: 1.1rem 4rem 1rem calc(var(--d) / 2 + 1.1rem); border-radius: 18px; background: #eef2f0; color: var(--ink); box-shadow: 0 16px 30px -18px rgba(0, 0, 0, .6); }
 .strip h3 { margin: 0 0 .4rem; font-size: 1.3rem; font-weight: 700; line-height: 1.12; letter-spacing: -.01em; }
 .strip p { margin: 0 0 .5rem; min-height: 4.3em; color: var(--ink-soft); font-size: .95rem; line-height: 1.42; }
 .badge { position: absolute; z-index: 1; right: 0; top: 50%; display: grid; place-content: center; width: 5.4rem; height: 5.4rem; margin-top: -2.7rem; padding: 0; border: 0; border-radius: 50%; font-family: inherit; background: #e3b04b; color: #2a1d02; font-size: 1rem; font-weight: 700; line-height: 1.15; text-align: center; box-shadow: 0 8px 16px -8px rgba(0, 0, 0, .6); }
 button.badge { cursor: pointer; }
-button.badge:hover { background: #f2c566; }
+button.badge:hover { filter: brightness(1.07); }
+.sis button.badge { --ring: rgba(52, 195, 143, .85); background: linear-gradient(135deg, #34c38f, #b9efd8 55%, #fff); color: #06291f; }
+.acc button.badge { --ring: rgba(155, 77, 238, .85); background: linear-gradient(135deg, #3b6ff5, #9b4dee); color: #fff; } /* the Accounting sidebar's gradient */
+button.badge { width: 6.2rem; height: 6.2rem; margin-top: -3.1rem; padding: 0 .4rem; }
+.badge small { max-width: 5.4rem; margin-top: .2rem; font-size: .7rem; font-weight: 600; line-height: 1.15; }
+.badge small:empty { display: none; }
+@media (hover: hover) { button.badge:hover { scale: 1.15; } }
+button.badge:focus-visible { scale: 1.15; }
+button.badge:active { scale: .96; }
+@media (prefers-reduced-motion: no-preference) {
+  button.badge { transition: scale .18s cubic-bezier(.3, 1.6, .5, 1), filter .18s; }
+  .badge.called { animation: called .7s ease-out 2; } /* the visitor just picked something: here is how to get it */
+}
+@keyframes called { from { box-shadow: 0 0 0 0 var(--ring); } to { box-shadow: 0 0 0 18px transparent; } }
 .sys.flip .plate { left: auto; right: 0; }
-.sys.flip .strip { margin: 0 calc(var(--d) / 2) 0 2.6rem; padding: 1.1rem calc(var(--d) / 2 + 1.1rem) 1rem 3.1rem; text-align: right; }
+.sys.flip .strip { margin: 0 calc(var(--d) / 2) 0 2.6rem; padding: 1.1rem calc(var(--d) / 2 + 1.1rem) 1rem 4rem; text-align: right; }
 .sys.flip .badge { right: auto; left: 0; }
 .picks { display: flex; flex-wrap: wrap; gap: .1rem; margin-inline: -.55rem; }
 .flip .picks { justify-content: flex-end; }

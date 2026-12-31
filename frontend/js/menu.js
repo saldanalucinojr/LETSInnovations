@@ -10,6 +10,12 @@ const sisSay = document.getElementById("sis-say"), accSay = document.getElementB
 const sisIntro = sisSay.textContent, accIntro = accSay.textContent;
 const board = document.querySelector(".board");
 const topics = [...document.querySelectorAll(".sis .picks button")];
+// The gold badge answers the visitor: it names what they just picked and rings twice.
+function offer(badge, pick) {
+  badge.querySelector("small").textContent = pick ? `for ${pick}` : "";
+  badge.setAttribute("aria-label", `Get yours now! ${pick ? `For ${pick}. ` : ""}Register for the ${badge.closest("li").querySelector("h3").textContent}`);
+  badge.classList.remove("called"); void badge.offsetWidth; badge.classList.toggle("called", Boolean(pick));
+}
 for (const b of topics) b.addEventListener("click", () => {
   const on = b.getAttribute("aria-pressed") !== "true"; // a second tap steps back from the board
   for (const t of topics) t.setAttribute("aria-pressed", String(on && t === b));
@@ -23,6 +29,7 @@ for (const b of topics) b.addEventListener("click", () => {
     return r;
   }));
   board.parentElement.classList.toggle("near", on);
+  offer(document.querySelector(".sis .badge"), on && b.textContent);
 });
 
 const lcd = document.querySelector(".lcd"), entries = [...document.querySelectorAll("[data-amount]")];
@@ -34,5 +41,6 @@ for (const b of entries) b.addEventListener("click", () => {
   lcd.textContent = (total < 0 ? "-" : "") + money(total);
   lcd.classList.remove("tick"); void lcd.offsetWidth; lcd.classList.add("tick");
   lcd.parentElement.classList.toggle("near", on.length > 0);
+  offer(document.querySelector(".acc .badge"), (on.includes(b) ? b : on.at(-1))?.textContent);
   accSay.textContent = on.length ? on.map((e) => `${e.textContent} ${money(Number(e.dataset.amount))}`).join(", ") + (total < 0 ? `. You are short by ${money(total)}.` : `. You have ${money(total)} left.`) : accIntro;
 });
