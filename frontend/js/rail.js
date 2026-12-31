@@ -1,4 +1,5 @@
 import "./rowicons.js";
+import "./theme.js";
 // Sidebar: a fixed column on wide screens, a Menu button that opens and closes it on narrow ones.
 const rail = document.querySelector(".rail");
 const toggle = document.getElementById("rail-toggle");
@@ -59,17 +60,3 @@ top.addEventListener("input", () => {
   if (target) { target.value = top.value; target.dispatchEvent(new Event("input", { bubbles: true })); }
   else document.dispatchEvent(new CustomEvent("topsearch", { detail: top.value }));
 });
-
-// ---- Dark mode: dark, like the landing page, until the user picks light; the choice is kept on this device ----
-const root = document.documentElement;
-const saved = () => localStorage.getItem("lets-theme");
-function applyTheme() {
-  const isDark = (saved() ?? "dark") === "dark";
-  root.dataset.theme = isDark ? "dark" : "light";
-  document.getElementById("theme-toggle").setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
-}
-document.getElementById("theme-toggle").addEventListener("click", () => {
-  localStorage.setItem("lets-theme", root.dataset.theme === "dark" ? "light" : "dark");
-  applyTheme();
-});
-applyTheme();

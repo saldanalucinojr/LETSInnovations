@@ -4,6 +4,7 @@ import "./dialogs.js"; // draggable windows
 import { strength } from "./strength.js";
 import { homeFor } from "./home.js";
 import { hideLoader, showLoader } from "./loader.js";
+import "./theme.js";
 const $ = (id) => document.getElementById(id);
 
 // Phones ignore Gmail's web compose link; mailto opens their mail app instead.
@@ -174,22 +175,5 @@ $("signup-form").addEventListener("submit", async (e) => {
 });
 $("back-to-login").addEventListener("click", () => { resetSignup(); showForm("login"); $("email").focus(); });
 
-/* light / dark: the same saved choice the dashboards use */
-const root = document.documentElement, toggle = $("theme-toggle");
-const labelTheme = () => toggle.setAttribute("aria-label", root.dataset.theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
-const flipTheme = () => {
-  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
-  localStorage.setItem("lets-theme", root.dataset.theme);
-  labelTheme();
-};
-toggle.addEventListener("click", () => {
-  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return flipTheme();
-  const at = toggle.getBoundingClientRect(); // the new colours spread out from the button
-  root.style.setProperty("--wipe-x", `${at.x + at.width / 2}px`);
-  root.style.setProperty("--wipe-y", `${at.y + at.height / 2}px`);
-  root.classList.add("theme-wipe");
-  document.startViewTransition(flipTheme).finished.finally(() => root.classList.remove("theme-wipe"));
-});
-labelTheme();
 // The demo's "Get yours now!" lands here.
 if (location.hash === "#register-accounting") document.querySelector('.badge[data-product="Accounting"]').click();

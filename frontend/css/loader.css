@@ -28,3 +28,8 @@ button.with-ico.is-spinning::before { margin: 0; }
 button.with-ico.is-spinning svg, button.ico.is-spinning svg { display: none; }
 @keyframes btn-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { button.is-spinning::before { animation-duration: 2s; } }
+
+/* Dark and light mode: the new colours spread out from the button. js/theme.js sets where. Here because every page with the button loads this file. */
+::view-transition-old(root) { animation: none; }
+::view-transition-new(root) { animation: theme-wipe .6s ease-in-out; }
+@keyframes theme-wipe { from { clip-path: circle(0 at var(--wipe-x) var(--wipe-y)); } to { clip-path: circle(160% at var(--wipe-x) var(--wipe-y)); } }

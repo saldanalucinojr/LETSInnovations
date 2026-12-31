@@ -1,19 +1,12 @@
 // What the pages of a payer and of an employee share: the top bar, the log in check, and the school's name and logo.
 import { api, apiFile } from "./api.js";
 import "./guard.js";
+import "./theme.js";
 import { icon } from "./charts.js";
 import { homeFor } from "./home.js";
 import { inOrder } from "./names.js";
 
 const $ = (id) => document.getElementById(id);
-const root = document.documentElement;
-const nameTheme = () => $("theme-toggle").setAttribute("aria-label", root.dataset.theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
-$("theme-toggle").addEventListener("click", () => {
-  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
-  localStorage.setItem("lets-theme", root.dataset.theme);
-  nameTheme();
-});
-nameTheme();
 $("signout").append(icon("logout"));
 $("signout").addEventListener("click", async () => {
   try { await api("POST", "/auth/logout/"); } catch { /* cookies already gone or expired */ }

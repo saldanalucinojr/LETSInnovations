@@ -17,6 +17,7 @@ import { deskPages } from "./accounting-desk.js";
 import { payrollPages } from "./accounting-payroll.js";
 import { registrationLink } from "./registration-link.js";
 import { startBell } from "./notifications.js";
+import "./theme.js";
 
 const $ = (id) => document.getElementById(id);
 const METHODS = ["Cash", "GCash", "Maya", "Bank", "Check"];
@@ -792,14 +793,6 @@ async function route() {
   document.title = `${title} — ${$("business").textContent}`;
 }
 
-const root = document.documentElement;
-const nameTheme = () => $("theme-toggle").setAttribute("aria-label", root.dataset.theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
-$("theme-toggle").addEventListener("click", () => {
-  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
-  localStorage.setItem("lets-theme", root.dataset.theme);
-  nameTheme();
-});
-nameTheme();
 $("signout").append(icon("logout"));
 $("signout").addEventListener("click", async () => {
   try { await api("POST", "/auth/logout/"); } catch { /* cookies already gone or expired */ }
