@@ -57,7 +57,6 @@ button, input { font: inherit; }
 .site-header { position: fixed; z-index: 10; top: .75rem; inset-inline: clamp(.6rem, 2vw, 1.5rem); display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .45rem .5rem .45rem clamp(1.1rem, 2.5vw, 2rem); border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 .brand { position: relative; display: flex; align-items: center; gap: .7rem; color: var(--white); text-decoration: none; letter-spacing: -.01em; padding-block: .2rem; }
 .wordmark { position: relative; font-size: clamp(1.6rem, 3vw, 2.3rem); line-height: 1; font-weight: 300; white-space: nowrap; }
-.wordmark b { font-weight: 600; letter-spacing: .02em; }
 .wordmark span { color: rgba(255, 255, 255, .82); }
 /* a gold line draws under the name only, so it never crosses the cube beside it */
 .wordmark::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--gold), rgba(227, 176, 75, 0)); transform: scaleX(0); transform-origin: left; }

@@ -7,7 +7,7 @@
 .stage:focus-visible { outline: 3px solid #e3b04b; }
 .cube { display: block; --rx: -22deg; --ry: -32deg; position: relative; width: var(--s); height: var(--s); transform-style: preserve-3d; transform: rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .8s cubic-bezier(.2, 1.3, .35, 1); }
 .dragging .cube, .spin .cube { transition: none; }
-/* robot core: dark chip modules on a circuit board, lit edges, one amber power module */
+/* robot core: dark chip modules on a circuit board, lit edges, one violet and one amber module */
 .face { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap, 8px); padding: var(--gap, 8px); box-sizing: border-box; border: 1px solid #2ee6d0; border-radius: var(--round, 8px); backface-visibility: hidden;
   background: repeating-linear-gradient(90deg, rgba(46, 230, 208, .22) 0 1px, transparent 1px 14px), repeating-linear-gradient(0deg, rgba(46, 230, 208, .22) 0 1px, transparent 1px 14px), #071219; box-shadow: 0 0 18px rgba(46, 230, 208, .35); }
 /* the core where the four modules meet */
@@ -16,6 +16,8 @@
 .face b { --led: #2ee6d0; display: grid; place-items: center; font-family: "Orbitron", "Outfit", sans-serif; font-weight: 800; font-size: calc(var(--s) * .25); line-height: 1; color: #d9fffa; text-shadow: 0 0 10px var(--led), 0 0 2px var(--led);
   clip-path: polygon(14% 0, 100% 0, 100% 86%, 86% 100%, 0 100%, 0 14%);
   background: linear-gradient(150deg, #24414d, #0d1e27 55%, #081218); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--led) 75%, transparent), inset 0 0 18px color-mix(in srgb, var(--led) 35%, transparent); transition: transform .25s, filter .25s; }
+/* the E module is lit in the Accounting button's blue to violet (menu.css) */
+.face b:nth-child(2) { --led: #b9a6ff; color: #fff; background: linear-gradient(135deg, #3b6ff5, #9b4dee); }
 .face b:nth-child(4) { --led: #ffb020; color: #fff3d6; }
 @media (prefers-reduced-motion: no-preference) {
   /* the modules power on in turn: L, E, T, S */
@@ -51,19 +53,16 @@
 
 /* the name, set in the cube's own lettering: LETS lit like a module, Innovations as its readout underneath */
 .brand .wordmark.tech { display: grid; gap: .3rem; font-family: "Orbitron", "Outfit", sans-serif; line-height: 1; }
-.brand .wordmark.tech b { font-size: clamp(1.35rem, 2.4vw, 1.8rem); font-weight: 800; letter-spacing: .14em; color: #d9fffa; text-shadow: 0 0 10px rgba(46, 230, 208, .8); }
 .brand .wordmark.tech span { font-size: clamp(.62rem, 1.1vw, .8rem); font-weight: 500; letter-spacing: .12em; color: #2ee6d0; }
-html[data-theme="light"] .brand .wordmark.tech b { color: #073b39; text-shadow: none; }
 html[data-theme="light"] .brand .wordmark.tech span { color: #0b6f66; }
 /* the line under the name becomes a circuit trace ending in the amber module's light */
 .wordmark.tech::after { bottom: -8px; background: radial-gradient(circle at calc(100% - 3px) 50%, #ffb020 0 3px, transparent 4px), linear-gradient(90deg, #2ee6d0, rgba(46, 230, 208, .2)) center / 100% 2px no-repeat; height: 8px; }
-.rail .brand .wordmark.tech b { font-size: 1.3rem; }
 .rail .brand .wordmark.tech span { font-size: .64rem; }
 @media (min-width: 901px) { .rail-mini .brand .wordmark.tech { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 
-/* Landing page header: one line. LETS is drawn, not typed: plates with cut corners and seams, like the cube's modules. */
+/* LETS is drawn, not typed: plates with cut corners and seams, like the cube's modules. The landing page header has the name on one line. */
 .site-header .wordmark.tech { display: flex; align-items: baseline; gap: .6rem; }
-.site-header .lets { height: clamp(1.05rem, 2vw, 1.6rem); width: auto; flex: none; fill: url(#lets-ink); filter: drop-shadow(0 0 5px rgba(46, 230, 208, .75)); }
+.wordmark .lets { height: clamp(1.05rem, 2vw, 1.6rem); width: auto; flex: none; fill: url(#lets-ink); filter: drop-shadow(0 0 5px rgba(46, 230, 208, .75)); }
 .lets stop { stop-color: #d9fffa; }
 .site-header .wordmark.tech span { font-size: clamp(.72rem, 1.5vw, 1.2rem); letter-spacing: .08em; }
 html[data-theme="light"] .site-header .lets { filter: none; }
@@ -72,6 +71,12 @@ html[data-theme="light"] .lets stop { stop-color: #073b39; }
 html .brand:hover .lets { filter: drop-shadow(0 0 5px rgba(124, 92, 245, .8)); }
 html[data-theme] .brand:hover .lets stop { stop-color: #3b6ff5; }
 html[data-theme] .brand:hover .lets stop + stop { stop-color: #9b4dee; }
+/* the super admin's sidebar is green in both themes: light letters, and a paler blue to violet that shows on it */
+.rail .lets { height: 1.3rem; }
+html[data-theme] .rail .lets stop { stop-color: #d9fffa; }
+html[data-theme] .rail .brand:hover .lets stop { stop-color: #a9c1ff; }
+html[data-theme] .rail .brand:hover .lets stop + stop { stop-color: #d9b3ff; }
+html[data-theme] .rail .brand .wordmark.tech span { color: #8ff5e6; }
 @media (prefers-reduced-motion: no-preference) { .lets stop { transition: stop-color .3s; } }
 @media (max-width: 420px) {
   .site-header { gap: .5rem; padding-left: 1rem; }
