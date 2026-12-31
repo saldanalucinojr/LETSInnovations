@@ -32,6 +32,17 @@ const link = (label, onclick, name, bad) => el("button", { type: "button", class
 /** The same, drawn as an icon with the words as its tooltip. */
 const iconLink = (drawing, ...args) => { const b = link(...args); b.classList.add("ico"); b.dataset.tip = args[0]; b.replaceChildren(icon(drawing, 20)); return b; };
 const button = (label, onclick, cls = "btn btn-coral") => el("button", { type: "button", class: cls, onclick }, label);
+// The buttons beside a page's title are drawn as large icons, with their words as the tooltip.
+const HEAD_ICONS = { "Registration QR code": "qr", "Upload students": "upload", "Add student or other payer": "userplus", "Add employee": "userplus", "Add supply": "plus", "New invoice": "receipt", "New expense": "plus", "Take a payment": "cash", "New payroll": "plus", "All payrolls": "back", "Approve payroll": "check" };
+function headIcon(b) {
+  const label = b.textContent, drawing = HEAD_ICONS[label];
+  if (!drawing) return b; // a button with no drawing keeps its words
+  b.classList.add("head-ico");
+  b.dataset.tip = label;
+  b.setAttribute("aria-label", label);
+  b.replaceChildren(icon(drawing, 28));
+  return b;
+}
 const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 const mark = (name) => { const s = icon(name, 24); s.classList.add("acc-mark"); return s; };
 const has = (text, ...fields) => fields.some((f) => String(f ?? "").toLowerCase().includes(text.trim().toLowerCase()));
@@ -753,7 +764,7 @@ async function route() {
     if (mine !== asked) return; // the user has moved on
     refreshPage = page.refresh;
     $("subtitle").textContent = page.subtitle;
-    $("actions").replaceChildren(...page.actions);
+    $("actions").replaceChildren(...page.actions.map(headIcon));
     $("view").replaceChildren(...[page.body].flat(Infinity).filter(Boolean));
   } catch (err) {
     if (err.status === 401) return location.replace("index.html");
