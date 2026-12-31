@@ -40,7 +40,15 @@ body { background: var(--paper); }
 
 /* top bar */
 main { padding-top: 1rem; }
-.topbar { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem; }
+/* stays in view; --under is the height of what already sits at the top (the Menu bar on narrow screens) */
+.topbar { --under: 0px; position: sticky; z-index: 10; top: var(--under); display: flex; align-items: center; gap: 1rem; margin: -1rem 0 .75rem; padding: 1rem 0 .75rem; }
+/* once the page scrolls, it fades out behind the bar instead of running through it */
+.topbar::before { content: ""; position: absolute; z-index: -1; inset: calc(var(--under) * -1) calc(clamp(1rem, 3vw, 2.5rem) * -1) -.75rem; pointer-events: none; background: color-mix(in srgb, var(--paper) 90%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); -webkit-mask-image: linear-gradient(#000 calc(100% - 1.25rem), transparent); mask-image: linear-gradient(#000 calc(100% - 1.25rem), transparent); }
+@supports (animation-timeline: scroll()) {
+  .topbar::before { animation: veil linear both; animation-timeline: scroll(root); animation-range: 0 60px; }
+}
+@keyframes veil { from { opacity: 0; } }
+html:has(.topbar) { scroll-padding-top: 6rem; } /* a focused field never hides behind it */
 .top-search { position: relative; flex: 0 1 340px; display: block; }
 .top-search svg { position: absolute; left: .9rem; top: 50%; transform: translateY(-50%); color: var(--ink-soft); pointer-events: none; }
 .top-search input { padding-left: 2.6rem; min-height: 46px; border: 0; border-radius: 12px; background: var(--card); }
@@ -128,12 +136,14 @@ tbody tr:hover { background: var(--card); }
 @media (max-width: 900px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   .rail { margin: .6rem .6rem 0; top: .6rem; border-radius: 18px; height: auto; }
-  .topbar { flex-wrap: wrap; }
-  .top-search { flex: 1 1 100%; order: 3; }
+  .topbar { --under: calc(var(--rail-h, 64px) + .6rem); gap: .6rem; padding-top: .75rem; }
+  .top-search { flex: 1 1 0; min-width: 0; }
+  html:has(.topbar) { scroll-padding-top: calc(var(--rail-h, 64px) + 6rem); }
   .bell { margin-left: auto; }
   .me-text { display: none; }
   .stats div:nth-child(n+3) { border-top: 0; }
 }
+@media (max-width: 900px) and (max-height: 480px) { .topbar { position: static; } .topbar::before { content: none; } } /* a phone on its side has no room for both bars */
 @media (max-width: 560px) { .bars li { grid-template-columns: minmax(70px, 34%) minmax(0, 1fr) auto; } }
 
 .block-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 0 0 .5rem; }

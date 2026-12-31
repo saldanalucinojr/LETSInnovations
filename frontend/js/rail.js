@@ -14,6 +14,9 @@ toggle.addEventListener("click", () => setOpen(!rail.classList.contains("open"))
 rail.addEventListener("click", (e) => { if (e.target.closest(".school-btn, .nav-item")) setOpen(false); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && rail.classList.contains("open")) { setOpen(false); toggle.focus(); } });
 narrow.addEventListener("change", () => setOpen(false));
+// On narrow screens the top bar sticks right under the Menu bar, whose height follows the school's name.
+const railTop = rail.querySelector(".rail-top");
+new ResizeObserver(() => document.documentElement.style.setProperty("--rail-h", `${railTop.offsetHeight}px`)).observe(railTop);
 
 // ---- Icons only: a button (where the page has one) narrows the rail on wide screens; the choice is kept on this device ----
 const collapse = document.getElementById("rail-collapse");

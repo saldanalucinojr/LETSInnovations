@@ -6,6 +6,7 @@
 .loader-face { display: grid; grid-template-columns: repeat(2, 56px); gap: 6px; padding: 6px; border: 1px solid #2ee6d0; border-radius: 14px; background: #071219; box-shadow: 0 0 22px rgba(46, 230, 208, .35); }
 .loader-face b { --led: #2ee6d0; display: grid; place-items: center; height: 56px; font: 800 1.6rem/1 "Orbitron", "Outfit", sans-serif; color: #d9fffa; text-shadow: 0 0 10px var(--led);
   clip-path: polygon(14% 0, 100% 0, 100% 86%, 86% 100%, 0 100%, 0 14%); background: linear-gradient(150deg, #24414d, #0d1e27 55%, #081218); box-shadow: inset 0 0 0 2px var(--led); }
+.loader-face b:nth-child(2) { --led: #b9a6ff; color: #fff; background: linear-gradient(135deg, #3b6ff5, #9b4dee); }
 .loader-face b:nth-child(4) { --led: #ffb020; color: #fff3d6; }
 html[data-theme="light"] .loader { background: #eef5f3; color: #073b39; }
 @media (prefers-reduced-motion: no-preference) {
