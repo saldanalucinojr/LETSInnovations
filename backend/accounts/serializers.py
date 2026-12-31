@@ -81,8 +81,8 @@ def check_landline(value):
     return value
 
 
-def tin_field():
-    return serializers.RegexField(r"^[0-9]{3}-?[0-9]{3}-?[0-9]{3}(-?[0-9]{3,5})?$", max_length=20,
+def tin_field(**kwargs):
+    return serializers.RegexField(r"^[0-9]{3}-?[0-9]{3}-?[0-9]{3}(-?[0-9]{3,5})?$", max_length=20, **kwargs,
                                   error_messages={"invalid": "Enter the TIN, like 123-456-789-000."})
 
 
@@ -218,8 +218,11 @@ class SchoolUserWriteSerializer(serializers.Serializer):
 
     def validate_school(self, value):
         school = school_selectors.find_school(value)
-        if school is None:
+        if school is None or school.deleted_at:
             raise serializers.ValidationError("Choose a school from the list.")
+        user = self.context.get("user")
+        if user and user.school_id != school.pk and selectors.has_kept_records(user):
+            raise serializers.ValidationError("This user is named on the school's invoices, receipts or payrolls, so they cannot move. Suspend them, and add them to the other school.")
         return school
 
     def validate(self, data):

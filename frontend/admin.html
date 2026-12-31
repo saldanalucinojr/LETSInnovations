@@ -91,7 +91,12 @@
         <div class="panel-head"><h2 id="req-h">Applications</h2><span class="panel-note" id="req-note"></span></div>
         <ul class="req-list" id="req-list"></ul>
       </section>
-      <form class="toolbar two" role="search" aria-label="Filter schools" onsubmit="return false">
+      <div class="sch-bar">
+        <div class="rep-tabs" id="sch-tabs" role="group" aria-label="System"></div>
+        <button class="btn btn-outline" type="button" id="open-restore" hidden>Restore from a backup file</button>
+      </div>
+      <p class="read-note" id="trash-note" hidden>Nobody of a school in the Trash can log in, and its online forms are closed. After 30 days you can delete it forever. Nothing is deleted by itself.</p>
+      <form class="toolbar two" id="sch-filters" role="search" aria-label="Filter schools" onsubmit="return false">
         <label class="search">Search schools
           <input id="sch-q" type="search" placeholder="School name or email" autocomplete="off">
         </label>
@@ -107,6 +112,39 @@
         </table>
         <div class="empty" id="sch-empty" hidden><p id="sch-empty-text"></p></div>
       </div>
+    </section>
+
+    <section class="view" id="view-school" hidden aria-label="School">
+      <p class="sch-back"><a class="btn btn-outline btn-sm" id="sch-back">Back to the list</a></p>
+      <p class="notice" id="sch-trashed" hidden></p>
+      <section class="panel" aria-labelledby="sd-h">
+        <div class="panel-head"><h2 id="sd-h">Details</h2><div class="panel-actions" id="sch-edit-actions"></div></div>
+        <div class="sch-details">
+          <div class="sch-logo" id="sch-logo"></div>
+          <dl class="kv" id="sch-kv"></dl>
+        </div>
+      </section>
+      <section class="panel" id="sch-users" aria-labelledby="su-h">
+        <div class="panel-head"><h2 id="su-h">Users</h2><div class="panel-actions"><span class="panel-note" id="su-note"></span><button class="btn btn-outline btn-sm" type="button" id="su-add"></button></div></div>
+        <div class="table-wrap">
+          <table class="single">
+            <caption class="sr">Users of this school</caption>
+            <thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Online status</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+            <tbody id="su-rows"></tbody>
+          </table>
+          <div class="empty" id="su-empty" hidden><p>No users yet.</p></div>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="sb-h">
+        <div class="panel-head"><h2 id="sb-h">Backup</h2><button class="btn btn-sm" type="button" id="sb-go">Download backup</button></div>
+        <p id="sb-last"></p>
+        <p class="read-note">One ZIP file with every record as Excel-ready CSV files, the uploaded files and the logo. It holds personal data and is not locked, so keep it somewhere safe. Passwords are not in it.</p>
+      </section>
+      <section class="panel" aria-labelledby="sx-h">
+        <div class="panel-head"><h2 id="sx-h"></h2><button class="btn btn-sm btn-danger" type="button" id="sx-go"></button></div>
+        <p id="sx-text"></p>
+        <ul class="sx-steps" id="sx-steps" hidden></ul>
+      </section>
     </section>
 
     <section class="view" id="view-users" hidden aria-label="User management">
@@ -260,6 +298,63 @@
       <button class="btn btn-outline" type="button" data-close>Close</button>
     </div>
   </div>
+</dialog>
+
+<dialog id="edit-dialog" class="student" aria-labelledby="edit-title">
+  <form id="edit-form" novalidate>
+    <h2 id="edit-title">Edit school</h2>
+    <div class="st-cols">
+      <fieldset>
+        <legend>School</legend>
+        <label>School name <input id="e-name" required autocomplete="off" maxlength="150"></label>
+        <label>School email <input id="e-email" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254"></label>
+        <label>School telephone number <input id="e-phone" type="tel" autocomplete="off" maxlength="40"></label>
+        <label>TIN <input id="e-tin" autocomplete="off" maxlength="20" placeholder="123-456-789-000"></label>
+        <label>Plan <select id="e-plan"><option>Trial</option><option>Standard</option></select></label>
+        <label id="e-trial-label">Last day of the Trial <input id="e-trial" type="date"></label>
+        <label>Status <select id="e-status"><option>Active</option><option>Suspended</option></select><small class="hint">Nobody of a suspended school can log in.</small></label>
+      </fieldset>
+      <fieldset>
+        <legend>Address</legend>
+        <label>Street <input id="e-address" autocomplete="off" maxlength="255"></label>
+        <label>Barangay <input id="e-barangay" autocomplete="off" maxlength="100"></label>
+        <label>City or municipality <input id="e-city" autocomplete="off" maxlength="100"></label>
+        <label>Province <input id="e-province" autocomplete="off" maxlength="100"></label>
+      </fieldset>
+    </div>
+    <p class="form-error" id="edit-error" role="alert"></p>
+    <div class="dlg-actions">
+      <button class="btn btn-outline" type="button" data-close>Cancel</button>
+      <button class="btn" type="submit">Save changes</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="pass-dialog" aria-labelledby="pass-title">
+  <form id="pass-form" novalidate>
+    <h2 id="pass-title"></h2>
+    <p id="pass-text"></p>
+    <label id="pass-name-label" hidden><span>Type <strong id="pass-name-is"></strong> to confirm</span> <input id="pass-name" autocomplete="off" spellcheck="false"></label>
+    <label>Your own password <input id="pass-pw" type="password" autocomplete="current-password"></label>
+    <p class="form-error" id="pass-error" role="alert"></p>
+    <div class="dlg-actions">
+      <button class="btn btn-outline" type="button" data-close>Cancel</button>
+      <button class="btn" type="submit" id="pass-ok"></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="restore-dialog" aria-labelledby="restore-title">
+  <form id="restore-form" novalidate>
+    <h2 id="restore-title">Restore from a backup file</h2>
+    <p>This brings back a school that was deleted forever. It never changes a school that is still in the system.</p>
+    <label>Backup file <input id="restore-file" type="file" accept=".zip,application/zip"></label>
+    <p class="form-error" id="restore-error" role="alert"></p>
+    <div class="dlg-actions">
+      <button class="btn btn-outline" type="button" data-close>Cancel</button>
+      <button class="btn" type="submit">Restore school</button>
+    </div>
+  </form>
 </dialog>
 
 <dialog id="plan-dialog" aria-labelledby="plan-title">

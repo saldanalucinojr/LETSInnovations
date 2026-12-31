@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.db import models
 from django.db.models.functions import Lower
 from django.utils import timezone
@@ -40,8 +42,21 @@ class School(models.Model):
     # The school year registration is for, such as 2027-2028. Blank means the current school year.
     enrollment_year = models.CharField(max_length=9, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
+    deleted_at = models.DateTimeField(null=True, blank=True, editable=False)  # in the super admin's Trash since then; nobody of the school can log in
+    backed_up_at = models.DateTimeField(null=True, blank=True, editable=False)  # when the super admin last downloaded its data
 
     TRIAL_DAYS = 30
+    TRASH_DAYS = 30
+
+    @property
+    def usable(self):
+        """Neither suspended nor in the Trash."""
+        return self.status == self.Status.ACTIVE and self.deleted_at is None
+
+    @property
+    def erasable_at(self):
+        """When Delete forever opens."""
+        return self.deleted_at and self.deleted_at + timedelta(days=self.TRASH_DAYS)
 
     @property
     def limited(self):

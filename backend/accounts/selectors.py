@@ -1,5 +1,7 @@
 import re
 
+from django.db.models import ProtectedError
+from django.db.models.deletion import Collector
 from django.shortcuts import get_object_or_404
 
 from schools.models import School
@@ -9,8 +11,8 @@ from .models import AuditEvent, EmployeeDetails, SignupRequest, User
 
 
 def school_users():
-    """Users that belong to a school. Super admins are deliberately never returned by the dashboard API."""
-    return User.objects.filter(is_superuser=False).select_related("school").prefetch_related("groups").order_by("name", "id")
+    """Users that belong to a school that is not in the Trash. Super admins are deliberately never returned by the dashboard API."""
+    return User.objects.filter(is_superuser=False, school__deleted_at=None).select_related("school").prefetch_related("groups").order_by("name", "id")
 
 
 def list_school_users(school_id=None):
@@ -20,6 +22,15 @@ def list_school_users(school_id=None):
 
 def get_school_user_or_404(user_id):
     return get_object_or_404(school_users(), pk=user_id)
+
+
+def has_kept_records(user):
+    """Named on records that must keep the name, such as a receipt they issued, so the account cannot be deleted or moved."""
+    try:
+        Collector(using=user._state.db).collect([user])
+    except ProtectedError:
+        return True
+    return False
 
 
 def email_taken(email, exclude_id=None):

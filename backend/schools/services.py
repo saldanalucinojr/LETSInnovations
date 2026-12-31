@@ -89,6 +89,16 @@ def set_school_status(*, actor, school, status):
 
 
 @transaction.atomic
+def update_school(*, actor, school, data):
+    """The super admin's changes. The product and the registration link never change."""
+    if "status" in data:
+        set_school_status(actor=actor, school=school, status=data.pop("status"))
+    if "plan" in data:
+        set_school_plan(actor=actor, school=school, plan=data.pop("plan"))
+    return update_school_details(actor=actor, school=school, data=data)
+
+
+@transaction.atomic
 def update_school_details(*, actor, school, data):
     changed = [field for field, value in data.items() if getattr(school, field) != value]
     if changed:
@@ -104,12 +114,52 @@ LOGO_TYPES = {b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg"} 
 
 
 @transaction.atomic
-def set_logo(*, actor, upload):
+def set_logo(*, actor, upload, school=None):
+    """The actor's own school, or the one the super admin has open."""
+    school = school or actor.school
     if upload.size > MAX_LOGO_BYTES:
         raise ValidationError({"file": "The logo is larger than 1 MB."})
     data = upload.read()
     content_type = next((t for start, t in LOGO_TYPES.items() if data.startswith(start)), None)
     if content_type is None:
         raise ValidationError({"file": "Upload a PNG or JPG image."})
-    SchoolLogo.objects.update_or_create(school_id=actor.school_id, defaults={"content_type": content_type, "data": data})
-    account_services.record_event(actor, "Changed the school logo", school=actor.school)
+    SchoolLogo.objects.update_or_create(school=school, defaults={"content_type": content_type, "data": data})
+    account_services.record_event(actor, "Changed the school logo", school=school)
+
+
+# ---------- the super admin's Trash ----------
+@transaction.atomic
+def trash_school(*, actor, school):
+    """Nobody of the school can log in from now on, and its public forms close. Nothing is erased."""
+    if school.deleted_at is None:
+        school.deleted_at = timezone.now()
+        school.save(update_fields=["deleted_at"])
+        account_services.record_event(actor, f"{school.name} was moved to the Trash", school)
+    return school
+
+
+@transaction.atomic
+def untrash_school(*, actor, school):
+    if school.deleted_at is not None:
+        school.deleted_at = None
+        school.save(update_fields=["deleted_at"])
+        account_services.record_event(actor, f"{school.name} was brought back from the Trash", school)
+    return school
+
+
+@transaction.atomic
+def erase_school(*, actor, school, name):
+    """Cannot be undone. The caller has checked the super admin's password."""
+    from . import backup
+
+    school = School.objects.select_for_update().get(pk=school.pk)
+    if school.deleted_at is None:
+        raise ValidationError({"detail": "Move the school to the Trash first."})
+    if timezone.now() < school.erasable_at:
+        raise ValidationError({"detail": f"This opens after {School.TRASH_DAYS} days in the Trash."})
+    if school.backed_up_at is None or school.backed_up_at < school.deleted_at:
+        raise ValidationError({"detail": "Download a backup first. It must be made after the school went to the Trash."})
+    if name != school.name:
+        raise ValidationError({"name": "Type the school's name exactly as shown."})
+    backup.erase(school)
+    account_services.record_event(actor, f"{name} ({school.product}) was deleted forever")

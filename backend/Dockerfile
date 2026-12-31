@@ -10,4 +10,4 @@ COPY frontend/ /app/frontend/
 RUN useradd --create-home app
 USER app
 # Migrations are not run here: run them as a release step.
-CMD ["sh", "-c", "exec .venv/bin/gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-10000} --workers 2"]
+CMD ["sh", "-c", "exec .venv/bin/gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-10000} --workers 2 --timeout 120"]

@@ -63,10 +63,10 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     @property
     def is_active(self):
-        """A suspended user, or anyone at a suspended school, cannot log in."""
+        """A suspended user, or anyone at a school that is suspended or in the Trash, cannot log in."""
         if self.status == self.Status.SUSPENDED:
             return False
-        return self.school is None or self.school.status == School.Status.ACTIVE
+        return self.school is None or self.school.usable
 
     @property
     def is_staff(self):

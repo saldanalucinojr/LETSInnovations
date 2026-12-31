@@ -167,7 +167,7 @@ def set_registration_open(*, actor, school, is_open):
 
 
 def is_open(school):
-    return school.employee_registration_open and school.status == School.Status.ACTIVE and not school.trial_over
+    return school.employee_registration_open and school.usable and not school.trial_over
 
 
 @transaction.atomic

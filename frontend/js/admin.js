@@ -1,6 +1,7 @@
 // Super admin dashboard. All data comes from /api/v1/; the API decides who may see it, this page only shows what it is given.
 import { ZONE, now, today } from "./time.js";
-import { api, ApiError } from "./api.js";
+import { api, apiFile, ApiError } from "./api.js";
+import { save } from "./export.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
 import { lockDialog } from "./dialogs.js";
@@ -29,6 +30,7 @@ const el = (tag, props = {}, ...kids) => {
 const VIEWS = {
   dashboard: { title: "Dashboard", sub: "Overall platform statistics and activity", icon: "grid" },
   schools: { title: "School Management", sub: "Register, approve, edit and manage schools", icon: "school" },
+  school: { title: "School", sub: "", icon: "school", own: true }, // one school's page, #school/12
   users: { title: "User Management", sub: "Manage users across all schools", icon: "users" },
   billing: { title: "Subscription & Billing", sub: "Plans, payments, renewals and subscription status", icon: "wallet" },
   plans: { title: "Plans & Pricing", sub: "Create and manage SaaS subscription packages", icon: "tag", soon: "Plans and pricing are not built yet. Today there are two fixed plans, Trial and Standard, and you set a school's plan on School Management.", go: ["schools", "Open School Management"] },
@@ -42,21 +44,23 @@ const VIEWS = {
 
 let me = null;
 let current = "dashboard";
-let state = { schools: [], users: [], log: [], requests: [] };
+let arg = ""; // what follows the page's name in the address: a tab of the school list, or a school's id
+let state = { schools: [], trash: [], users: [], log: [], requests: [] };
 
 const toTime = (iso) => (iso ? Date.parse(iso) : null);
 const asRequest = (r) => ({ ...r, t: toTime(r.created_at) });
 async function loadAll() {
   const [schools, users, log, requests] = await Promise.all([api("GET", "/schools/"), api("GET", "/users/"), api("GET", "/activity/"), api("GET", "/signup-requests/")]);
   state = {
-    schools,
+    schools: schools.filter((s) => !s.deleted_at),
+    trash: schools.filter((s) => s.deleted_at),
     users: users.map((u) => ({ ...u, schoolId: u.school, last: toTime(u.last_active) })),
     log: log.map((e) => ({ t: toTime(e.created_at), text: e.text })),
     requests: requests.map(asRequest),
   };
 }
 
-const school = (id) => state.schools.find((s) => s.id === id);
+const school = (id) => state.schools.find((s) => s.id === id) ?? state.trash.find((s) => s.id === id);
 const effStatus = (u) => (school(u.schoolId)?.status === "Suspended" ? "Suspended" : u.status);
 const usersOf = (id) => state.users.filter((u) => u.schoolId === id);
 const adminOf = (id) => usersOf(id).find((u) => ROLES.includes(u.role));
@@ -84,7 +88,7 @@ function toast(msg) {
 
 /* ---------- navigation ---------- */
 function navItem(name, v) {
-  return el("a", { class: "nav-item", href: `#${name}`, "aria-current": current === name ? "page" : null },
+  return el("a", { class: "nav-item", href: `#${name}`, "aria-current": (current === "school" ? "schools" : current) === name ? "page" : null },
     icon(v.icon, 22), el("span", { class: "nav-title" }, v.title), v.soon ? el("span", { class: "nav-soon" }, "Soon") : "", el("span", { class: "nav-sub" }, v.sub));
 }
 function renderNav() {
@@ -97,12 +101,14 @@ function renderHead() {
   const v = VIEWS[current];
   $("title").textContent = v.title;
   $("subtitle").textContent = v.sub;
-  $("add-school").hidden = current !== "schools";
+  $("add-school").hidden = current !== "schools" || arg !== ""; // schools of the Accounting System register themselves
   $("add-user").hidden = current !== "users";
   document.title = `${v.title} — Super admin`;
 }
-function show(name) {
-  if (!VIEWS[name]) name = "dashboard";
+function show(address) {
+  let name;
+  [name, arg = ""] = address.split("/");
+  if (!VIEWS[name] || (name === "school" && !school(Number(arg)))) [name, arg] = name === "school" ? ["schools", ""] : ["dashboard", ""];
   current = name;
   document.querySelectorAll(".view").forEach((s) => { s.hidden = s.id !== `view-${VIEWS[name].soon ? "soon" : name}`; });
   renderNav();
@@ -149,27 +155,93 @@ function planText(s) {
   return s.trial_ends_on < today() ? "Trial ended" : `Trial until ${new Date(`${s.trial_ends_on}T00:00`).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}`;
 }
 
+const TABS = { "": "SIS", accounting: "Accounting", trash: null };
+const listOf = (s) => (s.deleted_at ? "#schools/trash" : s.product === "Accounting" ? "#schools/accounting" : "#schools");
 function renderSchools() {
+  if (!(arg in TABS)) arg = "";
   renderRequests();
+  const trash = arg === "trash", all = trash ? state.trash : state.schools.filter((s) => s.product === TABS[arg]);
+  $("sch-tabs").replaceChildren(...Object.entries(TABS).map(([tab, product]) => el("button", { type: "button", "aria-pressed": String(tab === arg), onclick: () => { location.hash = tab ? `schools/${tab}` : "schools"; } },
+    `${product ? SYSTEM[product] : "Trash"} (${product ? state.schools.filter((s) => s.product === product).length : state.trash.length})`)));
+  $("open-restore").hidden = $("trash-note").hidden = !trash;
+  $("sch-status").closest("label").hidden = trash;
   const q = $("sch-q").value.trim().toLowerCase();
-  const status = $("sch-status").value;
-  const rows = state.schools.filter((s) => (!q || s.name.toLowerCase().includes(q) || (s.email || "").toLowerCase().includes(q)) && (!status || s.status === status));
+  const status = trash ? "" : $("sch-status").value;
+  const rows = all.filter((s) => (!q || s.name.toLowerCase().includes(q) || (s.email || "").toLowerCase().includes(q)) && (!status || s.status === status));
   $("sch-rows").replaceChildren(...rows.map((s) => {
     const admin = adminOf(s.id);
     const susp = s.status === "Suspended";
     return el("tr", { id: `school-${s.id}`, tabindex: "-1" },
-      el("td", {}, el("span", { class: "u-name" }, s.name, productTag(s), s.unseen ? el("span", { class: "tag" }, "New") : ""), el("span", { class: "u-email" }, [s.email, s.phone].filter(Boolean).join(", ") || "No contact details")),
+      el("td", {}, el("span", { class: "u-name" }, el("a", { href: `#school/${s.id}` }, s.name), trash ? el("span", { class: "tag" }, SYSTEM[s.product]) : "", s.unseen ? el("span", { class: "tag" }, "New") : ""), el("span", { class: "u-email" }, [s.email, s.phone].filter(Boolean).join(", ") || "No contact details")),
       el("td", { "data-label": "Plan" }, planText(s), s.upgrade_requested_at ? el("span", { class: "tag" }, "Asks for Standard") : ""),
-      el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
-      el("td", { class: "num", "data-label": "Users" }, String(usersOf(s.id).length)),
-      el("td", { "data-label": "Admin" }, admin ? admin.email : "None yet"),
+      el("td", { "data-label": "Status" }, trash ? `In the Trash since ${day(s.deleted_at)}` : el("span", { class: `status status-${s.status}` }, s.status)),
+      el("td", { class: "num", "data-label": "Users" }, trash ? "Locked out" : String(usersOf(s.id).length)),
+      el("td", { "data-label": "Admin" }, trash ? "" : admin ? admin.email : "None yet"),
       el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
+        el("a", { class: "btn btn-outline btn-sm", href: `#school/${s.id}`, "aria-label": `Open ${s.name}` }, "Details"),
+        ...(trash ? [el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Restore ${s.name}`, onclick: () => untrash(s) }, "Restore")] : [
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Add ${ADMIN_ROLE[s.product].toLowerCase()} to ${s.name}`, onclick: () => openUserDialog(null, s.id) }, "Add admin"),
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Change plan for ${s.name}`, onclick: () => openPlan(s) }, "Change plan"),
-        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `${susp ? "Reactivate" : "Suspend"} ${s.name}`, onclick: () => toggleSchool(s) }, susp ? "Reactivate" : "Suspend"))));
+        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `${susp ? "Reactivate" : "Suspend"} ${s.name}`, onclick: () => toggleSchool(s) }, susp ? "Reactivate" : "Suspend")]))));
   }));
   $("sch-empty").hidden = rows.length > 0;
-  $("sch-empty-text").textContent = q || status ? "No schools match these filters." : "No schools yet. Approve an application or select Add school.";
+  $("sch-empty-text").textContent = q || status ? "No schools match these filters." : trash ? "The Trash is empty." : arg ? "No schools use the Accounting System yet." : "No schools yet. Approve an application or select Add school.";
+}
+
+/* one school's page */
+const day = (iso) => new Date(iso).toLocaleDateString("en-PH", { dateStyle: "medium", timeZone: ZONE });
+const BACKUP_DAYS = 30;
+let logoUrl = "", logoOf = null;
+async function drawLogo(s) {
+  const box = $("sch-logo");
+  if (logoOf !== s.id) { logoOf = s.id; box.replaceChildren(icon("school", 40)); }
+  const blob = await apiFile(`/schools/${s.id}/logo/`).catch(() => null);
+  if (logoOf !== s.id) return; // another school was opened meanwhile
+  URL.revokeObjectURL(logoUrl);
+  logoUrl = blob?.size ? URL.createObjectURL(blob) : "";
+  box.replaceChildren(logoUrl ? el("img", { src: logoUrl, alt: `Logo of ${s.name}` }) : icon("school", 40));
+}
+function renderSchool() {
+  const s = school(Number(arg));
+  if (!s) { location.hash = "schools"; return; }
+  const trashed = !!s.deleted_at;
+  $("title").textContent = s.name;
+  $("subtitle").textContent = SYSTEM[s.product];
+  document.title = `${s.name} — Super admin`;
+  $("sch-back").href = listOf(s);
+  $("sch-trashed").hidden = !trashed;
+  if (trashed) $("sch-trashed").replaceChildren(`In the Trash since ${day(s.deleted_at)}. Nobody of this school can log in. `, el("button", { class: "btn btn-sm", type: "button", onclick: () => untrash(s) }, "Restore school"));
+  $("sch-edit-actions").replaceChildren(...(trashed ? [] : [
+    el("label", { class: "btn btn-outline btn-sm sch-file" }, "Change logo", el("input", { type: "file", accept: "image/png,image/jpeg", onchange: (e) => changeLogo(s, e.target) })),
+    el("button", { class: "btn btn-sm", type: "button", onclick: () => openEdit(s) }, "Edit details")]));
+  $("sch-kv").replaceChildren(...[["Email", s.email], ["Telephone", s.phone], ["TIN", s.tin], ["Address", [s.address, s.barangay, s.city, s.province].filter(Boolean).join(", ")], ["Plan", planText(s)],
+    ["Status", trashed ? "In the Trash" : s.status], ["Client since", day(s.created_at)]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v || "None")]));
+  drawLogo(s);
+
+  const users = usersOf(s.id);
+  $("sch-users").hidden = trashed;
+  $("su-note").textContent = plural(users.length, "user");
+  $("su-add").textContent = `Add ${ADMIN_ROLE[s.product].toLowerCase()}`;
+  $("su-add").onclick = () => openUserDialog(null, s.id);
+  $("su-rows").replaceChildren(...users.map((u) => userRow(u, false)));
+  $("su-empty").hidden = users.length > 0;
+
+  const age = s.backed_up_at ? (now() - toTime(s.backed_up_at)) / 86400000 : Infinity;
+  $("sb-last").textContent = !s.backed_up_at ? "No backup was downloaded yet." : `Last backup: ${day(s.backed_up_at)} (${ago(toTime(s.backed_up_at)).toLowerCase()}).${age > BACKUP_DAYS ? " It is more than 30 days old. Download a new one." : ""}`;
+  $("sb-last").classList.toggle("old-backup", age > BACKUP_DAYS);
+  $("sb-go").onclick = () => downloadBackup(s);
+
+  const opens = trashed && now() >= toTime(s.erasable_at), fresh = trashed && !!s.backed_up_at && toTime(s.backed_up_at) >= toTime(s.deleted_at);
+  $("sx-h").textContent = trashed ? "Delete forever" : "Move to Trash";
+  $("sx-text").textContent = trashed ? "This erases the school, its users and every record. It cannot be undone, except by restoring the backup file you keep."
+    : "Its users can no longer log in and its online forms close. Nothing is erased, and you can restore it at any time.";
+  $("sx-steps").hidden = !trashed;
+  if (trashed) $("sx-steps").replaceChildren(
+    el("li", { class: opens ? "done" : null }, opens ? "Done: 30 days in the Trash" : `Opens on ${day(s.erasable_at)}, after 30 days in the Trash`),
+    el("li", { class: fresh ? "done" : null }, fresh ? "Done: backup downloaded while in the Trash" : "Download a backup first. One made before the Trash does not count."));
+  $("sx-go").textContent = trashed ? "Delete forever" : "Move to Trash";
+  $("sx-go").disabled = trashed && !(opens && fresh);
+  $("sx-go").onclick = () => (trashed ? eraseSchool(s) : trashSchool(s));
 }
 
 function renderUsers() {
@@ -177,12 +249,18 @@ function renderUsers() {
   const rows = state.users.filter((u) =>
     (!q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)) && (!sid || String(u.schoolId) === sid) &&
     (!role || u.role === role) && (!status || effStatus(u) === status));
-  $("rows").replaceChildren(...rows.map((u) => {
+  $("rows").replaceChildren(...rows.map((u) => userRow(u)));
+  const filtered = !!(q || sid || role || status);
+  $("empty").hidden = rows.length > 0;
+  $("empty-text").textContent = filtered ? "No users match these filters." : "No users yet. Add a school, then add its school admin.";
+  $("clear-filters").hidden = !filtered;
+}
+function userRow(u, withSchool = true) {
     const st = effStatus(u);
     const lockedBySchool = school(u.schoolId)?.status === "Suspended";
     return el("tr", {},
       el("td", {}, el("span", { class: "u-name" }, u.name), el("span", { class: "u-email" }, u.email)),
-      el("td", { class: "col-school", "data-label": "School" }, school(u.schoolId)?.name ?? ""),
+      withSchool ? el("td", { class: "col-school", "data-label": "School" }, school(u.schoolId)?.name ?? "") : "",
       el("td", { "data-label": "Role" }, u.role),
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${st}` }, st)),
       el("td", { "data-label": "Online status" }, el("span", { class: `presence${u.online ? " is-online" : ""}` }, u.online ? "Online" : "Offline"),
@@ -193,11 +271,6 @@ function renderUsers() {
         el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: lockedBySchool, title: lockedBySchool ? "Reactivate the school first" : null,
           "aria-label": `${u.status === "Suspended" ? "Reactivate" : "Suspend"} ${u.name}`, onclick: () => toggleUser(u) }, u.status === "Suspended" ? "Reactivate" : "Suspend"),
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Remove ${u.name}`, onclick: () => removeUser(u) }, "Remove"))));
-  }));
-  const filtered = !!(q || sid || role || status);
-  $("empty").hidden = rows.length > 0;
-  $("empty-text").textContent = filtered ? "No users match these filters." : "No users yet. Add a school, then add its school admin.";
-  $("clear-filters").hidden = !filtered;
 }
 
 function renderBilling() {
@@ -249,12 +322,12 @@ function renderSoon() {
   $("soon-link").textContent = v.go[1];
 }
 const RENDERS = {
-  dashboard: renderDashboard, schools: renderSchools, users: renderUsers, billing: renderBilling, roles: renderRoles, monitoring: renderMonitoring, profile: renderProfile,
+  dashboard: renderDashboard, schools: renderSchools, school: renderSchool, users: renderUsers, billing: renderBilling, roles: renderRoles, monitoring: renderMonitoring, profile: renderProfile,
   plans: renderSoon, reports: renderSoon, announcements: renderSoon, settings: renderSoon,
 };
 
 /* ---------- dialogs ---------- */
-["user-dialog", "school-dialog", "plan-dialog", "confirm-dialog"].forEach((id) => lockDialog($(id)));
+["user-dialog", "school-dialog", "plan-dialog", "confirm-dialog", "edit-dialog", "pass-dialog", "restore-dialog"].forEach((id) => lockDialog($(id)));
 
 function ask(title, text, ok, mark) {
   return new Promise((resolve) => {
@@ -408,6 +481,113 @@ async function toggleSchool(s) {
   if (await commit(() => api("PATCH", `/schools/${s.id}/`, { status: suspend ? "Suspended" : "Active" }), actionFailed))
     toast(`${s.name} ${suspend ? "suspended" : "reactivated"}`);
 }
+
+/* ---------- one school: edit, logo, Trash, backup, restore ---------- */
+const EDIT = { name: "e-name", email: "e-email", phone: "e-phone", tin: "e-tin", address: "e-address", barangay: "e-barangay", city: "e-city", province: "e-province", plan: "e-plan", status: "e-status", trial_ends_on: "e-trial" };
+let editTarget = null;
+const showTrialDay = () => { $("e-trial-label").hidden = !(editTarget.product === "Accounting" && editTarget.plan === "Trial" && $("e-plan").value === "Trial"); };
+function openEdit(s) {
+  editTarget = s;
+  for (const [field, id] of Object.entries(EDIT)) $(id).value = s[field] ?? "";
+  showTrialDay();
+  $("edit-title").textContent = `Edit ${s.name}`;
+  $("edit-error").textContent = "";
+  $("edit-dialog").showModal();
+  $("e-name").focus();
+}
+$("e-plan").addEventListener("change", showTrialDay);
+$("edit-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const s = editTarget, err = $("edit-error");
+  // Only what changed is sent, so an old entry that would not pass today's checks does not stop the rest.
+  const body = Object.fromEntries(Object.entries(EDIT).map(([f, id]) => [f, $(id).value.trim()]).filter(([f, v]) => v !== (s[f] ?? "")));
+  if ($("e-trial-label").hidden) delete body.trial_ends_on;
+  if (!Object.keys(body).length) return $("edit-dialog").close();
+  for (const [f, word] of [["name", "Enter the school’s name."], ["email", "Enter the school’s email address."], ["trial_ends_on", "Choose the last day of the Trial."]])
+    if (body[f] === "") { err.textContent = word; $(EDIT[f]).focus(); return; }
+  if (!(await commit(() => api("PATCH", `/schools/${s.id}/`, body), (m) => { err.textContent = m; }))) return;
+  $("edit-dialog").close();
+  toast(`Saved changes to ${body.name ?? s.name}`);
+});
+async function changeLogo(s, input) {
+  const form = new FormData();
+  form.append("file", input.files[0]);
+  if (await commit(() => api("POST", `/schools/${s.id}/logo/`, form), actionFailed)) toast(`Logo of ${s.name} changed`);
+  input.value = ""; // the same file can be chosen again
+}
+
+async function trashSchool(s) {
+  if (!(await ask(`Move ${s.name} to the Trash?`, `${plural(usersOf(s.id).length, "user")} will be locked out at once and its online forms close. Nothing is erased. You can restore the school at any time.`, "Move to Trash"))) return;
+  if (await commit(() => api("POST", `/schools/${s.id}/trash/`), actionFailed)) toast(`${s.name} is in the Trash`);
+}
+async function untrash(s) {
+  if (await commit(() => api("DELETE", `/schools/${s.id}/trash/`), actionFailed)) toast(`${s.name} is back. Its users can log in again.`);
+}
+
+/** Asks for the super admin's own password, and for a name when one must be typed. It stays open until run() works. */
+let passRun = null;
+function askPassword({ title, text, ok, danger = false, name, run }) {
+  passRun = { run, name };
+  $("pass-form").reset();
+  $("pass-title").textContent = title;
+  $("pass-text").textContent = text;
+  $("pass-ok").textContent = ok;
+  $("pass-ok").classList.toggle("btn-danger", danger);
+  $("pass-name-label").hidden = !name;
+  $("pass-name-is").textContent = name ?? "";
+  $("pass-error").textContent = "";
+  $("pass-dialog").showModal();
+  $(name ? "pass-name" : "pass-pw").focus();
+}
+$("pass-dialog").addEventListener("close", () => $("pass-form").reset()); // the password does not stay in the page
+$("pass-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("pass-error"), { run, name } = passRun;
+  if (name && $("pass-name").value !== name) { err.textContent = "Type the school’s name exactly as shown."; $("pass-name").focus(); return; }
+  if (!$("pass-pw").value) { err.textContent = "Enter your password."; $("pass-pw").focus(); return; }
+  err.textContent = "";
+  if (await commit(() => run($("pass-pw").value), (m) => { err.textContent = m; })) $("pass-dialog").close();
+});
+function downloadBackup(s) {
+  askPassword({
+    title: `Download a backup of ${s.name}?`, ok: "Download", text: "The file holds personal data and is not locked. Keep it private. The download is written in the activity log.",
+    run: async (password) => {
+      const zip = await apiFile(`/schools/${s.id}/backup/`, "POST", { password });
+      save(zip, `${s.name.replace(/[^\p{L}\p{N} -]/gu, "")} backup ${today()}.zip`);
+      toast("Backup downloaded");
+    },
+  });
+}
+function eraseSchool(s) {
+  askPassword({
+    title: `Delete ${s.name} forever?`, ok: "Delete forever", danger: true, name: s.name, text: "The school, its users and every record are erased. This cannot be undone. Check first that you still have the backup file and that it opens.",
+    run: async (password) => {
+      await api("POST", `/schools/${s.id}/erase/`, { name: s.name, password });
+      history.replaceState(null, "", "#schools/trash");
+      show("schools/trash");
+      toast(`${s.name} was deleted forever`);
+    },
+  });
+}
+
+$("open-restore").addEventListener("click", () => { $("restore-form").reset(); $("restore-error").textContent = ""; $("restore-dialog").showModal(); });
+$("restore-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("restore-error"), file = $("restore-file").files[0];
+  if (!file) { err.textContent = "Choose the backup file."; return; }
+  err.textContent = "";
+  const form = new FormData();
+  form.append("file", file);
+  let done;
+  if (!(await commit(async () => { done = await api("POST", "/schools/restore/", form); }, (m) => { err.textContent = m; }))) return;
+  $("restore-dialog").close();
+  location.hash = `school/${done.school.id}`;
+  toast(`${done.school.name} is restored`);
+  const renamed = done.renamed.length ? `\n\nThese usernames were taken meanwhile and changed: ${done.renamed.map((r) => `${r.name}: ${r.old} is now ${r.new}`).join("; ")}.` : "";
+  if (done.admin_login) showCredentials({ title: `${done.school.name} is restored`, user: { email: done.admin_login }, password: done.temporary_password,
+    note: `Send these to the school’s admin. The password is shown only now. Old passwords are not in a backup, so the admin resets the password of every other user.${renamed}` });
+  else if (renamed) await ask(`${done.school.name} is restored`, renamed.trim(), "OK");
+});
 $("add-user").addEventListener("click", () => {
   if (!state.schools.length) { toast("Add a school first, then add its school admin."); $("add-school").click(); return; }
   openUserDialog(null);
@@ -479,7 +659,8 @@ const bell = () => startBell({
   word: "notice",
   waiting: (n) => `${plural(n, "notice")} for you`,
   load: async () => {
-    const [requests, schools] = await Promise.all([api("GET", "/signup-requests/"), api("GET", "/schools/")]);
+    const [requests, every] = await Promise.all([api("GET", "/signup-requests/"), api("GET", "/schools/")]);
+    const schools = every.filter((s) => !s.deleted_at);
     const found = requests.map(asRequest), watch = (reqs, list) => JSON.stringify([reqs.map((r) => r.id), list.map((s) => [s.id, s.plan, s.status, s.unseen, s.upgrade_requested_at])]);
     if (watch(found, schools) !== watch(state.requests, state.schools)) {
       const newSchool = schools.some((s) => !school(s.id));
@@ -497,8 +678,9 @@ const bell = () => startBell({
     return { count: items.length, latest: items.slice(0, 5) };
   },
   open: async (id) => {
-    if (current !== "schools") { history.pushState(null, "", "#schools"); show("schools"); }
     const aSchool = String(id).startsWith("school-");
+    const list = aSchool ? listOf(school(Number(id.slice(7)))) : "#schools";
+    if (current !== "schools" || (aSchool && location.hash !== list)) { history.pushState(null, "", list); show(list.slice(1)); }
     const card = $(!id ? "requests" : aSchool ? id : `req-${id}`);
     card?.scrollIntoView({ block: "center" });
     if (id) card?.focus({ preventScroll: true });

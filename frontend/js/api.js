@@ -47,10 +47,10 @@ export async function api(method, path, body) {
 }
 
 /** A file from the API, as a Blob. */
-export async function apiFile(path) {
+export async function apiFile(path, method = "GET", body) {
   const done = hold();
   try {
-    const res = await authed("GET", path);
+    const res = await authed(method, path, body);
     if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
     return await res.blob();
   } finally { done(); }

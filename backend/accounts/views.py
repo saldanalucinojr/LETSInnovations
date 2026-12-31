@@ -174,7 +174,10 @@ class SchoolUserDetailView(APIView):
 
     @extend_schema(responses={204: None})
     def delete(self, request, pk):
-        services.delete_school_user(actor=request.user, user=selectors.get_school_user_or_404(pk))
+        user = selectors.get_school_user_or_404(pk)
+        if selectors.has_kept_records(user):
+            return Response({"detail": f"{user.name} is named on the school's invoices, receipts or payrolls, so the account must stay. Suspend it instead."}, status=status.HTTP_400_BAD_REQUEST)
+        services.delete_school_user(actor=request.user, user=user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

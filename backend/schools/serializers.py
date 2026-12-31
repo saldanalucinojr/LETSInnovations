@@ -13,9 +13,11 @@ from .models import School
 
 
 class SchoolSerializer(serializers.ModelSerializer):
+    erasable_at = serializers.DateTimeField(read_only=True, allow_null=True)
+
     class Meta:
         model = School
-        fields = ["id", "product", "name", "email", "phone", "tin", "address", "barangay", "city", "province", "plan", "status", "slug", "registration_open", "enrollment_year", "created_at", "trial_ends_on", "upgrade_requested_at", "unseen"]
+        fields = ["id", "product", "name", "email", "phone", "tin", "address", "barangay", "city", "province", "plan", "status", "slug", "registration_open", "enrollment_year", "created_at", "trial_ends_on", "upgrade_requested_at", "unseen", "deleted_at", "erasable_at", "backed_up_at"]
 
 
 class OwnSchoolUpdateSerializer(serializers.Serializer):
@@ -76,10 +78,31 @@ class SchoolCreateSerializer(serializers.Serializer):
 class SchoolUpdateSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=School.Status.choices, required=False)
     plan = serializers.ChoiceField(choices=School.Plan.choices, required=False)
+    trial_ends_on = serializers.DateField(required=False)
+    name = serializers.CharField(max_length=150, required=False)
+    email = serializers.EmailField(max_length=254, required=False)
+    phone = phone_field()
+    tin = tin_field(required=False, allow_blank=True)
+    address = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    barangay = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    city = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    province = serializers.CharField(max_length=100, required=False, allow_blank=True)
+
+    def validate_name(self, value):
+        school = self.context["school"]
+        if selectors.school_name_taken(value, school.product, exclude_id=school.pk):
+            raise serializers.ValidationError("A school with this name already exists.")
+        return value
+
+    def validate_email(self, value):
+        return value.strip().lower()
 
     def validate(self, data):
         if not data:
-            raise serializers.ValidationError("Send a status or a plan to change.")
+            raise serializers.ValidationError("Send something to change.")
+        school = self.context["school"]
+        if "trial_ends_on" in data and not (school.product == School.Product.ACCOUNTING and data.get("plan", school.plan) == School.Plan.TRIAL):
+            raise serializers.ValidationError({"trial_ends_on": "Only a Trial of the Accounting System has a last day."})
         return data
 
 
@@ -102,5 +125,33 @@ class SchoolDetailsSerializer(serializers.ModelSerializer):
 
 class LogoSerializer(serializers.Serializer):
     file = serializers.FileField()
+
+
+class OwnPasswordSerializer(serializers.Serializer):
+    """The super admin's own password, typed again before something that exposes or destroys a school's data."""
+
+    password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
+
+    def validate_password(self, value):
+        if not self.context["user"].check_password(value):
+            raise serializers.ValidationError("That is not your password.")
+        return value
+
+
+class EraseSerializer(OwnPasswordSerializer):
+    name = serializers.CharField(max_length=150)
+
+
+class RenamedLoginSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    old = serializers.CharField()
+    new = serializers.CharField()
+
+
+class RestoredSerializer(serializers.Serializer):
+    school = SchoolSerializer()
+    admin_login = serializers.CharField(source="admin.email", default=None, allow_null=True)
+    temporary_password = serializers.CharField(allow_null=True)
+    renamed = RenamedLoginSerializer(many=True)
 
 
