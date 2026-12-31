@@ -51,7 +51,7 @@ html[data-theme="light"] #login { --card: #fff; --a-ink: #12252b; --soft: #46595
 .status { margin: 0; min-height: 1.5em; font-size: .95rem; color: var(--bad); }
 .status.ok { color: var(--a-ink); }
 
-/* log in: centred under the LETS cube, whose letters light up as the form is filled */
+/* log in: centred under the LETS cube, whose tiles light up as the form is filled; the letters are white throughout */
 #panel-login { display: grid; align-content: center; width: min(24rem, 100%); min-height: 100%; margin-inline: auto; }
 #panel-login > :is(h2, .auth-sub, .auth-link, .auth-hint), #login-status { text-align: center; }
 #panel-login h2 { font-size: 2.3rem; }
@@ -59,7 +59,7 @@ html[data-theme="light"] #login { --card: #fff; --a-ink: #12252b; --soft: #46595
 #login .stage.mini { --s: 5rem; --gap: 4px; --round: 12px; --pop: 5px; justify-self: center; margin: 0 0 2.4rem; perspective: 640px; }
 #login .cube { transform: rotateX(var(--rx)) rotateY(calc(var(--ry) + var(--turn, 0deg))); }
 #login .face b { animation: none; transition: transform .25s, color .3s, box-shadow .3s; }
-#login :is([data-lit="0"] b, [data-lit="1"] b:nth-child(n+2), [data-lit="2"] b:nth-child(n+3), [data-lit="3"] b:nth-child(4)) { --led: #2c5560; color: #55757d; text-shadow: none; }
+#login :is([data-lit="0"] b, [data-lit="1"] b:nth-child(n+2), [data-lit="2"] b:nth-child(n+3), [data-lit="3"] b:nth-child(4)) { --led: #2c5560; color: #fff; text-shadow: none; }
 #login .stage.wrong b { --led: #ff6b5e; color: #ffe1dd; }
 #login-form .btn { transition: background .25s, border-color .25s, color .25s; }
 #login-form.ready .btn { background: #e3b04b; border-color: #e3b04b; color: #2a1d02; }
