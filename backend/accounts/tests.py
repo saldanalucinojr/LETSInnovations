@@ -1,9 +1,12 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth.models import Group
 from django.core.cache import cache
+from django.test import override_settings
 from django.urls import URLPattern, get_resolver
 from django.utils import timezone
+from rest_framework.settings import api_settings
 from rest_framework.test import APIClient, APITestCase
 
 from accounts import services
@@ -88,6 +91,19 @@ class LoginTests(ApiTestCase):
             self.client.post(self.url, body, format="json", HTTP_X_FORWARDED_FOR=f"9.9.9.{i}")
         r = self.client.post(self.url, body, format="json", HTTP_X_FORWARDED_FOR="8.8.8.8")
         self.assertEqual(r.status_code, 429)
+
+    def test_the_limits_count_the_visitor_the_edge_names(self):
+        body = {"email": "root@letsolution.example", "password": "bad"}
+        ask = lambda visitor, **more: self.client.post(self.url, body, format="json", HTTP_CF_CONNECTING_IP=visitor, **more).status_code
+        for proxies in (0, 2):
+            cache.clear()
+            with override_settings(CLIENT_IP_HEADER="CF-Connecting-IP"), patch.object(api_settings, "NUM_PROXIES", proxies, create=True):
+                self.client = APIClient()
+                codes = [ask("203.0.113.5", HTTP_X_FORWARDED_FOR=f"9.9.9.{i}, 10.0.0.{i}", REMOTE_ADDR=f"10.0.0.{i}") for i in range(11)]
+                self.assertEqual((codes[9], codes[10], ask("203.0.113.6")), (401, 429, 401))
+        cache.clear()
+        self.client = APIClient()  # not set: a caller may write the header, so it counts for nothing
+        self.assertEqual([ask(f"203.0.113.{i}") for i in range(11)][-1], 429)
 
     def test_a_school_office_can_log_in_several_people_in_a_minute(self):
         for _ in range(8):

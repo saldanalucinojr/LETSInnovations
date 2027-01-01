@@ -36,7 +36,11 @@ INSTALLED_APPS = [
     "announcements",
 ]
 
+# Set to CF-Connecting-IP on Render: Cloudflare stands in front and overwrites it.
+CLIENT_IP_HEADER = env("CLIENT_IP_HEADER", default="")
+
 MIDDLEWARE = [
+    "config.middleware.VisitorAddressMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "config.middleware.NoStoreApiMiddleware",
@@ -129,7 +133,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": ["accounts.throttles.DemoChangesThrottle"],
     "DEFAULT_THROTTLE_RATES": {"login": "10/min", "login_ip": "300/min", "password": "10/min", "signup": "5/hour", "demo": "10/hour", "chat": "120/min", "enroll": "120/hour"},
     # How many proxies sit in front of Django. 0 trusts only the connecting address; X-Forwarded-For is then ignored,
-    # so a caller cannot dodge the throttles by inventing it. Set 2 on Render (Cloudflare, then Render's own proxy), 1 behind a single load balancer.
+    # so a caller cannot dodge the throttles by inventing it. Set 1 behind a single load balancer. On Render CLIENT_IP_HEADER decides instead.
     "NUM_PROXIES": env.int("NUM_PROXIES", default=0),
 }
 

@@ -16,7 +16,7 @@ services:
         value: "False"
       - key: CACHE_URL
         value: dbcache://django_cache
-      - key: NUM_PROXIES
-        value: "2" # Cloudflare, then Render's own proxy
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP # the number of proxies changes here, so the limits read the visitor's address from Cloudflare
       - key: TIME_ZONE
         value: Asia/Manila
