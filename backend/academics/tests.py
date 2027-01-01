@@ -507,3 +507,89 @@ class SectionStudentTests(AcademicsTestCase):
         r = self.post(url, {"students": [one.pk, two.pk]})
         self.assertEqual((r.status_code, r.json()["added"]), (200, 2))
         self.assertEqual(set(Student.objects.filter(section_id=sid).values_list("pk", flat=True)), {one.pk, two.pk})
+
+
+class HonorStudentTests(AcademicsTestCase):
+    URL = "/api/v1/portal/teacher/honors/"
+
+    def setUp(self):
+        super().setUp()
+        self.section = Section.objects.create(school=self.school_a, school_year_id=self.year(), grade_level="Grade 7", name="Rose", adviser=self.teacher_a)
+        self.links = [SectionSubject.objects.create(school=self.school_a, section=self.section, subject=Subject.objects.create(school=self.school_a, name=n))
+                      for n in ("Math", "Science")]
+        self.adviser = APIClient()
+        base.sign_in_as(self.adviser, self.teacher_a)
+
+    def student(self, name, *scores, quarters=(1,), **kw):
+        """One score per subject, the same in each of the quarters. None leaves that subject ungraded."""
+        s = Student.objects.create(**{"school": self.school_a, "student_no": name, "name": name, "grade": "Grade 7", "section": self.section, **kw})
+        Grade.objects.bulk_create(Grade(school=self.school_a, student=s, section_subject=link, quarter=q, score=score)
+                                  for link, score in zip(self.links, scores) for q in quarters if score is not None)
+        return s
+
+    def advisory(self, client=None):
+        r = (client or self.adviser).get(self.URL)
+        self.assertEqual(r.status_code, 200)
+        return r.json()["advisory"]
+
+    def ranks(self, period="1"):
+        return [(r["rank"], r["name"], r["average"]) for r in self.advisory()["periods"][period]["ranked"]]
+
+    def test_average_of_all_subjects_with_ties_sharing_a_rank(self):
+        self.student("Cruz", 90, 95)
+        self.student("Abad", 95, 90)
+        self.student("Diaz", 99, 98)
+        self.student("Bautista", 80, "80.01")
+        self.assertEqual(self.ranks(), [(1, "Diaz", "98.50"), (2, "Abad", "92.50"), (2, "Cruz", "92.50"), (4, "Bautista", "80.01")])
+        self.assertEqual(set(self.advisory()["periods"]["1"]["ranked"][0]), {"rank", "name", "average"})  # no subject grades
+
+    def test_only_the_first_ten_places_but_every_tie_at_the_last(self):
+        for i in range(9):
+            self.student(f"S{i}", 99 - i, 99 - i)
+        for name in ("X", "Y"):
+            self.student(name, 85, 85)
+        self.student("Z", 84, 84)
+        self.assertEqual([r[:2] for r in self.ranks()][-2:], [(10, "X"), (10, "Y")])
+        self.assertEqual(len(self.ranks()), 11)
+
+    def test_missing_failing_and_inactive_students_are_not_ranked(self):
+        self.student("Passed", 75, 75)
+        self.student("Failed", 100, "74.99")
+        self.student("Waiting", 100, None)
+        self.student("Left", 100, 100, status="Inactive")
+        quarter = self.advisory()["periods"]["1"]
+        self.assertEqual([r["name"] for r in quarter["ranked"]], ["Passed"])
+        self.assertEqual(quarter["waiting"], 1)
+
+    def test_whole_year_needs_all_four_quarters_and_uses_final_grades(self):
+        every = (1, 2, 3, 4)
+        self.student("Full", 90, 91, quarters=every)
+        self.student("Three", 99, 99, quarters=(1, 2, 3))
+        self.student("Low", "74.49", 100, quarters=every)
+        recovered = self.student("Recovered", 80, 80, quarters=every)
+        Grade.objects.filter(student=recovered, section_subject=self.links[0], quarter=4).update(score=70)  # final grade 78
+        self.assertEqual(self.ranks("year"), [(1, "Full", "90.50"), (2, "Recovered", "78.75")])
+        self.assertNotIn("Recovered", [r[1] for r in self.ranks("4")])
+        a = self.advisory()
+        self.assertEqual((a["periods"]["year"]["waiting"], a["latest_quarter"]), (1, 4))
+
+    def test_only_the_adviser_of_the_current_section_sees_it(self):
+        self.student("Ana", 90, 90)
+        subject_teacher, other_school = base.make_user("t2@a.example", self.school_a, "Teacher"), self.teacher_b
+        self.links[0].teacher = subject_teacher
+        self.links[0].save()
+        for user in (subject_teacher, other_school):
+            client = APIClient()
+            base.sign_in_as(client, user)
+            self.assertIsNone(self.advisory(client), user.email)
+        self.assertEqual(self.client.get(self.URL).status_code, 403)  # the school admin
+        self.section.school_year.is_current = False
+        self.section.school_year.save()
+        self.assertIsNone(self.advisory())
+
+    def test_a_section_with_no_subjects_or_students(self):
+        self.assertEqual(self.advisory()["periods"]["1"], {"ranked": [], "waiting": 0})
+        SectionSubject.objects.all().delete()
+        self.student("Ana")
+        a = self.advisory()
+        self.assertEqual((a["subjects"], a["periods"]["1"]), (0, {"ranked": [], "waiting": 1}))

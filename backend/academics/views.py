@@ -351,6 +351,16 @@ class TeacherMyClassesView(APIView):
         return Response({"advisory": advisory, "classes": classes})
 
 
+class TeacherHonorsView(APIView):
+    """The top students of the section this teacher advises. Rank, name and average only: never the grades other teachers gave in each subject."""
+
+    permission_classes = [IsTeacher]
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        return Response({"advisory": selectors.honor_students(request.user.school_id, request.user.pk)})
+
+
 class TeacherGradesView(APIView):
     permission_classes = [IsTeacher]
 

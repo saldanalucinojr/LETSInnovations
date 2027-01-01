@@ -108,6 +108,46 @@ def grades_of(link):
 
 PASSING_GRADE = 75
 RESULTS = ("passed", "failed", "incomplete")
+HONOR_PLACES = 10
+
+
+def _final_grade(quarters):
+    """A subject's grade for the year: the mean of its four quarters, rounded half up."""
+    return int((sum(quarters) / Decimal(4)).quantize(Decimal("1"), ROUND_HALF_UP))
+
+
+def honor_students(school_id, teacher_id):
+    """The top students of the current section this teacher advises, for each quarter and the whole year. None when they advise no section.
+    Every subject counts the same. A student with a missing grade is not ranked but counted as waiting, and one grade below 75 leaves them out.
+    Students with the same average share a rank, and all of those at the last place are kept."""
+    section = Section.objects.filter(school_id=school_id, adviser_id=teacher_id, school_year__is_current=True).first()
+    if section is None:
+        return None
+    links = list(section_subjects(school_id, section.pk).values_list("pk", flat=True))
+    students = list(Student.objects.filter(school_id=school_id, section=section, status=Student.Status.ACTIVE))
+    scores = {(student, link, quarter): score for student, link, quarter, score in
+              Grade.objects.filter(school_id=school_id, section_subject__in=links, student__in=students)
+              .values_list("student_id", "section_subject_id", "quarter", "score")}
+
+    def period(quarters):
+        averages, waiting = [], 0
+        for s in students:
+            marks = [[scores.get((s.pk, link, q)) for q in quarters] for link in links]
+            if not marks or any(score is None for subject in marks for score in subject):
+                waiting += 1
+                continue
+            if min(_final_grade(m) if len(m) == 4 else m[0] for m in marks) < PASSING_GRADE:
+                continue
+            total = sum(score for subject in marks for score in subject)
+            averages.append(((total / (len(links) * len(quarters))).quantize(Decimal("0.01"), ROUND_HALF_UP), s.name))
+        averages.sort(key=lambda a: (-a[0], a[1].casefold()))
+        values = [a for a, _ in averages]
+        ranked = [{"rank": values.index(a) + 1, "name": name, "average": str(a)} for a, name in averages]
+        return {"ranked": [r for r in ranked if r["rank"] <= HONOR_PLACES], "waiting": waiting}
+
+    return {"section_name": f"{section.grade_level} {section.name}", "students": len(students), "subjects": len(links),
+            "latest_quarter": max((q for _, _, q in scores), default=1),
+            "periods": {**{str(q): period([q]) for q in range(1, 5)}, "year": period([1, 2, 3, 4])}}
 
 
 def grade_report(school_id, year):
@@ -137,7 +177,7 @@ def grade_report(school_id, year):
             if len(quarters) < 4:
                 complete = False
                 break
-            marks.append((link.subject.name, int((sum(quarters) / Decimal(4)).quantize(Decimal("1"), ROUND_HALF_UP))))
+            marks.append((link.subject.name, _final_grade(quarters)))
         low = [{"name": n, "grade": g} for n, g in marks if g < PASSING_GRADE]
         result = "incomplete" if not complete else "failed" if low else "passed"
         totals[result] += 1

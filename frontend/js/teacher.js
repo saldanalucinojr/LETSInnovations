@@ -36,7 +36,7 @@ const VIEWS = {
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
 
-let me, students = [], slots = [], classes = [], mine = { advisory: [], classes: [] }, current = "dashboard";
+let me, honors = null, students = [], slots = [], classes = [], mine = { advisory: [], classes: [] }, current = "dashboard";
 let presetSection = "", presetClass = ""; // set by the buttons on My Classes, used once by the screen they open
 
 function renderNav() {
@@ -50,6 +50,28 @@ const initial = (s) => inOrder(s.name).split(/\s+/).map((w) => w[0]).slice(0, 2)
 
 const chat = staffChat({ home: "dashboard", onRead: () => refreshBell() });
 const files = makeFiles({ say: (m) => announce(m) });
+
+/** The top students of the teacher's own advisory section. Nothing shows for a teacher who advises no section. */
+function honorCard() {
+  if (!honors) return "";
+  const names = { 1: "Quarter 1", 2: "Quarter 2", 3: "Quarter 3", 4: "Quarter 4", year: "Whole year" };
+  const pick = el("select", { "aria-label": "Period" }, ...Object.keys(honors.periods).map((p) => el("option", { value: p }, names[p])));
+  pick.value = String(honors.latest_quarter);
+  const body = el("div", { "aria-live": "polite" });
+  const draw = () => {
+    const { ranked, waiting } = honors.periods[pick.value], period = pick.value === "year" ? "the whole year" : names[pick.value];
+    const why = !honors.students ? "No active students in your section yet." : !honors.subjects ? "Your section has no subjects yet. Your school admin adds them."
+      : waiting === honors.students ? `No student has complete grades for ${period} yet.` : `No student with complete grades for ${period} passed every subject.`;
+    body.replaceChildren(ranked.length
+      ? el("ol", { class: "mini-list honor-list" }, ...ranked.map((r) => el("li", {}, el("span", { class: "rank" }, el("span", { class: "sr" }, "Rank "), String(r.rank)), el("span", {}, r.name), el("span", { class: "amt" }, r.average))))
+      : el("p", {}, why),
+      ranked.length && waiting ? el("p", { class: "read-note" }, `${plural(waiting, "student")} not ranked yet: some grades for ${period} are missing.`) : "");
+  };
+  pick.addEventListener("change", draw);
+  draw();
+  return el("section", { class: "panel honors", "aria-labelledby": "honor-h" },
+    el("div", { class: "panel-head" }, el("div", {}, el("h2", { id: "honor-h" }, "Honor Students"), el("span", { class: "panel-note" }, `Top 10 of ${honors.section_name}, by average of all subjects`)), pick), body);
+}
 
 function dashboard() {
   queueMicrotask(chat.start); // after the box is on the page
@@ -66,7 +88,7 @@ function dashboard() {
   const list = el("ul", { class: "mini-list" }, ...(latest.length
     ? latest.map((s) => el("li", {}, el("span", {}, s.name, el("small", {}, s.grade || "No grade")), el("span", { class: "amt" }, s.student_no)))
     : [el("li", {}, "No students yet. Your school adds them.")]));
-  return [stats,
+  return [stats, honorCard(),
     el("div", { class: "panels even" },
       el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Students by grade")), chart),
       el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Newest students"), el("a", { class: "panel-note", href: "#students" }, "See all")), list)),
@@ -236,6 +258,7 @@ async function show() {
   $("subtitle").textContent = current === "dashboard" ? `${me.school_name}. ${v.sub}.` : v.sub;
   document.title = `${v.title} — Teacher`;
   if (current === "dashboard" || current === "students") students = await api("GET", "/portal/teacher/students/");
+  if (current === "dashboard") honors = (await api("GET", "/portal/teacher/honors/")).advisory;
   if (current === "schedule") slots = await api("GET", "/portal/teacher/timetable/");
   if (current === "classes") mine = await api("GET", "/portal/teacher/my-classes/");
   if (current === "grades") classes = await api("GET", "/portal/teacher/classes/");

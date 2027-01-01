@@ -316,3 +316,11 @@ label.school-logo:focus-within { outline: 3px solid #e3b04b; outline-offset: 2px
   .rep-tabs#sch-tabs { width: 100%; border-radius: 18px; }
   #sch-tabs button { flex: 1 1 auto; }
 }
+
+/* Honor Students, on the teacher's Dashboard */
+.honors { margin-bottom: 1rem; }
+.honors .panel-head { flex-wrap: wrap; align-items: center; }
+.honors select { width: auto; min-height: 44px; border: 0; background: rgba(0,0,0,.05); border-radius: 10px; }
+html[data-theme="dark"] .honors select { background: var(--card); }
+.honor-list li { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr) auto; }
+.honor-list .rank { color: var(--ink-soft); font-weight: 600; font-variant-numeric: tabular-nums; }
