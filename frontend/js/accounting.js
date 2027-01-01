@@ -633,7 +633,7 @@ async function schoolPage() {
     el("div", { class: "two-up" }, box("TIN", "tin", b.tin, { maxlength: 20, placeholder: "123-456-789-000", inputmode: "numeric" }), box("Telephone number", "phone", b.phone, { maxlength: 30, type: "tel", placeholder: "(02) 8123 4567" })),
     box("Email", "email", b.email, { type: "email", maxlength: 254 }), box("Street address", "address", b.street, { maxlength: 255 }),
     el("div", { class: "two-up" }, box("Barangay", "barangay", b.barangay, { maxlength: 100 }), box("City or municipality", "city", b.city, { maxlength: 100 })),
-    box("Province", "province", b.province, { maxlength: 100 }), error, el("button", { type: "submit", class: "btn" }, "Save school details")),
+    box("Province", "province", b.province, { maxlength: 100 }), error, el("button", { type: "submit", class: "btn", "data-draw": "disk" }, "Save school details")),
     el("section", { class: "acc-card w5 school-form" }, el("h2", {}, "School picture or logo"), picture, el("label", {}, "Choose a PNG or JPG, up to 1 MB", logoInput((text) => { logoError.textContent = text; })), logoError, note("It shows beside the school name and on printed invoices and reports, not on the small receipt."))) };
 }
 

@@ -4,7 +4,7 @@
 import { iconUrl } from "./charts.js";
 
 const BUTTONS = ".btn, .row-actions .link, .head-actions .link, .trail .link, .acc-waiting .link";
-const WORDS = ".dlg-actions, .note-actions, .an-form, .last-actions, .reg-form, .pw-line"; // the words stay here, and on .btn-big
+const WORDS = ".dlg-actions, .note-actions, .an-form, .last-actions, .reg-form, .pw-line, .school-form"; // the words stay here, and on .btn-big
 const LEAVE = ".child-tabs, .dl-types, .rail"; // names and file types, which have their own look
 
 // [words, drawing, colour]: the first that fits. Words with no line here keep their plain button.
@@ -90,21 +90,22 @@ tip.className = "ico-tip";
 tip.popover = "manual";
 tip.setAttribute("aria-hidden", "true"); // the button's own words are read already
 document.body.append(tip);
+const TIPPED = ".ico, .acc-tools :is(.theme-toggle, .bell, .acc-icon)"; // and the icons at the top of the Accounting pages
 let shownFor = null, held = "";
 function hide() { if (held && shownFor) shownFor.title = held; shownFor = null; held = ""; if (tip.matches(":popover-open")) tip.hidePopover(); }
 function show(button) {
-  if (shownFor === button) return;
+  if (shownFor === button || button.matches(".bell[aria-expanded=true]")) return; // an open list needs no tooltip over it
   hide();
   shownFor = button;
-  tip.textContent = button.title || button.textContent.trim(); // a title says why a button is off
-  tip.dataset.tone = button.dataset.tone;
+  tip.textContent = button.title || (button.matches(".ico") ? button.textContent.trim() : button.ariaLabel); // a title says why a button is off
+  tip.dataset.tone = button.dataset.tone ?? "go";
   tip.showPopover();
   const at = button.getBoundingClientRect(), box = tip.getBoundingClientRect();
   tip.style.left = `${Math.max(8, Math.min(at.left + at.width / 2 - box.width / 2, document.documentElement.clientWidth - box.width - 8))}px`;
   tip.style.top = `${at.top - box.height - 8 > 4 ? at.top - box.height - 8 : at.bottom + 8}px`;
 }
-if (matchMedia("(hover: hover)").matches) document.addEventListener("pointerover", (e) => { const b = e.target.closest?.(".ico"); b ? show(b) : hide(); if (b?.title) { held = b.title; b.title = ""; } }); // no second tooltip from the browser
-document.addEventListener("focusin", (e) => { if (e.target.matches(".ico:focus-visible")) show(e.target); });
+if (matchMedia("(hover: hover)").matches) document.addEventListener("pointerover", (e) => { const b = e.target.closest?.(TIPPED); b ? show(b) : hide(); if (b?.title && shownFor === b) { held = b.title; b.title = ""; } }); // no second tooltip from the browser
+document.addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible") && e.target.matches(TIPPED)) show(e.target); });
 document.addEventListener("focusout", hide);
 document.addEventListener("pointerdown", hide);
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
