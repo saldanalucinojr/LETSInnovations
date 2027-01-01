@@ -43,11 +43,11 @@ const el = (tag, props = {}, ...kids) => {
 // The sections. "soon" ones have no data behind them yet and say so.
 const VIEWS = {
   dashboard: { title: "Dashboard", sub: "School overview and statistics", icon: "grid" },
-  students: { title: "Students", sub: "Student profiles and records", icon: "users" },
-  staff: { title: "Teachers & Staff", sub: "Teachers, registrars, school cashiers and other employees", icon: "cap" },
   academics: { title: "Academics", sub: "School year, sections, subjects and grades", icon: "book" },
-  finance: { title: "Accounting & Finance", sub: "Tuition, payments and receipts", icon: "wallet" },
   enrollment: { title: "Enrollment", sub: "Applications and admissions", icon: "clipboard" },
+  staff: { title: "Teachers & Staff", sub: "Teachers, registrars, school cashiers and other employees", icon: "cap" },
+  students: { title: "Students", sub: "Student profiles and records", icon: "users" },
+  finance: { title: "Accounting & Finance", sub: "Tuition, payments and receipts", icon: "wallet" },
   attendance: { title: "Attendance", sub: "Student and teacher attendance", icon: "calendar", soon: "Attendance is not built yet. It will record who was present each day, for students and for teachers.", go: ["students", "See students"] },
   announcements: { title: "Announcements", sub: "Write to your staff, students and parents", icon: "bell" },
   reports: { title: "Reports", sub: "Student, academic and financial reports", icon: "chart" },
