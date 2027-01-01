@@ -6,7 +6,7 @@ from rest_framework.exceptions import ValidationError
 
 from accounts import roles, services as account_services
 
-from .models import School, SchoolLogo
+from .models import PlanPrice, School, SchoolLogo
 
 
 @transaction.atomic
@@ -38,6 +38,19 @@ def set_school_plan(*, actor, school, plan):
             _start_trial(school)
         account_services.record_event(actor, f"{school.name} moved from the {old} plan to the {plan} plan", school)
     return school
+
+
+@transaction.atomic
+def update_plan_price(*, actor, plan_price, data):
+    changed = [field for field, value in data.items() if getattr(plan_price, field) != value]
+    if changed:
+        for field in changed:
+            setattr(plan_price, field, data[field])
+        plan_price.save(update_fields=changed)
+        if data.get("recommended"):  # one per product
+            PlanPrice.objects.filter(product=plan_price.product).exclude(pk=plan_price.pk).update(recommended=False)
+        account_services.record_event(actor, f"{plan_price.get_product_display()}: the {plan_price.title} plan changed ({', '.join(changed)})")
+    return plan_price
 
 
 def _start_trial(school):

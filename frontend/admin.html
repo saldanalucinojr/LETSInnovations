@@ -280,6 +280,12 @@
       </section>
     </section>
 
+    <section class="view" id="view-plans" hidden aria-label="Plans and pricing">
+      <div id="price-body"></div>
+      <p class="form-error" id="price-load" role="alert"></p>
+      <p class="read-note">Only you see these prices. A plan is for billing: every paid plan opens all pages of its system.</p>
+    </section>
+
     <section class="view" id="view-soon" hidden aria-label="Not built yet">
       <section class="panel soon-card" aria-labelledby="soon-h">
         <h2 id="soon-h"></h2>
@@ -316,7 +322,7 @@
         <label>School email <input id="s-email" type="email" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254"></label>
         <label>School telephone number <input id="s-phone" type="tel" required autocomplete="off" maxlength="40"></label>
         <label>Plan
-          <select id="s-plan"><option>Trial</option><option>Standard</option></select>
+          <select id="s-plan"></select>
         </label>
       </fieldset>
       <fieldset>
@@ -361,7 +367,7 @@
         <label>School email <input id="e-email" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254"></label>
         <label>School telephone number <input id="e-phone" type="tel" autocomplete="off" maxlength="40"></label>
         <label>TIN <input id="e-tin" autocomplete="off" maxlength="20" placeholder="123-456-789-000"></label>
-        <label>Plan <select id="e-plan"><option>Trial</option><option>Standard</option></select></label>
+        <label>Plan <select id="e-plan"></select></label>
         <label id="e-trial-label">Last day of the Trial <input id="e-trial" type="date"></label>
         <label>Status <select id="e-status"><option>Active</option><option>Suspended</option></select><small class="hint">Nobody of a suspended school can log in.</small></label>
       </fieldset>
@@ -412,12 +418,37 @@
   <form id="plan-form" novalidate>
     <h2 id="plan-title">Change plan</h2>
     <label>Plan
-      <select id="p-plan"><option>Trial</option><option>Standard</option></select>
+      <select id="p-plan"></select>
     </label>
     <p class="form-error" id="plan-error" role="alert"></p>
     <div class="dlg-actions">
       <button class="btn btn-outline" type="button" data-close>Cancel</button>
       <button class="btn" type="submit">Save plan</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="price-dialog" class="student" aria-labelledby="price-title">
+  <form id="price-form" novalidate>
+    <h2 id="price-title"></h2>
+    <div class="st-cols">
+      <fieldset>
+        <legend>Price</legend>
+        <label>Name shown <input name="title" required autocomplete="off" maxlength="60"></label>
+        <label>Price in pesos <input name="price" required inputmode="decimal" autocomplete="off" maxlength="13"></label>
+        <label>Billed every <select name="period"><option value="month">Month</option><option value="year">Year</option></select></label>
+        <label>One-time setup payment in pesos <input name="setup_fee" inputmode="decimal" autocomplete="off" maxlength="13"><small class="hint">For hardware such as the printer. Use 0 if there is none.</small></label>
+        <label class="tick"><input name="recommended" type="checkbox"> Mark as recommended</label>
+      </fieldset>
+      <fieldset>
+        <legend>What is included</legend>
+        <label>One item on each line <textarea name="features" required rows="11"></textarea></label>
+      </fieldset>
+    </div>
+    <p class="form-error" id="price-error" role="alert"></p>
+    <div class="dlg-actions">
+      <button class="btn btn-outline" type="button" data-close>Cancel</button>
+      <button class="btn" type="submit">Save changes</button>
     </div>
   </form>
 </dialog>

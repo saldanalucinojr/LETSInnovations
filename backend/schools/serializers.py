@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -9,7 +10,7 @@ from accounts.models import User
 from accounts.serializers import LoginIdField, check_landline, full_name, phone_field, tin_field
 
 from . import selectors
-from .models import School
+from .models import PlanPrice, School
 
 
 class SchoolSerializer(serializers.ModelSerializer):
@@ -18,6 +19,23 @@ class SchoolSerializer(serializers.ModelSerializer):
     class Meta:
         model = School
         fields = ["id", "product", "name", "email", "phone", "tin", "address", "barangay", "city", "province", "plan", "status", "slug", "registration_open", "teacher_registration_open", "enrollment_year", "created_at", "trial_ends_on", "upgrade_requested_at", "unseen", "deleted_at", "erasable_at", "backed_up_at"]
+
+
+def check_plan(plan, product):
+    allowed = School.PLANS[product]
+    if plan not in allowed:
+        raise serializers.ValidationError({"plan": f"Choose {', '.join(allowed[:-1])} or {allowed[-1]}."})
+
+
+class PlanPriceSerializer(serializers.ModelSerializer):
+    price = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal("1"))
+    setup_fee = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal("0"), required=False)
+    features = serializers.ListField(child=serializers.CharField(max_length=120), min_length=1, max_length=20)
+
+    class Meta:
+        model = PlanPrice
+        fields = ["id", "product", "plan", "title", "price", "period", "features", "setup_fee", "recommended"]
+        read_only_fields = ["product", "plan"]
 
 
 class SchoolProfileFields(serializers.Serializer):
@@ -62,7 +80,7 @@ class OwnSchoolUpdateSerializer(SchoolProfileFields):
 
 class SchoolCreateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=150)
-    plan = serializers.ChoiceField(choices=School.Plan.choices)
+    plan = serializers.ChoiceField(choices=[(p, p) for p in School.PLANS[School.Product.SIS]])
     email = serializers.EmailField(max_length=254)
     phone = phone_field()
     # The school admin, added together with the school. Send all of these or none.
@@ -107,6 +125,8 @@ class SchoolUpdateSerializer(SchoolProfileFields):
         if not data:
             raise serializers.ValidationError("Send something to change.")
         school = self.context["school"]
+        if "plan" in data:
+            check_plan(data["plan"], school.product)
         if "trial_ends_on" in data and not (school.product == School.Product.ACCOUNTING and data.get("plan", school.plan) == School.Plan.TRIAL):
             raise serializers.ValidationError({"trial_ends_on": "Only a Trial of the Accounting System has a last day."})
         return data

@@ -14,7 +14,7 @@ from accounts import roles
 from accounts.permissions import IsSuperAdmin
 
 from . import backup, selectors, services
-from .serializers import EraseSerializer, LogoSerializer, OwnPasswordSerializer, RestoredSerializer, SchoolCreateSerializer, SchoolSerializer, SchoolUpdateSerializer
+from .serializers import EraseSerializer, LogoSerializer, OwnPasswordSerializer, PlanPriceSerializer, RestoredSerializer, SchoolCreateSerializer, SchoolSerializer, SchoolUpdateSerializer
 
 
 def _school_or_404(pk, trashed=True):
@@ -84,6 +84,28 @@ class SchoolDetailView(APIView):
         serializer.is_valid(raise_exception=True)
         services.update_school(actor=request.user, school=school, data=dict(serializer.validated_data))
         return Response(SchoolSerializer(school).data)
+
+
+class PlanPricesView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(responses=PlanPriceSerializer(many=True))
+    def get(self, request):
+        return Response(PlanPriceSerializer(selectors.plan_prices(), many=True).data)
+
+
+class PlanPriceView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(request=PlanPriceSerializer(partial=True), responses=PlanPriceSerializer)
+    def patch(self, request, pk):
+        plan_price = selectors.find_plan_price(pk)
+        if plan_price is None:
+            raise NotFound("Plan not found.")
+        serializer = PlanPriceSerializer(plan_price, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        services.update_plan_price(actor=request.user, plan_price=plan_price, data=dict(serializer.validated_data))
+        return Response(PlanPriceSerializer(plan_price).data)
 
 
 class SchoolLogoView(APIView):

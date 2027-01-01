@@ -203,3 +203,29 @@ dialog label { display: grid; gap: .3rem; }
   .platform .bars li { grid-template-columns: minmax(0, 1fr) auto; row-gap: .3rem; }
   .platform .bar-track { grid-row: 2; grid-column: 1 / -1; }
 }
+
+/* Plans and Pricing: the two plans of a system side by side on one sheet, so they compare line by line */
+.prices { margin-bottom: 1rem; }
+.prices > .panel-note { margin: .3rem 0 0; }
+.price-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 1.25rem; border-top: 1px solid var(--line); }
+.price { display: flex; flex-direction: column; min-width: 0; padding: 1.25rem 1.5rem .25rem 0; }
+.price + .price { padding: 1.25rem 0 .25rem 1.5rem; border-left: 1px solid var(--line); }
+.price-head { display: flex; align-items: center; gap: .6rem; min-height: 44px; }
+.price-head h3 { margin: 0; font-size: 1.1rem; font-weight: 600; }
+.price-head .tag { margin: 0; }
+.price-head .btn { margin-left: auto; }
+.price-tag { margin: .35rem 0 0; color: var(--ink-soft); }
+.price-tag strong { color: var(--ink); font-size: clamp(2rem, 1.6rem + 1.2vw, 2.7rem); font-weight: 600; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.price-once { margin: .4rem 0 0; font-weight: 500; }
+.price ul { display: grid; gap: .55rem; margin: 1.1rem 0 1.25rem; padding: 0; list-style: none; }
+.price li { position: relative; padding-left: 1.7rem; }
+.price li::before { content: ""; position: absolute; left: .2rem; top: .3em; width: .4rem; height: .75rem; border: solid var(--ok); border-width: 0 2px 2px 0; transform: rotate(42deg); }
+.price-on { margin: auto 0 0; color: var(--ink-soft); font-size: .92rem; }
+#price-form textarea { width: 100%; min-height: 15rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; line-height: 1.6; resize: vertical; }
+#price-form .tick { display: flex; align-items: center; gap: .6rem; }
+#price-form .tick input { width: auto; min-height: 0; margin: 0; }
+@media (max-width: 760px) {
+  .price-pair { grid-template-columns: minmax(0, 1fr); }
+  .price, .price + .price { padding: 1.25rem 0; border-left: 0; }
+  .price + .price { border-top: 1px solid var(--line); }
+}

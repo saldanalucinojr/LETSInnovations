@@ -15,6 +15,8 @@ import { addRetype, NO_MATCH } from "./password-eye.js";
 
 const ADMIN_ROLE = { SIS: "School admin", Accounting: "Accounting admin" }; // the first user of a client, by the system it registered for
 const SYSTEM = { SIS: "School Information System", Accounting: "Accounting System" };
+const PLANS = { SIS: ["Trial", "Basic", "Standard"], Accounting: ["Trial", "Starter", "Standard"] }; // what a school of each system can be on
+const ALL_PLANS = ["Trial", "Starter", "Basic", "Standard"];
 const ROLES = Object.values(ADMIN_ROLE);
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -35,7 +37,7 @@ const VIEWS = {
   school: { title: "School", sub: "", icon: "school", own: true }, // one school's page, #school/12
   users: { title: "User Management", sub: "Manage users across all schools", icon: "users" },
   billing: { title: "Subscription & Billing", sub: "Plans, payments, renewals and subscription status", icon: "wallet" },
-  plans: { title: "Plans & Pricing", sub: "Create and manage SaaS subscription packages", icon: "tag", soon: "Plans and pricing are not built yet. Today there are two fixed plans, Trial and Standard, and you set a school's plan on School Management.", go: ["schools", "Open School Management"] },
+  plans: { title: "Plans & Pricing", sub: "Prices and what each plan includes", icon: "tag" },
   reports: { title: "Platform Reports", sub: "Schools, users, database and system analytics", icon: "chart" },
   announcements: { title: "Announcements", sub: "Platform-wide notifications and announcements", icon: "bell" },
   roles: { title: "Roles & Permissions", sub: "Manage platform-level access and permissions", icon: "shield" },
@@ -128,13 +130,13 @@ function renderDashboard() {
   statCards($("stats"), [
     { icon: "school", tone: 1, label: "Schools", value: String(sc.length), caption: `${sc.filter((x) => x.status === "Active").length} active, ${sc.filter((x) => x.status === "Suspended").length} suspended` },
     { icon: "users", tone: 2, label: "Users", value: String(us.length), caption: `${active} active across ${plural(sc.length, "client")}` },
-    { icon: "wallet", tone: 3, label: "Standard plan", value: String(sc.filter((x) => x.plan === "Standard").length), caption: `${plural(sc.filter((x) => x.plan === "Trial").length, "client")} on Trial` },
+    { icon: "wallet", tone: 3, label: "Paid plans", value: String(sc.filter((x) => x.plan !== "Trial").length), caption: `${plural(sc.filter((x) => x.plan === "Trial").length, "client")} on Trial` },
     { icon: "clipboard", tone: 4, label: "Applications", value: String(state.requests.length), caption: state.requests.length ? "Waiting for your answer" : "Nothing waiting" },
   ]);
   $("pending-note").hidden = !state.requests.length;
   $("pending-text").textContent = `${plural(state.requests.length, "client")} applied and waiting for approval.`;
   bars($("chart-main"), sc.map((s) => ({ label: s.name, value: usersOf(s.id).length })), (n) => plural(n, "user"));
-  shares($("chart-side"), ["Trial", "Standard"].map((p) => ({ label: p, value: sc.filter((s) => s.plan === p).length })), (n) => plural(n, "client"), { bars: false });
+  shares($("chart-side"), ALL_PLANS.map((p) => ({ label: p, value: sc.filter((s) => s.plan === p).length })), (n) => plural(n, "client"), { bars: false });
   $("activity").replaceChildren(...(state.log.length ? state.log.slice(0, 6).map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, ago(e.t)))) : [el("li", {}, "No activity yet.")]));
 }
 
@@ -306,7 +308,7 @@ function renderBilling() {
   const sc = state.schools;
   const n = (f) => sc.filter(f).length;
   statCards($("bill-stats"), [
-    { icon: "wallet", tone: 3, label: "Standard", value: String(n((s) => s.plan === "Standard")), caption: "Schools on the paid plan" },
+    { icon: "wallet", tone: 3, label: "Paid plans", value: String(n((s) => s.plan !== "Trial")), caption: "Schools on Starter, Basic or Standard" },
     { icon: "clock", tone: 2, label: "Trial", value: String(n((s) => s.plan === "Trial")), caption: "Schools still trying it" },
     { icon: "ban", tone: 4, label: "Suspended", value: String(n((s) => s.status === "Suspended")), caption: "Schools with no access" },
   ]);
@@ -319,6 +321,64 @@ function renderBilling() {
       el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Change plan for ${s.name}`, onclick: () => openPlan(s) }, "Change plan"))))));
   $("bill-empty").hidden = sc.length > 0;
 }
+
+const fillPlans = (select, product) => select.replaceChildren(...PLANS[product].map((p) => el("option", {}, p)));
+fillPlans($("s-plan"), "SIS"); // schools of the Accounting System register themselves
+
+/* ---------- plans and prices ---------- */
+const pesos = (v) => `₱${Number(v).toLocaleString("en-US", { minimumFractionDigits: Number(v) % 1 ? 2 : 0 })}`;
+const TRIAL_NOTE = { Accounting: "New schools start on a free 30-day Trial.", SIS: "New schools start on Trial, which has no last day." };
+async function renderPlans() {
+  let prices;
+  try {
+    prices = await api("GET", "/plans/");
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return location.replace("index.html");
+    $("price-load").textContent = "Could not load the plans. Reload the page to try again.";
+    return;
+  }
+  $("price-load").textContent = "";
+  const on = (product, plan) => plural(state.schools.filter((s) => s.product === product && s.plan === plan).length, "school");
+  $("price-body").replaceChildren(...["Accounting", "SIS"].map((product) => el("section", { class: "panel prices", "aria-labelledby": `price-${product}` },
+    el("h2", { id: `price-${product}` }, SYSTEM[product]),
+    el("p", { class: "panel-note" }, `${TRIAL_NOTE[product]} ${on(product, "Trial")} on it now.`),
+    el("div", { class: "price-pair" }, ...prices.filter((p) => p.product === product).map((p) => el("article", { class: p.recommended ? "price best" : "price" },
+      el("div", { class: "price-head" }, el("h3", {}, p.title), p.recommended ? el("span", { class: "tag new" }, "Recommended") : "",
+        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit plan ${p.title}`, onclick: () => openPrice(p) }, "Edit plan")),
+      el("p", { class: "price-tag" }, el("strong", {}, pesos(p.price)), ` a ${p.period}`),
+      Number(p.setup_fee) ? el("p", { class: "price-once" }, `Plus ${pesos(p.setup_fee)} once for hardware and setup`) : "",
+      el("ul", {}, ...p.features.map((f) => el("li", {}, f))),
+      el("p", { class: "price-on" }, `${on(product, p.plan)} on this plan`)))))));
+}
+
+let priceTarget = null;
+function openPrice(p) {
+  priceTarget = p;
+  const f = $("price-form").elements;
+  for (const k of ["title", "price", "period", "setup_fee"]) f[k].value = k === "price" || k === "setup_fee" ? String(Number(p[k])) : p[k];
+  f.features.value = p.features.join("\n");
+  f.recommended.checked = p.recommended;
+  $("price-title").textContent = `Edit ${p.title}`;
+  $("price-error").textContent = "";
+  $("price-dialog").showModal();
+}
+$("price-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target.elements, err = $("price-error");
+  const amount = (input) => input.value.replace(/[₱,\s]/g, "");
+  const body = { title: f.title.value.trim(), price: amount(f.price), period: f.period.value, setup_fee: amount(f.setup_fee) || "0",
+    recommended: f.recommended.checked, features: f.features.value.split("\n").map((x) => x.trim()).filter(Boolean) };
+  const wrong = (input, text) => { err.textContent = text; input.focus(); };
+  if (!body.title) return wrong(f.title, "Enter the name of the plan.");
+  if (!/^\d{1,8}(\.\d{1,2})?$/.test(body.price) || !Number(body.price)) return wrong(f.price, "Enter the price, like 2500.");
+  if (!/^\d{1,8}(\.\d{1,2})?$/.test(body.setup_fee)) return wrong(f.setup_fee, "Enter the setup payment, like 14000, or 0.");
+  if (!body.features.length) return wrong(f.features, "Write at least one thing the plan includes.");
+  if (body.features.length > 20 || body.features.some((x) => x.length > 120)) return wrong(f.features, "Write up to 20 lines, each up to 120 characters.");
+  err.textContent = "";
+  if (!(await commit(() => api("PATCH", `/plans/${priceTarget.id}/`, body), (m) => { err.textContent = m; }))) return;
+  $("price-dialog").close();
+  toast(`${body.title} saved`);
+});
 
 const ROLE_INFO = [
   ["Super admin", "Adds and approves schools, adds School admins, resets passwords, changes plans and suspends schools. Sees every school.", "Yes"],
@@ -352,11 +412,11 @@ function renderSoon() {
 }
 const RENDERS = {
   dashboard: renderDashboard, schools: renderSchools, school: renderSchool, users: renderUsers, billing: renderBilling, roles: renderRoles, monitoring: renderMonitoring, profile: renderProfile,
-  reports: () => renderReports(arg), plans: renderSoon, announcements: renderAnnouncements, settings: renderSoon,
+  reports: () => renderReports(arg), plans: renderPlans, announcements: renderAnnouncements, settings: renderSoon,
 };
 
 /* ---------- dialogs ---------- */
-["user-dialog", "school-dialog", "plan-dialog", "confirm-dialog", "edit-dialog", "pass-dialog", "restore-dialog"].forEach((id) => lockDialog($(id)));
+["user-dialog", "school-dialog", "plan-dialog", "price-dialog", "confirm-dialog", "edit-dialog", "pass-dialog", "restore-dialog"].forEach((id) => lockDialog($(id)));
 
 function ask(title, text, ok, mark) {
   return new Promise((resolve) => {
@@ -489,6 +549,7 @@ async function removeUser(u) {
 let planTarget = null;
 function openPlan(s) {
   planTarget = s;
+  fillPlans($("p-plan"), s.product);
   $("p-plan").value = s.plan;
   $("plan-error").textContent = "";
   $("plan-title").textContent = `Change plan for ${s.name}`;
@@ -520,6 +581,7 @@ let editTarget = null;
 const showTrialDay = () => { $("e-trial-label").hidden = !(editTarget.product === "Accounting" && editTarget.plan === "Trial" && $("e-plan").value === "Trial"); };
 function openEdit(s) {
   editTarget = s;
+  fillPlans($("e-plan"), s.product);
   for (const [field, id] of Object.entries(EDIT)) $(id).value = s[field] ?? "";
   showTrialDay();
   $("edit-title").textContent = `Edit ${s.name}`;

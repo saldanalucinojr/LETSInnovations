@@ -15,6 +15,8 @@ class School(models.Model):
 
     class Plan(models.TextChoices):
         TRIAL = "Trial"
+        STARTER = "Starter"  # Accounting System only
+        BASIC = "Basic"  # School Information System only
         STANDARD = "Standard"
 
     class Status(models.TextChoices):
@@ -48,6 +50,7 @@ class School(models.Model):
 
     is_demo = models.BooleanField(default=False, db_default=False, editable=False)  # a visitor's sample school: hidden from the super admin, erased after a day
 
+    PLANS = {Product.SIS: (Plan.TRIAL, Plan.BASIC, Plan.STANDARD), Product.ACCOUNTING: (Plan.TRIAL, Plan.STARTER, Plan.STANDARD)}
     TRIAL_DAYS = 30
     TRASH_DAYS = 30
 
@@ -98,3 +101,24 @@ class SchoolLogo(models.Model):
     school = models.OneToOneField(School, on_delete=models.CASCADE, related_name="logo")
     content_type = models.CharField(max_length=20)
     data = models.BinaryField()
+
+
+class PlanPrice(models.Model):
+    """What a paid plan costs and includes. The super admin edits these four rows; they are for billing and lock nothing."""
+
+    class Period(models.TextChoices):
+        MONTH = "month"
+        YEAR = "year"
+
+    product = models.CharField(max_length=20, choices=School.Product.choices, editable=False)
+    plan = models.CharField(max_length=20, choices=School.Plan.choices, editable=False)
+    title = models.CharField(max_length=60)
+    price = models.DecimalField(max_digits=10, decimal_places=2)
+    period = models.CharField(max_length=5, choices=Period.choices)
+    features = models.JSONField(default=list)  # one short line each
+    setup_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)  # paid once, such as for the printer
+    recommended = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["product", "plan"], name="one_price_per_plan")]

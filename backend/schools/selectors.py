@@ -1,4 +1,4 @@
-from .models import School, SchoolLogo
+from .models import PlanPrice, School, SchoolLogo
 
 
 def list_schools():
@@ -16,3 +16,11 @@ def school_name_taken(name, product=School.Product.SIS, exclude_id=None):
 
 def logo_of(school_id):
     return SchoolLogo.objects.filter(school_id=school_id).first()
+
+
+def plan_prices():
+    return PlanPrice.objects.all()
+
+
+def find_plan_price(pk):
+    return PlanPrice.objects.filter(pk=pk).first()

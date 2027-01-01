@@ -120,7 +120,7 @@ const REPORTS = {
       const most = (key) => r.schools.map((s) => ({ name: s.name, value: s[key], href: at(s.id) })).sort((a, b) => b.value - a.value);
       const users = most("users"), color = Object.fromEntries(users.map((s, i) => [s.href, tint(i)])); // a school keeps its color in the next card
       return [
-        ring("Schools by plan", ["Trial", "Standard"].map((p) => ({ name: p, value: r.schools.filter((s) => s.plan === p).length })), { none: "No schools yet." }),
+        ring("Schools by plan", ["Trial", "Starter", "Basic", "Standard"].map((p) => ({ name: p, value: r.schools.filter((s) => s.plan === p).length })), { none: "No schools yet." }),
         ring("Users by school", users, { none: "No users yet." }),
         lines("Students by school", most("students").map((s) => ({ ...s, color: color[s.href] })), { none: "No students yet." }),
       ];
@@ -136,7 +136,7 @@ const REPORTS = {
       { head: "Last backup", cell: (s) => (s.backed_up_at ? date(s.backed_up_at) : "Never") },
     ], r.schools, "No schools yet."),
     note: "Receipts are the ones issued in the chosen dates. Amounts of money are never shown here. Demo schools and schools in the Trash are left out.",
-    summary: (r) => [["Schools", r.schools.length], ["On Trial", r.schools.filter((s) => s.plan === "Trial").length], ["On Standard", r.schools.filter((s) => s.plan === "Standard").length],
+    summary: (r) => [["Schools", r.schools.length], ["On Trial", r.schools.filter((s) => s.plan === "Trial").length], ["On a paid plan", r.schools.filter((s) => s.plan !== "Trial").length],
       ["Suspended", r.schools.filter((s) => s.status === "Suspended").length], ["Users", r.schools.reduce((n, s) => n + s.users, 0)], ["Students", r.schools.reduce((n, s) => n + s.students, 0)]].map(([k, v]) => [k, num(v)]),
     tables: (r) => [{ heading: "Schools", head: ["School", "System", "Plan", "Status", "Users", "Students", "Receipts", "Last activity", "Last backup"], right: [4, 5, 6],
       rows: r.schools.map((s) => [s.name, s.product, planOf(s), s.status, num(s.users), num(s.students), num(s.receipts), s.last_active ? date(s.last_active) : "Never", s.backed_up_at ? date(s.backed_up_at) : "Never"]) }],

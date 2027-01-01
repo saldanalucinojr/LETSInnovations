@@ -150,5 +150,6 @@ SPECTACULAR_SETTINGS = {
         "ApplicationStatusEnum": [("Pending", "Pending"), ("Rejected", "Rejected")],
         "PaymentStatusEnum": [("Posted", "Posted"), ("Voided", "Voided")],
         "GradeLevelEnum": "cashier.models.GRADE_LEVELS",
+        "PlanEnum": "schools.models.School.Plan",
     },
 }
