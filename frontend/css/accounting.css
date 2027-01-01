@@ -330,11 +330,7 @@ html[data-theme="dark"] dialog input[type=date] { color-scheme: dark; }
 .own-bill:last-child { padding-bottom: 0; }
 .own-bill-head { display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; }
 .own-bill h3 { margin: 0; font-size: 1.1rem; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
-.own-strip { display: flex; gap: 3px; height: 26px; margin: .7rem 0 .5rem; }
-.own-strip i { flex: 1 1 0; min-width: 5px; border-radius: 5px; background: var(--in); }
-.own-strip .left { background: none; border: 1.5px dashed var(--ink-soft); }
-.settled .own-strip { height: 10px; }
-.own-sums { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem 1rem; margin: 0; font-variant-numeric: tabular-nums; }
+.own-sums { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem 1rem; margin: .4rem 0 0; font-variant-numeric: tabular-nums; }
 .own-sums span { color: var(--ink-soft); }
 .own-sums strong { font-weight: 600; }
 .own-bill summary { display: list-item; width: fit-content; margin-top: .3rem; padding: .6rem 0; color: var(--blue-dark); font-weight: 500; cursor: pointer; }

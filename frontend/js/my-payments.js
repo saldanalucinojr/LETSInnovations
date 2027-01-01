@@ -20,13 +20,11 @@ function showReceipt(r) {
 
 const titleOf = ({ lines: [first, ...more] }) => first.description + (more.length ? ` and ${count(more.length, "other item")}` : "");
 
-/** One bill as a strip: a block for each payment, as wide as its share, and an open end for what is left. */
+/** One bill: how much is paid, what is left, and what it is for. */
 function bill(i) {
-  const paid = account.receipts.filter((r) => r.invoice_id === i.id && !r.voided).reverse();
-  return el("li", { class: `own-bill${open(i) ? "" : " settled"}` },
+  return el("li", { class: "own-bill" },
     el("div", { class: "own-bill-head" }, el("h3", {}, titleOf(i)), status(i.status)),
     i.status === "Void" ? el("p", { class: "acc-note" }, "The school cancelled this bill. There is nothing to pay.") : [
-      el("div", { class: "own-strip", "aria-hidden": "true" }, paid.map((r) => el("i", { style: `flex-grow:${r.amount}` })), open(i) && el("i", { class: "left", style: `flex-grow:${i.balance}` })),
       el("p", { class: "own-sums" }, el("span", {}, `${money(i.paid)} paid of ${money(i.total)}`),
         open(i) && el("strong", { class: i.status === "Overdue" && "late" }, `${money(i.balance)} left, ${i.status === "Overdue" ? "was due" : "due"} ${day(i.due_date)}`))],
     el("details", {}, el("summary", {}, `What is in bill ${i.number}`),
