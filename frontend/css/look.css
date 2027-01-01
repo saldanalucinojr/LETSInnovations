@@ -137,3 +137,16 @@ html[data-theme] .dlg-actions .btn.save-btn { min-width: 11rem; padding-inline: 
   html[data-theme] { --paper: #fff; --white: #fff; --card: #fff; --ink: #000; --ink-soft: #333; --line: #ccc; background: #fff; }
   body::before { display: none; }
 }
+
+/* ---- Page title: its buttons sit right beside the words, level with them; the description runs underneath ---- */
+:is(.page-head, .acc-head):has(> .head-actions) { display: grid; grid-template-columns: minmax(0, max-content) auto 1fr; align-items: center; gap: 0 1rem; }
+:is(.page-head, .acc-head):has(> .head-actions) > div:first-child { display: contents; }
+:is(.page-head, .acc-head) .signed { grid-area: 1 / 1 / auto / -1; }
+:is(.page-head, .acc-head) h1 { grid-area: 2 / 1; }
+:is(.page-head, .acc-head) > .head-actions { grid-area: 2 / 2; width: auto; flex-wrap: nowrap; }
+:is(.page-head, .acc-head) > .head-actions .btn { flex: none; }
+:is(.page-head, .acc-head) .subtitle { grid-area: 3 / 1 / auto / -1; }
+@media (hover: none) and (max-width: 700px) { /* touch screens show words on these buttons, so they need a row of their own */
+  :is(.page-head, .acc-head) > .head-actions { grid-area: 4 / 1 / auto / -1; flex-wrap: wrap; }
+  :is(.page-head, .acc-head) > .head-actions:has(> :not([hidden])) { margin-top: .8rem; }
+}

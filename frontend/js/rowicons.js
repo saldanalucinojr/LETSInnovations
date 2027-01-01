@@ -92,7 +92,7 @@ tip.className = "ico-tip";
 tip.popover = "manual";
 tip.setAttribute("aria-hidden", "true"); // the button's own words are read already
 document.body.append(tip);
-const TIPPED = ".ico, .acc-tools :is(.theme-toggle, .bell, .acc-icon)"; // and the icons at the top of the Accounting pages
+const TIPPED = ".ico, :is(.topbar, .acc-tools) :is(.theme-toggle, .bell, .acc-icon), .rail-collapse"; // and the icons at the top of every dashboard
 let shownFor = null, held = "";
 function hide() { if (held && shownFor) shownFor.title = held; shownFor = null; held = ""; if (tip.matches(":popover-open")) tip.hidePopover(); }
 function show(button) {
