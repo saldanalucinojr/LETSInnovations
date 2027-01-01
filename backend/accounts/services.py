@@ -164,6 +164,13 @@ def reset_user_password(*, actor, user, password=None):
 SIGNUP_DAYS = 7
 
 
+MAX_SIGNUPS_A_DAY = 200  # for the whole site, so a flood of false sign-ups stops somewhere
+
+
+class SignupsFull(Exception):
+    pass
+
+
 class EmailTaken(Exception):
     pass
 
@@ -196,6 +203,8 @@ def register_client(**data):
     True when they can log in now."""
     from schools.models import School
 
+    if selectors.signups_since(timezone.now() - timedelta(days=1)) >= MAX_SIGNUPS_A_DAY:
+        raise SignupsFull
     signup = request_signup(**data)
     if signup.product != School.Product.ACCOUNTING:
         return False

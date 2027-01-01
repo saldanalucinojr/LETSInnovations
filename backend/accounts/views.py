@@ -314,10 +314,9 @@ class SignupView(APIView):
 
     authentication_classes = []
     permission_classes = [AllowAny]
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "signup"
+    # No limit per address: a school may sign up from a shared connection. MAX_SIGNUPS_A_DAY stops a flood.
 
-    @extend_schema(request=SignupSerializer, responses={201: None, 400: None, 429: None})
+    @extend_schema(request=SignupSerializer, responses={201: None, 400: None, 409: None})
     def post(self, request):
         serializer = SignupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -325,6 +324,8 @@ class SignupView(APIView):
             active = services.register_client(**serializer.validated_data)
         except (services.EmailTaken, services.SchoolTaken):
             return Response({"detail": "That username or school was just taken. Choose another."}, status=status.HTTP_400_BAD_REQUEST)
+        except services.SignupsFull:
+            return Response({"detail": "We cannot take more sign-ups today. Try again tomorrow or contact us."}, status=status.HTTP_409_CONFLICT)
         return Response({"detail": "Account ready." if active else "Request sent.", "active": active}, status=status.HTTP_201_CREATED)
 
 

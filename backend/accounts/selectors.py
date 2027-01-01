@@ -57,6 +57,11 @@ def signup_taken(email):
     return SignupRequest.objects.filter(email__iexact=email.strip()).exists()
 
 
+def signups_since(moment):
+    """Requests that wait, and the schools made since then."""
+    return SignupRequest.objects.filter(created_at__gte=moment).count() + School.objects.filter(created_at__gte=moment, is_demo=False).count()
+
+
 def signup_school_taken(name, product):
     return SignupRequest.objects.filter(school_name__iexact=name.strip(), product=product).exists()
 

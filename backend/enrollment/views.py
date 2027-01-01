@@ -4,7 +4,6 @@ from rest_framework import status
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts.permissions import IsSchoolAdmin, IsStudent
@@ -40,17 +39,14 @@ class EnrollView(APIView):
 
     authentication_classes = []
     permission_classes = [AllowAny]
-    throttle_scope = "enroll"
-
-    def get_throttles(self):
-        return [ScopedRateThrottle()] if self.request.method == "POST" else []
+    # No limit per address: many people register from one school's Wi-Fi. MAX_PENDING stops a flood.
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
     def get(self, request, slug):
         school = selectors.school_by_slug_or_404(slug)
         return Response({"school": school.name, "open": selectors.is_open(school)})
 
-    @extend_schema(request=ApplicationSubmitSerializer, responses={201: None, 400: None, 403: None, 404: None, 429: None})
+    @extend_schema(request=ApplicationSubmitSerializer, responses={201: None, 400: None, 403: None, 404: None})
     def post(self, request, slug):
         school = selectors.school_by_slug_or_404(slug)
         sent = lambda number: Response({"detail": "Registration sent.", "transaction_no": number}, status=status.HTTP_201_CREATED)

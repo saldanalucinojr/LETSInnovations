@@ -32,5 +32,4 @@ export function addCancel(backTo) {
   actions.append(submit, cancel);
 }
 
-export const sendProblem = (x) => (!(x instanceof ApiError) ? "The form was not sent. Check your connection and try again."
-  : x.status === 429 ? "Too many forms were sent from this network. Wait an hour, then try again." : x.message);
+export const sendProblem = (x) => (!(x instanceof ApiError) ? "The form was not sent. Check your connection and try again." : x.message);

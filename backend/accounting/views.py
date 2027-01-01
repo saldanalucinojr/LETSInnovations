@@ -210,10 +210,7 @@ class RegisterView(APIView):
 
     authentication_classes = []
     permission_classes = [AllowAny]
-    throttle_scope = "enroll"
-
-    def get_throttles(self):
-        return [ScopedRateThrottle()] if self.request.method == "POST" else []
+    # No limit per address: many people register from one school's Wi-Fi. MAX_PENDING stops a flood.
 
     @extend_schema(responses=inline_serializer("RegisterSchool", {"school": serializers.CharField(), "open": serializers.BooleanField()}))
     def get(self, request, slug):

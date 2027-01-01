@@ -170,7 +170,7 @@ $("signup-form").addEventListener("submit", async (e) => {
     $("back-to-login").focus();
   } catch (err) {
     say.className = "status";
-    say.textContent = err instanceof ApiError ? (err.status === 429 ? "Too many applications from this device. Try again in an hour." : err.message) : NO_SERVER;
+    say.textContent = err instanceof ApiError ? err.message : NO_SERVER;
   }
 });
 $("back-to-login").addEventListener("click", () => { resetSignup(); showForm("login"); $("email").focus(); });

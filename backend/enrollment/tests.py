@@ -1,7 +1,6 @@
 from datetime import timedelta
 from unittest import mock
 
-from django.core.cache import cache
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -100,9 +99,7 @@ class PublicFormTests(EnrollmentTestCase):
             self.apply()
             self.assertEqual(self.send().status_code, 400)
             self.assertEqual(self.send(self.school_b).status_code, 201)  # one full school does not block another
-        cache.clear()
-        codes = [self.send(consent=False).status_code for _ in range(121)]
-        self.assertEqual((codes[0], codes[-1]), (400, 429))
+        self.assertEqual({self.send(consent=False).status_code for _ in range(130)}, {400})  # one school's Wi-Fi is never cut off
 
 
 class TenantIsolationTests(EnrollmentTestCase):

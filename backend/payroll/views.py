@@ -2,7 +2,6 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serial
 from rest_framework import serializers
 from rest_framework.permissions import SAFE_METHODS, AllowAny
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounting.selectors import get_or_404, staff_of, school_of_link_or_404
@@ -79,10 +78,7 @@ class RegisterEmployeeView(APIView):
 
     authentication_classes = []
     permission_classes = [AllowAny]
-    throttle_scope = "enroll"
-
-    def get_throttles(self):
-        return [ScopedRateThrottle()] if self.request.method == "POST" else []
+    # No limit per address: many people register from one school's Wi-Fi. MAX_PENDING stops a flood.
 
     @extend_schema(responses=inline_serializer("RegisterEmployeeSchool", {"school": serializers.CharField(), "open": serializers.BooleanField()}))
     def get(self, request, slug):

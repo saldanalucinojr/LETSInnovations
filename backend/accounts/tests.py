@@ -504,8 +504,16 @@ class SignupTests(ApiTestCase):
         wrong = self.client.post("/api/v1/auth/login/", {"email": self.body["email"], "password": "not-it-at-all"}, format="json")
         self.assertEqual(wrong.status_code, 401)
 
+    def test_many_schools_may_sign_up_from_one_connection_until_the_daily_cap(self):
+        send = lambda n: self.ask(email=f"head{n}@lakeside.example", school_name=f"Lakeside {n}")
+        self.assertEqual([send(n).status_code for n in range(12)], [201] * 12)
+        with patch("accounts.services.MAX_SIGNUPS_A_DAY", 12):
+            self.assertEqual(send(12).status_code, 409)
+            SignupRequest.objects.update(created_at=timezone.now() - timedelta(days=2))
+            School.objects.update(created_at=timezone.now() - timedelta(days=2))
+            self.assertEqual(send(12).status_code, 201)
+
     def test_bad_applications_are_refused(self):
-        # a few bad fields per request, because the sign-up throttle counts every attempt
         r = self.ask(email="admin@a.example", password="short").json()  # already a user, too short
         self.assertEqual(sorted(r), ["email", "password"])
         r = self.ask(email="no spaces!", school_email="nope", school_phone="call me", school_tin="12-34", school_address="").json()
