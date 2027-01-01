@@ -316,7 +316,7 @@ html[data-theme="dark"] dialog input[type=date] { color-scheme: dark; }
 .head-actions .btn svg { flex: none; }
 
 /* a student's or other payer's own page */
-.own { max-width: 1080px; }
+.own, .acc-top:has(~ .own) { max-width: 1080px; } /* the bar lines up with the page under it */
 .own-head { margin: .5rem 0 1.75rem; }
 .own-head p { margin: .35rem 0 0; }
 .own-head h1 { margin: .9rem 0 0; font-size: clamp(2.1rem, 7.5vw, 3.6rem); font-weight: 700; letter-spacing: -.04em; line-height: 1.05; font-variant-numeric: tabular-nums; }
