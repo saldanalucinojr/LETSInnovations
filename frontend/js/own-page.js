@@ -1,4 +1,5 @@
 // What the pages of a payer and of an employee share: the top bar, the log in check, and the school's name and logo.
+import "./rowicons.js";
 import { api, apiFile } from "./api.js";
 import "./guard.js";
 import "./theme.js";

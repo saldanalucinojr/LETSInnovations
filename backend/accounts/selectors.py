@@ -1,13 +1,13 @@
 import re
 
-from django.db.models import ProtectedError
+from django.db.models import Exists, OuterRef, ProtectedError
 from django.db.models.deletion import Collector
 from django.shortcuts import get_object_or_404
 
 from schools.models import School
 
 from .roles import PRODUCT_ROLES, STAFF_ROLES
-from .models import AuditEvent, EmployeeDetails, SignupRequest, User
+from .models import AuditEvent, EmployeeDetails, SignupRequest, TeacherRegistration, User
 
 
 def school_users():
@@ -109,6 +109,17 @@ def get_user_of_school_or_404(school_id, user_id):
 def employee_of(user):
     """The user's employee details, blank when none were saved. Pass a user already scoped to the caller's school."""
     return EmployeeDetails.objects.filter(user=user).first() or EmployeeDetails(user=user)
+
+
+def teacher_registrations_of(school_id):
+    """Teachers who sent the online form and wait to be added. on_file: someone of the same name already works there."""
+    same_name = User.objects.filter(school_id=OuterRef("school_id"), groups__name__in=STAFF_ROLES, first_name__iexact=OuterRef("first_name"), last_name__iexact=OuterRef("last_name"))
+    return TeacherRegistration.objects.filter(school_id=school_id).annotate(on_file=Exists(same_name))
+
+
+def get_teacher_registration_or_404(school_id, pk):
+    """Another school's registration is a 404, the same as one that does not exist."""
+    return get_object_or_404(teacher_registrations_of(school_id), pk=pk)
 
 
 def recent_events_of_school(school_id, limit=20):

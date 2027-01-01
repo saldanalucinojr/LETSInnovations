@@ -15,9 +15,10 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from insights.models import DailyCount
 from insights.services import count
+from schools.models import School
 
 from . import roles, selectors
-from .models import AuditEvent, EmployeeDetails, SignupRequest, User
+from .models import AuditEvent, EmployeeDetails, SignupRequest, TeacherRegistration, User
 
 
 class InvalidCredentials(Exception):
@@ -316,6 +317,59 @@ def create_user_in_own_school(*, actor, name, email, role, employee=None, **deta
     user, temporary = create_school_user(actor=actor, name=name, email=email, school=actor.school, role=role, **details)
     _save_employee(user, role, employee)
     return user, temporary
+
+
+# ---------- teachers who register themselves ----------
+class RegistrationRefused(Exception):
+    """Its text tells the person why."""
+
+
+def teacher_registration_open(school):
+    return school.teacher_registration_open and school.usable
+
+
+@transaction.atomic
+def submit_teacher_registration(*, school, email, employee, **details):
+    """From the public form. The school is the one in the link."""
+    from enrollment.services import MAX_PENDING, new_transaction_no  # enrollment imports this module
+
+    school = School.objects.select_for_update().get(pk=school.pk)  # one at a time, so the limits below hold
+    waiting = TeacherRegistration.objects.filter(school=school)
+    if not teacher_registration_open(school):
+        raise RegistrationRefused("Teacher registration is closed. Contact the school.")
+    if waiting.count() >= MAX_PENDING:
+        raise RegistrationRefused("The school cannot take more online registrations right now. Contact the school.")
+    if waiting.filter(email=email).exists():
+        raise RegistrationRefused("A registration with this email or username is already waiting. Contact the school to correct it.")
+    number = new_transaction_no()
+    while waiting.filter(number=number).exists():
+        number = new_transaction_no()
+    return TeacherRegistration.objects.create(school=school, number=number, email=email, **details, **employee)
+
+
+def _lock_teacher_registration(actor, pk):
+    registration = TeacherRegistration.objects.select_for_update().filter(school_id=actor.school_id, pk=pk).first()
+    if registration is None:
+        raise RegistrationRefused("Someone else already checked this registration.")
+    return registration
+
+
+@transaction.atomic
+def approve_teacher_registration(*, actor, pk, **data):
+    """data is the registration as the school admin corrected it. Returns (user, temporary_password)."""
+    registration = _lock_teacher_registration(actor, pk)
+    made = create_user_in_own_school(actor=actor, **data)
+    agreed = timezone.localdate(registration.created_at)
+    record_event(actor, f"{data['name']} registered online and agreed to the privacy notice on {agreed}", actor.school)
+    registration.delete()
+    return made
+
+
+@transaction.atomic
+def remove_teacher_registration(*, actor, pk):
+    registration = _lock_teacher_registration(actor, pk)
+    record_event(actor, f"{actor.name} removed the teacher registration of {registration.name}", actor.school)
+    registration.delete()
 
 
 @transaction.atomic

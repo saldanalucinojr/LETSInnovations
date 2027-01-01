@@ -684,6 +684,7 @@ class UrlAccessTests(ApiTestCase):
     """Typing a URL by hand must never get anyone further than their log in allows."""
 
     PUBLIC = {"/api/v1/auth/csrf/", "/api/v1/auth/login/", "/api/v1/auth/refresh/", "/api/v1/auth/logout/", "/api/v1/auth/signup/", "/api/v1/auth/demo/", "/api/v1/enroll/<slug:slug>/",
+              "/api/v1/register-teacher/<slug:slug>/",
               "/api/v1/accounting/register/<slug:slug>/", "/api/v1/accounting/register-employee/<slug:slug>/"}
     METHODS = ("get", "post", "patch", "delete")
 
@@ -798,3 +799,90 @@ class EmployeeDetailsTests(ApiTestCase):
     def test_a_parent_gets_no_employee_record(self):
         uid = self.add(role="Parent", employee={"position": "x"}).json()["id"]
         self.assertFalse(User.objects.filter(pk=uid, employee__isnull=False).exists())
+
+
+class TeacherRegistrationTests(ApiTestCase):
+    url = "/api/v1/school/teacher-registrations/"
+
+    def setUp(self):
+        super().setUp()
+        School.objects.filter(pk=self.school_a.pk).update(teacher_registration_open=True)
+        sign_in_as(self.client, self.admin_a)
+
+    def send(self, school=None, employee=None, **more):
+        body = {"first_name": "Lina", "last_name": "Cruz", "email": "Lina@Cruz.example", "consent": True, **more}
+        body["employee"] = {**EMERGENCY, "birth_date": "1990-05-01", "sss_no": "12-3456789-0", **(employee or {})}
+        return APIClient().post(f"/api/v1/register-teacher/{(school or self.school_a).slug}/", body, format="json")
+
+    def approve(self, pk, client=None, **more):
+        one = self.client.get(f"{self.url}{pk}/").json()
+        body = {k: one.get(k) for k in ("first_name", "last_name", "middle_name", "contact_number", "email", "employee")}
+        return (client or self.client).post(f"{self.url}{pk}/approve/", {**body, "role": "Teacher", **more}, format="json")
+
+    def test_a_teacher_registers_and_the_admin_adds_them_without_typing(self):
+        sent = self.send(role="School admin", password="my-own-password-1")
+        self.assertEqual(sent.status_code, 201, sent.content)
+        self.assertFalse(User.objects.filter(email="lina@cruz.example").exists())
+        [w] = self.client.get(self.url).json()
+        self.assertEqual((w["number"], w["name"], w["on_file"], "employee" in w), (sent.json()["number"], "Cruz, Lina", False, False))
+        made = self.approve(w["id"])
+        self.assertEqual(made.status_code, 201, made.content)
+        user = User.objects.get(email="lina@cruz.example")
+        self.assertEqual((user.school, user.role, user.employee.sss_no, str(user.employee.birth_date)), (self.school_a, "Teacher", "12-3456789-0", "1990-05-01"))
+        self.assertTrue(user.must_change_password and user.check_password(made.json()["temporary_password"]))
+        self.assertEqual(self.client.get(self.url).json(), [])
+        self.assertTrue(AuditEvent.objects.filter(school=self.school_a, text__contains="agreed to the privacy notice").exists())
+
+    def test_a_registration_is_added_once(self):
+        self.send()
+        [w] = self.client.get(self.url).json()
+        body = {"first_name": "Lina", "last_name": "Cruz", "email": "lina2", "role": "Teacher", "employee": {**EMERGENCY}}
+        self.assertEqual([self.client.post(f"{self.url}{w['id']}/approve/", {**body, "email": e}, format="json").status_code for e in ("lina2", "lina3")], [201, 400])
+        self.assertFalse(User.objects.filter(email="lina3").exists())
+
+    def test_a_mistake_keeps_the_registration(self):
+        self.send()
+        [w] = self.client.get(self.url).json()
+        for wrong in ({"email": self.admin_a.email}, {"role": "School admin"}, {"employee": {}}):
+            self.assertEqual(self.approve(w["id"], **wrong).status_code, 400, wrong)
+        self.assertEqual(len(self.client.get(self.url).json()), 1)
+
+    def test_what_the_form_refuses(self):
+        for wrong in ({"consent": False}, {"last_name": ""}, {"email": self.admin_a.email}, {"employee": {"sss_no": "1"}}, {"employee": {"birth_date": None}}, {"employee": {"emergency_phone": ""}}):
+            self.assertEqual(self.send(**wrong).status_code, 400, wrong)
+        self.assertEqual(self.send(website="x").status_code, 201)  # a bot is not told
+        self.assertEqual(self.client.get(self.url).json(), [])
+        self.assertEqual([self.send().status_code, self.send().status_code], [201, 400])  # sent twice
+
+    def test_a_closed_form_takes_nothing_and_only_the_admin_opens_it(self):
+        self.assertEqual(self.send(school=self.school_b).status_code, 400)
+        form = f"/api/v1/register-teacher/{self.school_a.slug}/"
+        self.assertEqual(APIClient().get(form).json(), {"school": "School A", "open": True})
+        r = self.client.patch("/api/v1/school/", {"teacher_registration_open": False}, format="json")
+        self.assertIs(r.json()["teacher_registration_open"], False)
+        self.assertEqual((APIClient().get(form).json()["open"], self.send().status_code), (False, 400))
+        sign_in_as(self.client, make_user("reg@a.example", self.school_a, "Registrar"))
+        self.assertEqual(self.client.patch("/api/v1/school/", {"teacher_registration_open": True}, format="json").status_code, 403)
+        shop = School.objects.create(name="Shop", product=School.Product.ACCOUNTING, teacher_registration_open=True)
+        self.assertEqual(self.send(school=shop).status_code, 404)
+
+    def test_another_school_sees_and_changes_nothing(self):
+        self.send()
+        pk = self.client.get(self.url).json()[0]["id"]
+        other = APIClient()
+        sign_in_as(other, make_user("admin@b.example", self.school_b, "School admin"))
+        self.assertEqual(other.get(self.url).json(), [])
+        self.assertEqual(other.get(f"{self.url}{pk}/").status_code, 404)
+        self.assertEqual((other.delete(f"{self.url}{pk}/").status_code, self.approve(pk, client=other).status_code), (400, 400))
+        self.assertFalse(User.objects.filter(email="lina@cruz.example").exists())
+        sign_in_as(other, make_user("reg@a.example", self.school_a, "Registrar"))
+        self.assertEqual((other.get(self.url).status_code, other.delete(f"{self.url}{pk}/").status_code), (403, 403))
+        self.assertEqual(self.client.delete(f"{self.url}{pk}/").status_code, 204)
+        self.assertEqual(self.client.get(self.url).json(), [])
+
+    def test_a_name_already_on_file_is_marked(self):
+        self.send()
+        pk = self.client.get(self.url).json()[0]["id"]
+        self.approve(pk)
+        self.send(email="lina.again")
+        self.assertIs(self.client.get(self.url).json()[0]["on_file"], True)

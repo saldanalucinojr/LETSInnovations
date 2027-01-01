@@ -56,7 +56,7 @@ const VIEWS = {
 
 let me = null;
 let current = "dashboard";
-let state = { school: null, users: [], log: [], summary: null, latest: [], students: [], payments: [] };
+let state = { school: null, users: [], log: [], summary: null, latest: [], students: [], payments: [], teachers: [] };
 
 const toTime = (iso) => (iso ? Date.parse(iso) : null);
 async function loadCore() {
@@ -70,7 +70,7 @@ const LOADERS = {
   files: () => files.reload(),
   dashboard: async () => { [state.summary, state.latest] = await Promise.all([api("GET", "/school/summary/"), api("GET", "/school/payments/?limit=6"), loadCore()]); },
   students: async () => { [state.students, state.academics] = await Promise.all([api("GET", "/school/students/"), api("GET", "/school/academics/"), loadCore()]); }, // shortcut: whole list, add paging when a school has thousands of students
-  staff: loadCore,
+  staff: async () => { [state.teachers] = await Promise.all([api("GET", "/school/teacher-registrations/"), loadCore()]); },
   academics: async () => { await Promise.all([academics.load(), loadCore()]); },
   finance: async () => { [state.summary, state.payments] = await Promise.all([api("GET", "/school/summary/"), api("GET", "/school/payments/?limit=100")]); },
   enrollment: () => Promise.all([applications.reload(), loadCore()]),
@@ -123,7 +123,7 @@ function renderHead() {
     : v.sub;
   $("add-parent").hidden = current !== "students";
   $("walk-in").hidden = !["students", "enrollment"].includes(current);
-  $("add-employee").hidden = current !== "staff";
+  $("add-employee").hidden = $("teacher-qr").hidden = current !== "staff";
   $("add-announcement").hidden = current !== "announcements";
   document.title = `${v.title} — ${s ? s.name : "School admin"}`;
 }
@@ -153,6 +153,7 @@ function loadFailed(e) {
 /* ---------- sections ---------- */
 const chat = staffChat({ home: "dashboard", onRead: () => refreshBell() });
 const files = makeFiles({ say: (m) => toast(m) });
+let onlyTeachers = false; // whom "See all registrations" in the bell shows
 let refreshBell = () => {}; // set once the signed-in role is known to have the bell
 const applications = makeApplications({
   say: (m) => toast(m),
@@ -249,6 +250,7 @@ function renderParents(visible, filtered, idle) {
 }
 
 function renderStaff() {
+  renderTeachers();
   const q = $("q").value.trim().toLowerCase();
   const role = $("f-role").value;
   const status = $("f-status").value;
@@ -268,6 +270,45 @@ function renderStaff() {
   $("empty-text").textContent = filtered ? "No users match these filters." : "No teachers or staff yet. Use Add employee above to add the first one.";
   $("clear-filters").hidden = !filtered;
 }
+
+/* ---------- teachers who register themselves ---------- */
+function renderTeachers() {
+  $("teacher-wait").hidden = !state.teachers.length;
+  $("teacher-wait-count").textContent = `${state.teachers.length} to check`;
+  $("teacher-rows").replaceChildren(...state.teachers.map((t) => el("tr", {},
+    el("td", {}, el("span", { class: "u-name" }, t.name), el("span", { class: "u-email" }, t.email)),
+    el("td", { "data-label": "Registration no." }, t.number),
+    el("td", { "data-label": "Phone" }, t.contact_number || "None"),
+    el("td", { "data-label": "Sent" }, when(t.created_at)),
+    el("td", { class: "cell-actions" }, el("div", { class: "row-actions" },
+      el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Review ${t.name}`, onclick: () => reviewTeacher(t.id) }, "Review"),
+      el("button", { class: "btn btn-danger btn-sm", type: "button", "aria-label": `Remove the registration of ${t.name}`, onclick: () => removeTeacher(t) }, "Remove"))))));
+}
+async function reviewTeacher(id) {
+  try { await openUserDialog(null, null, await api("GET", `/school/teacher-registrations/${id}/`)); }
+  catch (e) { toast(e instanceof ApiError && e.status === 404 ? "Someone else already checked this registration." : "Could not reach the server. Check your connection and try again."); }
+}
+async function removeTeacher(t) {
+  if (!(await ask(`Remove the registration of ${t.name}?`, `What ${t.name} sent is deleted and no account is made. They can send the form again while it is open.`, "Remove registration"))) return;
+  if (await commit(() => api("DELETE", `/school/teacher-registrations/${t.id}/`), actionFailed)) toast(`Removed the registration of ${t.name}`);
+  refreshBell();
+}
+$("teacher-qr").addEventListener("click", () => {
+  const said = el("p", { class: "panel-note", role: "status" }), say = (text) => { said.textContent = text; }; // the page's own messages are behind this window
+  const draw = () => link.set({ school: state.school.name, slug: state.school.slug, open: state.school.teacher_registration_open });
+  const link = registrationLink({
+    say, page: "register-teacher.html", title: "Teacher registration",
+    opened: "Teachers scan this code or open the link and fill in their own details. Each one then waits on this page until you check and approve it.",
+    closed: "The form is closed. Teachers who scan the code are told to contact your school. Open it to start taking registrations.",
+    onToggle: async (open) => { if (await commit(() => api("PATCH", "/school/", { teacher_registration_open: open }), say)) { draw(); say(`Teacher registration ${open ? "opened" : "closed"}`); } },
+  });
+  draw();
+  const dialog = el("dialog", { class: "qr-window", "aria-label": "Teacher registration", onclose: () => dialog.remove() }, link.root);
+  link.root.append(said, el("div", { class: "dlg-actions" }, el("button", { type: "button", class: "btn btn-outline", "data-close": true }, "Close")));
+  lockDialog(dialog);
+  document.body.append(dialog);
+  dialog.showModal();
+});
 
 function renderFinance() {
   const { today, month } = state.summary;
@@ -377,6 +418,7 @@ async function commit(action, fail) {
 }
 
 let editingId = null;
+let registered = null; // the online registration being checked, if the dialog was opened from one
 let newRole = null; // Parent when adding a parent, or null when the role is picked in the dialog
 const empInputs = [...$("u-employee").querySelectorAll("[data-emp]")];
 const empByName = Object.fromEntries(empInputs.map((i) => [i.dataset.emp, i]));
@@ -388,11 +430,12 @@ function showEmployeeFields() {
   $("user-dialog").classList.toggle("wide", isEmployee(role));
 }
 $("u-role").addEventListener("change", showEmployeeFields);
-async function openUserDialog(user, role = null) {
+async function openUserDialog(user, role = null, registration = null) {
+  registered = registration;
   editingId = user ? user.id : null;
   newRole = user ? null : role;
   // The list leaves out employee details, so fetch them first. Without them, saving could blank what is on file.
-  let employee = {};
+  let employee = registration?.employee ?? {};
   if (user && isEmployee(user.role)) {
     try {
       employee = (await api("GET", `/school/users/${user.id}/`)).employee;
@@ -401,16 +444,18 @@ async function openUserDialog(user, role = null) {
       return;
     }
   }
-  const label = user ? (isEmployee(user.role) ? "Edit employee" : "Edit user") : role === "Parent" ? "Add parent" : "Add employee";
+  const label = registration ? "Check teacher registration" : user ? (isEmployee(user.role) ? "Edit employee" : "Edit user") : role === "Parent" ? "Add parent" : "Add employee";
   $("user-title").textContent = label;
-  $("user-submit").textContent = user ? "Save changes" : label;
+  $("user-submit").textContent = user ? "Save changes" : registration ? "Approve" : label;
+  $("user-from").hidden = !registration;
+  if (registration) $("user-from").textContent = `${registration.on_file ? "Someone with this name already works here. Check before you approve. " : ""}Sent ${when(registration.created_at)}, no. ${registration.number}. They agreed to the privacy notice. When you approve, they get a log in with a temporary password.`;
   // Roles you can pick: any role when editing (School admin only for the school admins themselves), a staff role when adding an employee.
   const choices = user ? ROLES.filter((r) => r !== "School admin" || user.role === "School admin") : STAFF_ROLES;
   $("u-role").replaceChildren(...choices.map((r) => el("option", { value: r }, roleName(r))));
   $("u-role-label").hidden = !!newRole && !user;
-  [$("u-last").value, $("u-first").value, $("u-middle").value] = nameParts(user);
-  $("u-contact").value = user?.contact_number ?? "";
-  $("u-email").value = user ? user.email : "";
+  [$("u-last").value, $("u-first").value, $("u-middle").value] = nameParts(user ?? registration);
+  $("u-contact").value = (user ?? registration)?.contact_number ?? "";
+  $("u-email").value = (user ?? registration)?.email ?? "";
   $("u-role").value = user ? user.role : choices[0];
   $("u-role").disabled = !!user && user.id === me.id; // you cannot change your own role
   empInputs.forEach((i) => { i.value = employee[i.dataset.emp] ?? ""; });
@@ -453,10 +498,11 @@ $("user-form").addEventListener("submit", async (e) => {
   let created;
   const ok = await commit(async () => {
     if (editingId) await api("PATCH", `/school/users/${editingId}/`, body);
-    else created = await api("POST", "/school/users/", body);
+    else created = await api("POST", registered ? `/school/teacher-registrations/${registered.id}/approve/` : "/school/users/", body);
   }, (m) => { err.textContent = m; });
   if (!ok) return;
   $("user-dialog").close();
+  if (registered) refreshBell();
   toast(editingId ? `Saved changes to ${name}` : `Added ${name}`);
   if (created) showCredentials({ title: `Log in details for ${name}`, user: created, password: created.temporary_password });
 });
@@ -544,7 +590,20 @@ addEventListener("hashchange", () => show(location.hash.slice(1)));
     return;
   }
   document.body.hidden = false;
-  refreshBell = startBell({ chat: chat.show, open: (id) => {
+  refreshBell = startBell({ chat: chat.show, word: "registration", load: async () => {
+    const [students, teachers] = await Promise.all([api("GET", "/applications/pending/"), api("GET", "/school/teacher-registrations/")]);
+    const fresh = teachers.map((t) => t.id).join() !== state.teachers.map((t) => t.id).join();
+    state.teachers = teachers;
+    if (fresh && current === "staff") renderTeachers();
+    const latest = [...students.latest, ...teachers.map((t) => ({ id: `t${t.id}`, name: t.name, line: `Teacher, no. ${t.number}`, created_at: t.created_at }))];
+    onlyTeachers = !students.count && teachers.length > 0;
+    return { count: students.count + teachers.length, latest: latest.sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 5) };
+  }, open: (id) => {
+    if (id ? String(id).startsWith("t") : onlyTeachers) {
+      location.hash = "staff";
+      if (id) reviewTeacher(id.slice(1));
+      return;
+    }
     if (location.hash === "#enrollment") applications.reload().catch(() => {}); // no hashchange to do it
     else location.hash = "enrollment";
     if (id) applications.review(id);

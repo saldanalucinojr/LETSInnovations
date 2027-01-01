@@ -70,6 +70,15 @@ def set_registration_open(*, actor, school, is_open):
 
 
 @transaction.atomic
+def set_teacher_registration_open(*, actor, school, is_open):
+    if school.teacher_registration_open != is_open:
+        school.teacher_registration_open = is_open
+        school.save(update_fields=["teacher_registration_open"])
+        account_services.record_event(actor, f"Teacher registration was {'opened' if is_open else 'closed'} at {school.name}", school)
+    return school
+
+
+@transaction.atomic
 def set_enrollment_year(*, actor, school, year):
     if school.enrollment_year != year:
         school.enrollment_year = year

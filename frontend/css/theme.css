@@ -117,8 +117,6 @@ tbody tr:hover { background: var(--card); }
   min-height: 0; padding: .3rem .5rem; border: 0; border-radius: 6px; background: none; color: var(--ink); font-size: .95rem;
 }
 .row-actions .btn:hover:not(:disabled) { background: var(--card); color: var(--navy); text-decoration: underline; }
-.row-actions .btn[aria-label^="Remove"], .row-actions .btn[aria-label^="Void"], .row-actions .btn[aria-label^="Deny"] { color: var(--bad); }
-.row-actions .btn[aria-label^="Approve"] { color: var(--ok); }
 .btn-outline { border-color: var(--navy); color: var(--navy); }
 .btn-outline:hover { background: var(--navy); }
 .empty { background: var(--card); border-radius: 16px; }

@@ -39,6 +39,7 @@ class School(models.Model):
     slug = models.SlugField(max_length=80, unique=True, editable=False)  # names the school in its registration link; never changes, so printed links keep working
     registration_open = models.BooleanField(default=False)  # the public student registration form
     employee_registration_open = models.BooleanField(default=False, db_default=False)  # the public employee form of the Accounting System
+    teacher_registration_open = models.BooleanField(default=False, db_default=False)  # the public teacher form of the School Information System
     # The school year registration is for, such as 2027-2028. Blank means the current school year.
     enrollment_year = models.CharField(max_length=9, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)

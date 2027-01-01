@@ -10,7 +10,7 @@ from schools import selectors as school_selectors
 from schools.models import School
 
 from . import selectors, services
-from .models import AuditEvent, EmployeeDetails, SignupRequest, User
+from .models import AuditEvent, EmployeeDetails, SignupRequest, TeacherRegistration, User
 from .roles import CASHIER, PRODUCT_ADMIN, REGISTRAR, SCHOOL_ADMIN, TEACHER
 
 EMPLOYEE_ROLES = [TEACHER, REGISTRAR, CASHIER]  # the staff a school admin adds
@@ -284,6 +284,58 @@ class EmployeeSerializer(serializers.ModelSerializer):
         return value
 
 
+def require_personal_details(given):
+    """What a new employee must have, whoever types it."""
+    if not all(given.get(f) for f in ("birth_date", "sex", "civil_status", "address", "barangay", "city", "province")):
+        raise serializers.ValidationError({"employee": "Fill in the personal details: birth date, sex, civil status and home address."})
+    if not all(given.get(f) for f in ("emergency_name", "emergency_relationship", "emergency_phone")):
+        raise serializers.ValidationError({"employee": "Enter the emergency contact: person, relationship and phone."})
+
+
+class TeacherSubmitSerializer(NamePartsFields):
+    """What the public form sends. It asks for no role and no password: the school admin adds the teacher."""
+
+    name = None
+    first_name = serializers.CharField(max_length=70)
+    last_name = serializers.CharField(max_length=70)
+    email = LoginIdField()
+    employee = EmployeeSerializer()
+    consent = serializers.BooleanField()
+
+    def validate_email(self, value):
+        if selectors.email_taken(value):
+            raise serializers.ValidationError("That email or username is already taken. Use a different one.")
+        return value
+
+    def validate_consent(self, value):
+        if not value:
+            raise serializers.ValidationError("Agree to the privacy notice to send the form.")
+        return value
+
+    def validate(self, attrs):
+        attrs.pop("consent")
+        compose_name(attrs, creating=True)
+        require_personal_details(attrs["employee"])
+        return attrs
+
+
+class TeacherRegistrationSerializer(serializers.ModelSerializer):
+    """One in the list. It leaves out the employee details: they hold government ID numbers."""
+
+    on_file = serializers.BooleanField(read_only=True, help_text="Someone of the same name already works there.")
+
+    class Meta:
+        model = TeacherRegistration
+        fields = ["id", "number", "name", "first_name", "middle_name", "last_name", "contact_number", "email", "created_at", "on_file"]
+
+
+class TeacherRegistrationDetailSerializer(TeacherRegistrationSerializer):
+    employee = EmployeeSerializer(source="*", read_only=True)
+
+    class Meta(TeacherRegistrationSerializer.Meta):
+        fields = [*TeacherRegistrationSerializer.Meta.fields, "employee"]
+
+
 class OwnSchoolUserWriteSerializer(NamePartsFields):
     """No school field on purpose: a school admin can only ever act inside their own school."""
 
@@ -296,11 +348,7 @@ class OwnSchoolUserWriteSerializer(NamePartsFields):
     def validate(self, attrs):
         compose_name(attrs, creating=self.context.get("creating"))
         if self.context.get("creating") and attrs.get("role") in EMPLOYEE_ROLES:
-            given = attrs.get("employee") or {}
-            if not all(given.get(f) for f in ("birth_date", "sex", "civil_status", "address", "barangay", "city", "province")):
-                raise serializers.ValidationError({"employee": "Fill in the personal details: birth date, sex, civil status and home address."})
-            if not all(given.get(f) for f in ("emergency_name", "emergency_relationship", "emergency_phone")):
-                raise serializers.ValidationError({"employee": "Enter the emergency contact: person, relationship and phone."})
+            require_personal_details(attrs.get("employee") or {})
         return attrs
 
     def validate_email(self, value):

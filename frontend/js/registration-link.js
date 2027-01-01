@@ -44,6 +44,7 @@ export function registrationLink({
   closed = `The form is closed. People who scan the code or open the link are told to contact your school.${onToggle ? "" : " Your school admin can open it in Enrollment."}`,
 }) {
   let now = null;
+  const heading = `or-h${title && `-${title.toLowerCase().replaceAll(" ", "-")}`}`; // one page may have two of these
   const state = el("span", { class: "panel-note" }), text = el("p"), code = el("div", { class: "reg-qr" });
   const input = el("input", { readonly: true, "aria-label": "Your school's registration link" });
   const copy = el("button", { class: "btn btn-outline", type: "button", onclick: async () => {
@@ -58,7 +59,7 @@ export function registrationLink({
   const thisYear = new Date().getFullYear();
   const year = onYear && el("select", { onchange: () => onYear(year.value) }, el("option", { value: "" }, "The current school year"),
     ...Array.from({ length: 5 }, (_, i) => `${thisYear - 1 + i}-${thisYear + i}`).map((y) => el("option", { value: y }, y)));
-  const root = el("section", { class: "panel", "aria-labelledby": "or-h" }, el("div", { class: "panel-head" }, el("h2", { id: "or-h" }, title || "Online registration"), state),
+  const root = el("section", { class: "panel", "aria-labelledby": heading }, el("div", { class: "panel-head" }, el("h2", { id: heading }, title || "Online registration"), state),
     el("div", { class: "reg-share" }, code, el("div", {}, text, el("div", { class: "reg-link" }, input, copy, download, toggle || ""),
       year ? el("label", { class: "reg-year" }, "Registration is for school year", year) : "",
       year ? el("p", { class: "panel-note" }, "A student approved for this year cannot register again until you change it.") : "")));

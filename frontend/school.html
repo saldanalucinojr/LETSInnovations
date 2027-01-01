@@ -70,6 +70,7 @@
       <div class="head-actions">
         <a class="btn" id="walk-in" href="enroll.html?walkin=school" hidden>Register a walk-in</a>
         <button class="btn btn-outline" type="button" id="add-parent" hidden>Add parent</button>
+        <button class="btn btn-outline" type="button" id="teacher-qr" hidden>Teacher registration QR code</button>
         <button class="btn" type="button" id="add-employee" hidden>Add employee</button>
         <button class="btn" type="button" id="add-announcement" hidden>New announcement</button>
       </div>
@@ -135,7 +136,7 @@
       </div>
       <div id="ac-main">
         <section class="panel" aria-labelledby="acs-h">
-          <div class="panel-head"><h2 id="acs-h">Sections</h2><div class="panel-actions"><span class="panel-note" id="ac-sections-note"></span><button class="btn" type="button" id="add-section">Add section</button></div></div>
+          <div class="panel-head"><h2 id="acs-h">Sections</h2><div class="panel-actions"><span class="panel-note" id="ac-sections-note"></span><button class="btn btn-outline" type="button" data-hides="sections">Hide sections</button><button class="btn" type="button" id="add-section">Add section</button></div></div>
           <div class="pick-bar" id="ac-sec-bar"></div>
           <div class="table-wrap">
             <table class="single">
@@ -147,7 +148,7 @@
           </div>
         </section>
         <section class="panel" aria-labelledby="acj-h">
-          <div class="panel-head"><h2 id="acj-h">Subjects</h2><div class="panel-actions"><span class="panel-note" id="ac-subjects-note"></span><button class="btn" type="button" id="add-subject">Add subject</button></div></div>
+          <div class="panel-head"><h2 id="acj-h">Subjects</h2><div class="panel-actions"><span class="panel-note" id="ac-subjects-note"></span><button class="btn btn-outline" type="button" data-hides="subjects">Hide subjects</button><button class="btn" type="button" id="add-subject">Add subject</button></div></div>
           <div class="pick-bar" id="ac-subj-bar"></div>
           <div class="table-wrap">
             <table class="single">
@@ -159,7 +160,7 @@
           </div>
         </section>
         <section class="panel" aria-labelledby="actt-h">
-          <div class="panel-head"><h2 id="actt-h">Master timetable</h2><button class="btn" type="button" id="ac-add-period">Add period</button></div>
+          <div class="panel-head"><h2 id="actt-h">Master timetable</h2><div class="panel-actions"><button class="btn btn-outline" type="button" data-hides="timetable">Hide timetable</button><button class="btn" type="button" id="ac-add-period">Add period</button></div></div>
           <div class="tt-bar">
             <label>Show <select id="ac-tt-filter"></select></label>
             <p class="panel-note" id="ac-tt-note"></p>
@@ -171,6 +172,16 @@
     </section>
 
     <section class="view" id="view-staff" hidden aria-label="Teachers and staff">
+      <section class="panel" id="teacher-wait" aria-labelledby="teacher-wait-h" hidden>
+        <div class="panel-head"><h2 id="teacher-wait-h">Teachers who registered online</h2><span class="panel-note" id="teacher-wait-count"></span></div>
+        <div class="table-wrap">
+          <table class="single">
+            <caption class="sr">Teacher registrations to check</caption>
+            <thead><tr><th scope="col">Teacher</th><th scope="col">Registration no.</th><th scope="col">Phone</th><th scope="col">Sent</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+            <tbody id="teacher-rows"></tbody>
+          </table>
+        </div>
+      </section>
       <form class="toolbar" id="filters" role="search" aria-label="Filter users">
         <label class="search">Search users
           <input id="q" type="search" placeholder="Name or email" autocomplete="off">
@@ -377,6 +388,7 @@
 <dialog id="user-dialog" class="staff" aria-labelledby="user-title">
   <form id="user-form" novalidate>
     <h2 id="user-title">Add user</h2>
+    <p class="read-note" id="user-from" hidden></p>
     <div class="st-names">
       <label>Last name <input id="u-last" required autocomplete="off" maxlength="70"></label>
       <label>First name <input id="u-first" required autocomplete="off" maxlength="70"></label>

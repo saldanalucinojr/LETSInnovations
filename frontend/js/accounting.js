@@ -2,6 +2,7 @@
 // The server decides what each role may read or change. Hiding a page or a button here is only for clarity.
 import { api, apiFile } from "./api.js";
 import "./guard.js";
+import "./rowicons.js";
 import { homeFor } from "./home.js";
 import { today } from "./time.js";
 import { area, icon, withIcon } from "./charts.js";
@@ -30,20 +31,9 @@ const call = (method, path, body) => api(method, `/accounting/${path}`, body);
 const cents = (v) => Math.round(Number(v) * 100);
 const month = (iso, style = "short") => new Date(`${iso}T00:00`).toLocaleDateString("en-US", { month: style });
 const link = (label, onclick, name, bad) => el("button", { type: "button", class: `link${bad ? " bad" : ""}`, onclick, "aria-label": name && `${label} ${name}` }, label);
-/** The same, drawn as an icon with the words as its tooltip. */
-const iconLink = (drawing, ...args) => { const b = link(...args); b.classList.add("ico"); b.dataset.tip = args[0]; b.replaceChildren(icon(drawing, 20)); return b; };
+/** The same, with its own drawing. rowicons.js makes them icons. */
+const iconLink = (drawing, ...args) => { const b = link(...args); b.dataset.draw = drawing; return b; };
 const button = (label, onclick, cls = "btn btn-coral") => el("button", { type: "button", class: cls, onclick }, label);
-// The buttons beside a page's title are drawn as large icons, with their words as the tooltip.
-const HEAD_ICONS = { "Registration QR code": "qr", "Upload students": "upload", "Add student or other payer": "userplus", "Add employee": "userplus", "Add supply": "plus", "New invoice": "receipt", "New expense": "plus", "Take a payment": "cash", "New payroll": "plus", "All payrolls": "back", "Approve payroll": "check" };
-function headIcon(b) {
-  const label = b.textContent, drawing = HEAD_ICONS[label];
-  if (!drawing) return b; // a button with no drawing keeps its words
-  b.classList.add("head-ico");
-  b.dataset.tip = label;
-  b.setAttribute("aria-label", label);
-  b.replaceChildren(icon(drawing, 28));
-  return b;
-}
 const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 const mark = (name) => { const s = icon(name, 24); s.classList.add("acc-mark"); return s; };
 const has = (text, ...fields) => fields.some((f) => String(f ?? "").toLowerCase().includes(text.trim().toLowerCase()));
@@ -301,7 +291,7 @@ async function showQr({ path, page, title, opened, start }) {
     closed: `The form is closed. People who scan the code are sent to your office.${me.role === ADMIN ? ` Open it to start taking ${start}.` : " Your accounting admin can open it."}`,
   });
   try { panel.set(await call("GET", path)); } catch (err) { return toast(problem(err)); }
-  const dialog = el("dialog", { class: "wide", "aria-labelledby": "or-h", onclose: () => { dialog.remove(); route(); } }, panel.root);
+  const dialog = el("dialog", { class: "wide", "aria-label": title ?? "Online registration", onclose: () => { dialog.remove(); route(); } }, panel.root);
   panel.root.append(said, el("div", { class: "dlg-actions" }, el("button", { type: "button", class: "btn btn-outline", "data-close": true }, "Close")));
   lockDialog(dialog);
   document.body.append(dialog);
@@ -780,7 +770,7 @@ async function route() {
     if (mine !== asked) return; // the user has moved on
     refreshPage = page.refresh;
     $("subtitle").textContent = page.subtitle;
-    $("actions").replaceChildren(...page.actions.map(headIcon));
+    $("actions").replaceChildren(...page.actions);
     $("view").replaceChildren(...[page.body].flat(Infinity).filter(Boolean));
   } catch (err) {
     if (err.status === 401) return location.replace("index.html");

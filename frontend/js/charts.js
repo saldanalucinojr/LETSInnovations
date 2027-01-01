@@ -57,11 +57,25 @@ const PATHS = {
   up: "M6 16L18 6m0 0h-7m7 0v7",
   down: "M6 6l12 10m0 0h-7m7 0v-7",
   download: "M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14",
+  minus: "M5 12h14",
+  eye: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 15a3 3 0 100-6 3 3 0 000 6z",
+  fold: "M5 15.5l7-7 7 7",
+  unfold: "M5 8.5l7 7 7-7",
+  print: "M7 9V3h10v6M7 17H4v-7a1 1 0 011-1h14a1 1 0 011 1v7h-3M7 14h10v7H7v-7z",
+  copy: "M9 9h11v11H9V9zM5 15H4V4h11v1",
+  send: "M4 4l17 8-17 8 3-8-3-8zm3 8h7",
+  horn: "M4 10v4h3l9 5V5L7 10H4zm3 4l1.5 6H11l-1-4.5M19 9.5a4 4 0 010 5",
+  walk: "M13 6a2 2 0 100-4 2 2 0 000 4zm-1 3l-4 2-1 4m5-6l-1 6 3 2 1 5m-4-7l-1.5 3L7 21m5-12l3 3 3 1",
   star: "M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.7-5 2.7 1.1-5.5L4 9.7 9.6 9z",
   ring: "M12 3a9 9 0 109 9h-4.5A4.5 4.5 0 1112 7.5V3zM15.5 3.7a9 9 0 014.8 4.8",
 };
 export function icon(name, size = 22) {
   return svg("svg", { viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, svg("path", { d: PATHS[name] }));
+}
+
+/** The same drawing as a CSS mask, which takes the colour of what it is on. */
+export function iconUrl(name) {
+  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="${NS}" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${PATHS[name]}"/></svg>`)}")`;
 }
 
 /** A button that keeps its words and gets an icon in front of them. */

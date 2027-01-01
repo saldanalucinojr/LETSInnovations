@@ -3,7 +3,7 @@ import { hold } from "./busy.js";
 import { API_BASE } from "./config.js";
 
 // Checked on a timer by the bell and the chat, so no button waits for them.
-const BACKGROUND = ["/applications/pending/", "/notices/", "/school-notices/", "/chat/messages/", "/chat/unread/", "/auth/me/?beat", "/users/?live", "/school/users/?live", "/school/students/?live", "/portal/registrar/students/?live", "/portal/registrar/staff/?live", "/platform-reports/database/health/"];
+const BACKGROUND = ["/applications/pending/", "/school/teacher-registrations/", "/notices/", "/school-notices/", "/chat/messages/", "/chat/unread/", "/auth/me/?beat", "/users/?live", "/school/users/?live", "/school/students/?live", "/portal/registrar/students/?live", "/portal/registrar/staff/?live", "/platform-reports/database/health/"];
 
 export class ApiError extends Error {
   constructor(status, body) {

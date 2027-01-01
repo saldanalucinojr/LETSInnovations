@@ -1,10 +1,12 @@
+from functools import partial
+
 from django.conf import settings
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
-from drf_spectacular.utils import OpenApiResponse, extend_schema
+from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from django.core.exceptions import ValidationError as DjangoValidationError
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -12,6 +14,8 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 
 from . import selectors, services
+from enrollment.selectors import school_by_slug_or_404
+from enrollment.services import new_transaction_no
 from schools import selectors as school_selectors, services as school_services
 from schools.serializers import OwnSchoolUpdateSerializer, SchoolSerializer
 
@@ -22,6 +26,9 @@ from .serializers import (
     StaffPresenceSerializer,
     AuditEventSerializer,
     EmployeeSerializer,
+    TeacherRegistrationDetailSerializer,
+    TeacherRegistrationSerializer,
+    TeacherSubmitSerializer,
     LoginSerializer,
     MeSerializer,
     OwnSchoolUserWriteSerializer,
@@ -207,17 +214,19 @@ class OwnSchoolView(APIView):
             school_services.set_enrollment_year(actor=request.user, school=school, year=data["enrollment_year"])
         if "registration_open" in data:
             school_services.set_registration_open(actor=request.user, school=school, is_open=data["registration_open"])
+        if "teacher_registration_open" in data:
+            school_services.set_teacher_registration_open(actor=request.user, school=school, is_open=data["teacher_registration_open"])
         return Response(SchoolSerializer(school).data)
 
 
-def _add_to_own_school(request, incoming):
+def _add_to_own_school(request, incoming, create=services.create_user_in_own_school):
     """Create a user in the caller's school and, for a parent, link their children."""
     serializer = OwnSchoolUserWriteSerializer(data=incoming, context={"creating": True})
     serializer.is_valid(raise_exception=True)
     data = dict(serializer.validated_data)
     children = data.pop("students", [])
     data.pop("status", None)  # a new user always starts Invited
-    user, temporary = services.create_user_in_own_school(actor=request.user, **data)
+    user, temporary = create(actor=request.user, **data)
     if children and data["role"] == "Parent":
         from cashier import services as cashier_services
 
@@ -298,6 +307,72 @@ class OwnSchoolUserPasswordView(APIView):
         if user.pk == request.user.pk:
             return Response({"detail": "Change your own password from your profile."}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"temporary_password": services.reset_user_password(actor=request.user, user=user)})
+
+
+# ---------- teachers who register themselves ----------
+class RegisterTeacherView(APIView):
+    """A school's public form: a teacher types their own details once. The school is the one in the link."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    # No limit per address: many people register from one school's Wi-Fi. MAX_PENDING stops a flood.
+
+    @extend_schema(responses=inline_serializer("RegisterTeacherSchool", {"school": serializers.CharField(), "open": serializers.BooleanField()}))
+    def get(self, request, slug):
+        school = school_by_slug_or_404(slug)
+        return Response({"school": school.name, "open": services.teacher_registration_open(school)})
+
+    @extend_schema(request=TeacherSubmitSerializer, responses={201: inline_serializer("RegisterTeacherSent", {"number": serializers.CharField()})})
+    def post(self, request, slug):
+        school = school_by_slug_or_404(slug)
+        if hasattr(request.data, "get") and request.data.get("website"):
+            return Response({"number": new_transaction_no()}, status=status.HTTP_201_CREATED)  # a hidden box only a bot fills in; nothing is saved and it is not told
+        serializer = TeacherSubmitSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            registration = services.submit_teacher_registration(school=school, **serializer.validated_data)
+        except services.RegistrationRefused as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"number": registration.number}, status=status.HTTP_201_CREATED)
+
+
+class TeacherRegistrationListView(APIView):
+    """Also polled by the notification bell."""
+
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(responses=TeacherRegistrationSerializer(many=True))
+    def get(self, request):
+        return Response(TeacherRegistrationSerializer(selectors.teacher_registrations_of(request.user.school_id), many=True).data)
+
+
+class TeacherRegistrationDetailView(APIView):
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(responses=TeacherRegistrationDetailSerializer)
+    def get(self, request, pk):
+        return Response(TeacherRegistrationDetailSerializer(selectors.get_teacher_registration_or_404(request.user.school_id, pk)).data)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, pk):
+        try:
+            services.remove_teacher_registration(actor=request.user, pk=pk)
+        except services.RegistrationRefused as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class TeacherRegistrationApproveView(APIView):
+    """Adds the teacher, with the details as the school admin corrected them, and returns their log in once."""
+
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(request=OwnSchoolUserWriteSerializer, responses={201: SchoolUserSerializer})
+    def post(self, request, pk):
+        try:
+            return _add_to_own_school(request, request.data, create=partial(services.approve_teacher_registration, pk=pk))
+        except services.RegistrationRefused as e:
+            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class OwnSchoolActivityView(APIView):

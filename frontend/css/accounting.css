@@ -229,15 +229,6 @@ html[data-theme="dark"] .acc-filters input[type=date] { color-scheme: dark; }
 .link { min-height: 36px; padding: 0 .6rem; border: 0; border-radius: 8px; background: none; color: var(--blue-dark); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .link:hover { background: color-mix(in srgb, var(--in) 14%, transparent); }
 .link.bad { color: var(--bad); }
-/* row actions drawn as icons; a touch screen has no hover, so there the words stay under the icon */
-.link.ico { position: relative; display: inline-grid; place-items: center; min-width: 40px; min-height: 40px; padding: 0; text-decoration: none; }
-.link.ico::after { content: attr(data-tip); font-size: .8rem; font-weight: 500; line-height: 1.2; white-space: nowrap; }
-@media (hover: hover) {
-  .link.ico::after { position: absolute; z-index: 5; right: 0; bottom: calc(100% + 4px); padding: .35rem .6rem; border-radius: 6px; background: #17342b; color: #fff; box-shadow: 0 0 0 1px rgba(255, 255, 255, .18); pointer-events: none; visibility: hidden; }
-  .link.ico:hover::after, .link.ico:focus-visible::after { visibility: visible; }
-}
-@media (hover: none) { .link.ico { min-height: 48px; gap: .2rem; padding: .3rem .45rem; } }
-@media (hover: hover) and (max-width: 760px) { .link.ico::after { right: auto; left: 0; } }
 
 .st { display: inline-block; padding: .1rem .65rem; border-radius: 999px; font-size: .82rem; font-weight: 600; white-space: nowrap; background: #e3e8e6; color: #34433f; }
 .st-paid, .st-posted { background: #bdebd3; color: #0a4a2d; }
@@ -330,13 +321,6 @@ html[data-theme="dark"] dialog input[type=date] { color-scheme: dark; }
 .acc-warn { padding: .7rem .9rem; border: 1px solid var(--gold); border-radius: 10px; }
 .form-error.acc-warn { color: inherit; } /* a warning the user can pass, not a mistake */
 .head-actions .btn svg { flex: none; }
-.head-actions .btn.head-ico { position: relative; display: inline-grid; place-items: center; flex: none; width: 60px; height: 56px; padding: 0; border-radius: 16px; }
-.head-ico::after { content: attr(data-tip); font-size: .8rem; font-weight: 500; line-height: 1.2; white-space: nowrap; }
-@media (hover: hover) {
-  .head-ico::after { position: absolute; z-index: 30; right: 0; top: calc(100% + 6px); padding: .35rem .6rem; border-radius: 6px; background: #17342b; color: #fff; box-shadow: 0 0 0 1px rgba(255, 255, 255, .18); pointer-events: none; visibility: hidden; }
-  .head-ico:hover::after, .head-ico:focus-visible::after { visibility: visible; }
-}
-@media (hover: none) { .head-actions .btn.head-ico { width: auto; min-width: 60px; height: auto; min-height: 64px; gap: .2rem; padding: .4rem .6rem; } } /* no hover to ask with: the words stay under the icon */
 
 /* a student's or other payer's own page */
 .own { max-width: 1080px; }

@@ -92,6 +92,38 @@ html[data-theme] .pw-health[data-level="Best"] i { background: var(--level); }
   .rail-mini .nav-item { position: relative; }
 }
 
+/* Buttons drawn as icons (js/rowicons.js). --tone is the colour of what the button does; the drawing is a mask, so it takes the ink. */
+html[data-theme] { --t-add: #0c7a50; --t-edit: #1f5fd0; --t-go: #0b6f78; --t-key: #955800; --t-hold: #b0480f; --t-bad: #b3261e; --t-file: #6a3fd0; --t-plain: #4a5b60; --on-tone: #fff; }
+html[data-theme="dark"] { --t-add: #4ade9b; --t-edit: #86b6ff; --t-go: #46dccb; --t-key: #ffcb5c; --t-hold: #ffa562; --t-bad: #ff8f86; --t-file: #bda4ff; --t-plain: #b9c9c6; --on-tone: #08110f; }
+[data-tone="add"] { --tone: var(--t-add); } [data-tone="edit"] { --tone: var(--t-edit); } [data-tone="go"] { --tone: var(--t-go); } [data-tone="key"] { --tone: var(--t-key); }
+[data-tone="hold"] { --tone: var(--t-hold); } [data-tone="bad"] { --tone: var(--t-bad); } [data-tone="file"] { --tone: var(--t-file); } [data-tone="plain"] { --tone: var(--t-plain); }
+
+html[data-theme] .ico[data-tone]:not([hidden]) {
+  position: relative; display: inline-grid; place-items: center; place-content: center; flex: none; justify-self: start; width: 28px; min-width: 0; height: 28px; min-height: 0; padding: 0; gap: 0;
+  border: 1.5px solid var(--tone); border-radius: 8px; background: var(--tone); color: var(--on-tone); font-size: 0; line-height: 0; text-decoration: none; cursor: pointer;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 25%, transparent); transition: transform .14s, box-shadow .14s, background .14s;
+}
+html[data-theme] .ico.btn-sm[data-tone]:not([hidden]) { width: 24px; height: 24px; border-radius: 7px; }
+/* the quieter ones, and every one in a table row: a tint of the same colour */
+html[data-theme] :is(.btn-outline, .link, .row-actions .btn).ico[data-tone]:not([hidden]) { background: color-mix(in srgb, var(--tone) 15%, transparent); border-color: color-mix(in srgb, var(--tone) 60%, transparent); color: var(--tone); box-shadow: none; }
+html[data-theme] .row-actions .ico[data-tone]:not([hidden]) { width: 24px; height: 24px; border-radius: 7px; }
+html[data-theme] .ico[data-tone]:not([hidden], :disabled):is(:hover, :focus-visible) { background: var(--tone); border-color: var(--tone); color: var(--on-tone); transform: translateY(-1px); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 30%, transparent); }
+html[data-theme] .ico[data-tone]:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+html[data-theme] .ico[data-tone]:disabled { opacity: .4; cursor: not-allowed; box-shadow: none; }
+.ico > :is(svg, .mark) { display: none; }
+.ico[data-tone]:not(.is-spinning)::before, .ico-words:not(:has(> svg), .is-spinning)::before { content: ""; flex: none; width: 16px; height: 16px; background: currentColor; -webkit-mask: var(--draw) center / contain no-repeat; mask: var(--draw) center / contain no-repeat; }
+.ico.btn-sm::before, .row-actions .ico::before { width: 14px; height: 14px; }
+.ico.is-spinning[data-tone]::before { width: 14px; height: 14px; margin: 0; }
+.ico[data-count]::after { content: attr(data-count); position: absolute; top: -9px; right: -9px; min-width: 16px; padding: 0 4px; border-radius: 999px; background: var(--ink); color: var(--paper); font-size: .7rem; font-weight: 700; line-height: 16px; text-align: center; }
+.ico-words:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; }
+.ico-words:not(:has(> svg), .is-spinning)::before { width: 20px; height: 20px; }
+.ico-tip { position: fixed; inset: auto; margin: 0; max-width: min(20rem, calc(100vw - 16px)); padding: .4rem .75rem; border: 1.5px solid var(--tone); border-radius: 9px; background: #10231f; color: #fff; font-size: .92rem; font-weight: 600; line-height: 1.3; pointer-events: none; box-shadow: 0 10px 24px -10px rgba(0, 0, 0, .6); }
+@media (hover: none) { /* no tooltip to ask for: the words sit under the icon */
+  html[data-theme] .ico[data-tone][data-tone]:not([hidden]) { width: auto; min-width: 48px; height: auto; min-height: 44px; padding: .3rem .5rem; gap: .2rem; font-size: .75rem; font-weight: 600; line-height: 1.15; text-align: center; white-space: nowrap; }
+}
+@media (prefers-reduced-motion: reduce) { html[data-theme] .ico[data-tone] { transition: none; } html[data-theme] .ico[data-tone]:not([hidden], :disabled):is(:hover, :focus-visible) { transform: none; } }
+@media (forced-colors: active) { .ico::before, .ico-words::before { forced-color-adjust: none; background: ButtonText; } }
+
 /* paper is white with black ink, whatever the screen theme */
 @media print {
   html[data-theme] { --paper: #fff; --white: #fff; --card: #fff; --ink: #000; --ink-soft: #333; --line: #ccc; background: #fff; }

@@ -371,6 +371,18 @@ export function makeAcademics(h) {
     if ($("ac-sub-dialog").open) renderSectionSubjects();
   }
 
+  // Hide or show what is under a heading. This device remembers it.
+  for (const b of document.querySelectorAll("[data-hides]")) {
+    const key = `lets-hidden-${b.dataset.hides}`;
+    const draw = () => {
+      const off = localStorage.getItem(key) === "1";
+      b.closest(".panel").classList.toggle("is-hidden", off);
+      b.textContent = `${off ? "Show" : "Hide"} ${b.dataset.hides}`;
+    };
+    b.addEventListener("click", () => { if (localStorage.getItem(key)) localStorage.removeItem(key); else localStorage.setItem(key, "1"); draw(); });
+    draw();
+  }
+
   $("ac-year").addEventListener("change", () => { yearId = Number($("ac-year").value); problems.sections = ""; render(); });
   $("ac-empty-add").addEventListener("click", addYear);
   $("ac-add-period").addEventListener("click", () => periodForm(null));

@@ -17,13 +17,14 @@ class SchoolSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = School
-        fields = ["id", "product", "name", "email", "phone", "tin", "address", "barangay", "city", "province", "plan", "status", "slug", "registration_open", "enrollment_year", "created_at", "trial_ends_on", "upgrade_requested_at", "unseen", "deleted_at", "erasable_at", "backed_up_at"]
+        fields = ["id", "product", "name", "email", "phone", "tin", "address", "barangay", "city", "province", "plan", "status", "slug", "registration_open", "teacher_registration_open", "enrollment_year", "created_at", "trial_ends_on", "upgrade_requested_at", "unseen", "deleted_at", "erasable_at", "backed_up_at"]
 
 
 class OwnSchoolUpdateSerializer(serializers.Serializer):
     """The only things a school admin may change about the school."""
 
     registration_open = serializers.BooleanField(required=False)
+    teacher_registration_open = serializers.BooleanField(required=False)
     enrollment_year = serializers.CharField(max_length=9, required=False, allow_blank=True)
 
     def validate_enrollment_year(self, value):
@@ -33,7 +34,7 @@ class OwnSchoolUpdateSerializer(serializers.Serializer):
 
     def validate(self, data):
         if not data:
-            raise serializers.ValidationError("Send registration_open or enrollment_year to change.")
+            raise serializers.ValidationError("Send registration_open, teacher_registration_open or enrollment_year to change.")
         return data
 
 

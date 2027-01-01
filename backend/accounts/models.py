@@ -81,9 +81,8 @@ class User(AbstractBaseUser, PermissionsMixin):
         return self.email
 
 
-class EmployeeDetails(models.Model):
-    """What a Philippine employer keeps about a staff member. All optional; only the school admin of the same school reads it.
-    It belongs to the school through its user."""
+class StaffInformation(models.Model):
+    """What a Philippine employer keeps about a staff member. All optional; only the school admin of the same school reads it."""
 
     class Sex(models.TextChoices):
         MALE = "Male"
@@ -101,7 +100,6 @@ class EmployeeDetails(models.Model):
         CONTRACTUAL = "Contractual"
         PART_TIME = "Part-time"
 
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="employee")
     birth_date = models.DateField(null=True, blank=True)
     sex = models.CharField(max_length=10, choices=Sex.choices, blank=True, default="")
     civil_status = models.CharField(max_length=20, choices=CivilStatus.choices, blank=True, default="")
@@ -122,6 +120,34 @@ class EmployeeDetails(models.Model):
     emergency_name = models.CharField(max_length=150, blank=True, default="")
     emergency_relationship = models.CharField(max_length=40, blank=True, default="")
     emergency_phone = models.CharField(max_length=40, blank=True, default="")
+
+    class Meta:
+        abstract = True
+
+
+class EmployeeDetails(StaffInformation):
+    """It belongs to the school through its user."""
+
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="employee")
+
+
+class TeacherRegistration(StaffInformation):
+    """What a teacher sent from the school's online form. Not a User, so it cannot log in. The school admin adds the teacher
+    from it or removes it; it is then deleted."""
+
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
+    number = models.CharField(max_length=6, editable=False)  # six random digits the teacher tells the school
+    name = models.CharField(max_length=150)
+    first_name = models.CharField(max_length=70)
+    middle_name = models.CharField(max_length=70, blank=True, default="")
+    last_name = models.CharField(max_length=70)
+    contact_number = models.CharField(max_length=40, blank=True, default="")
+    email = models.CharField(max_length=254)  # the log in name they want, lower-case
+    created_at = models.DateTimeField(auto_now_add=True)  # also when they agreed to the privacy notice
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [models.UniqueConstraint(fields=["school", "number"], name="unique_teacher_registration_number")]
 
 
 class SignupRequest(models.Model):

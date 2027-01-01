@@ -39,6 +39,7 @@ FILE_BATCH = 1  # up to 5 MB each, and the database driver needs several times t
 TABLES = [
     ("accounts.User", "school", "Users"),
     ("accounts.EmployeeDetails", "user__school", "Staff details"),
+    ("accounts.TeacherRegistration", "school", "Teacher registrations"),
     ("schools.SchoolLogo", "school", None),
     ("academics.SchoolYear", "school", "School years"),
     ("academics.Section", "school", "Sections"),
