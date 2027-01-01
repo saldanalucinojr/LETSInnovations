@@ -16,7 +16,7 @@ const RULES = [
   [/^close /i, "lock", "hold"],
   [/^(suspend|end now)/i, "pause", "hold"],
   [/^take out/i, "minus", "hold"],
-  [/^reset password/i, "key", "key"],
+  [/^(reset|give) password/i, "key", "key"],
   [/^change password/i, "key", "key"],
   [/^change plan/i, "tag", "key"],
   [/^(request standard|get yours)/i, "star", "key"],

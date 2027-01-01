@@ -214,3 +214,52 @@ class StudentDetailsSerializer(serializers.ModelSerializer):
         model = StudentDetails
         fields = SHARED_FIELDS
         read_only_fields = fields
+
+
+class UploadedStudentSerializer(serializers.Serializer):
+    """One line of the student list a school uploads."""
+
+    lrn = serializers.RegexField(LRN, allow_blank=True, default="", error_messages={"invalid": "The LRN needs 12 digits."})
+    last_name = serializers.CharField(max_length=70)
+    first_name = serializers.CharField(max_length=70)
+    middle_name = serializers.CharField(max_length=70, allow_blank=True, default="")
+    name_extension = serializers.CharField(max_length=10, allow_blank=True, default="")
+    grade = serializers.ChoiceField(choices=GRADE_LEVELS, error_messages={"invalid_choice": "Write K-1, K-2, or Grade 1 to Grade 12."})
+    section = serializers.CharField(max_length=60, allow_blank=True, default="")
+    birth_date = serializers.DateField(input_formats=["iso-8601", "%m/%d/%Y"], allow_null=True, default=None,
+                                       error_messages={"invalid": "Write it as year-month-day, like 2018-03-04."})
+    sex = serializers.ChoiceField(choices=EnrollmentInfo.Sex.choices, allow_blank=True, default="", error_messages={"invalid_choice": "Write Male or Female."})
+    guardian_name = serializers.CharField(max_length=150, allow_blank=True, default="")
+    guardian_phone = phone_field()
+    address = serializers.CharField(max_length=300, allow_blank=True, default="")
+
+    validate_birth_date = InfoFields.validate_birth_date
+
+    def validate(self, data):
+        data["name"] = full_name(data["first_name"], data["middle_name"], data["last_name"])
+        if not data["lrn"] and data["grade"] not in NO_LRN_GRADES:
+            raise serializers.ValidationError({"lrn": "Enter it. Only K-1 and K-2 may leave it empty."})
+        return data
+
+
+class StudentUploadSerializer(serializers.Serializer):
+    students = serializers.ListField(child=serializers.DictField(), min_length=1, max_length=2000,
+                                     error_messages={"max_length": "Upload up to 2,000 students at a time.", "min_length": "The list has no students."})
+    save = serializers.BooleanField(default=False, help_text="false only checks the list and saves nothing.")
+    consent = serializers.BooleanField(default=False, help_text="The school has permission from the students or their parents. Needed to save.")
+
+    def validate(self, data):
+        if data["save"] and not data["consent"]:
+            raise serializers.ValidationError({"consent": "Tick the box to confirm that the school has permission to upload these details."})
+        return data
+
+
+class StudentUploadResultSerializer(serializers.Serializer):
+    added = serializers.IntegerField()
+    on_file = serializers.ListField(child=serializers.IntegerField(), help_text="Positions, counted from 0, of the students already in the system. They are skipped.")
+    new_sections = serializers.ListField(child=serializers.CharField())
+
+
+class GivenPasswordSerializer(serializers.Serializer):
+    login = serializers.CharField()
+    password = serializers.CharField(help_text="Shown this once. It cannot be read again.")

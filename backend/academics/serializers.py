@@ -72,9 +72,10 @@ class YearWriteSerializer(serializers.Serializer):
         value = f"{start}-{end}"
         years, editing = selectors.years_of(self.context["school_id"]), self.context.get("exclude_id")
         # An older year already on file can still be saved under its own name; only a new or renamed one must not be past.
-        this_year = timezone.localdate().year
-        if start < this_year and not years.filter(pk=editing, name=value).exists():
-            raise serializers.ValidationError(f"The school year cannot start before {this_year}.")
+        today = timezone.localdate()
+        earliest = today.year - (today.month < 8)  # until July the year that started last year still runs, for a school that joins in the middle of it
+        if start < earliest and not years.filter(pk=editing, name=value).exists():
+            raise serializers.ValidationError(f"The school year cannot start before {earliest}.")
         clash = years.filter(name__iexact=value).exclude(pk=editing)
         if clash.exists():
             raise serializers.ValidationError("This school year already exists.")

@@ -51,6 +51,13 @@ class YearTests(AcademicsTestCase):
         self.assertEqual(self.client.patch(url, {"name": "2025-2026"}, format="json").status_code, 200)
         self.assertEqual(self.client.patch(url, {"name": "2026-2027"}, format="json").status_code, 400)
 
+    def test_a_school_that_joins_in_the_middle_adds_the_year_that_still_runs(self):
+        self.today.return_value = date(2027, 8, 1)
+        self.assertIn("name", self.post("years/", {"name": "2026-2027"}).json())
+        self.today.return_value = date(2027, 7, 31)
+        self.assertEqual(self.post("years/", {"name": "2025-2026"}).status_code, 400)
+        self.assertEqual(self.post("years/", {"name": "2026-2027"}).status_code, 201)
+
     def test_school_year_must_be_two_years_in_a_row(self):
         for bad in ("2026", "2026-2028", "2027-2026", "1999-2000", "SY 2026-2027", "abcd-efgh"):
             self.assertIn("name", self.post("years/", {"name": bad}).json(), bad)

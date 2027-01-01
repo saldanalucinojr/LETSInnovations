@@ -150,3 +150,19 @@ html[data-theme] .dlg-actions .btn.save-btn { min-width: 11rem; padding-inline: 
   :is(.page-head, .acc-head) > .head-actions { grid-area: 4 / 1 / auto / -1; flex-wrap: wrap; }
   :is(.page-head, .acc-head) > .head-actions:has(> :not([hidden])) { margin-top: .8rem; }
 }
+
+/* uploading a student list */
+.import-steps { margin: 0; padding-left: 1.3rem; display: grid; gap: .2rem; }
+.import-steps .link { padding: 0; min-height: 0; }
+.import-rows { max-height: min(34vh, 300px); overflow: auto; margin-top: .5rem; border: 1px solid var(--line); border-radius: 12px; padding: 0 .8rem; }
+.import-wrong { padding: .6rem .8rem .6rem 2rem; color: var(--bad); }
+.import-result { min-width: 0; }
+.import-result:empty { display: none; }
+.import-get { padding: 0; border: 0; background: none; color: var(--blue-dark); font: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.import-list { list-style: none; }
+.import-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.import-list li:last-child { border-bottom: 0; }
+.import-list small { display: block; color: var(--ink-soft); }
+.import-new, .import-skip { flex: none; }
+.import-new { color: var(--ok); font-weight: 600; }
+.import-skip { color: var(--ink-soft); }

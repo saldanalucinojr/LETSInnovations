@@ -151,12 +151,6 @@ dialog .thermal { font-weight: 400; }
 .school-form input { width: 100%; }
 .logo-now { display: grid; place-items: center; min-height: 160px; padding: 1rem; border: 1px dashed var(--line); border-radius: 14px; }
 .logo-now img { max-width: 100%; max-height: 160px; object-fit: contain; }
-.import-steps { margin: 0; padding-left: 1.3rem; display: grid; gap: .2rem; }
-.import-steps .link { padding: 0; min-height: 0; }
-.import-rows { max-height: min(34vh, 300px); overflow: auto; margin-top: .5rem; border: 1px solid var(--line); border-radius: 12px; padding: 0 .8rem; }
-.import-wrong { padding: .6rem .8rem .6rem 2rem; color: var(--bad); }
-.import-result { min-width: 0; }
-.import-result:empty { display: none; }
 
 /* filters and tabs */
 .acc-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-bottom: 1rem; align-items: end; }

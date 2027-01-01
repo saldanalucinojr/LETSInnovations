@@ -1,12 +1,19 @@
+import re
 import secrets
+import unicodedata
 from datetime import timedelta
 
 from django.contrib.auth.hashers import make_password
+from django.contrib.auth.models import Group
 from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.utils import timezone
 
-from accounts.services import record_event
+from academics.selectors import years_of
+from academics.services import create_section
+from accounts import roles, selectors as account_selectors
+from accounts.models import User
+from accounts.services import record_event, reset_user_password
 from cashier import services as cashier_services
 from cashier.models import Student
 from schools.models import School
@@ -176,3 +183,112 @@ def save_details(*, student, data):
         data = {**data, "transferred_from": old.previous_school or "another school"}
     details, _ = StudentDetails.objects.update_or_create(student=student, defaults=data)
     return details
+
+
+class ListRefused(Exception):
+    """problems: [(position in the list, counted from 0; what is wrong with it)]."""
+
+    def __init__(self, problems):
+        self.problems = problems
+
+
+class NoOpenYear(Exception):
+    """The school has no current school year, or it is closed."""
+
+
+def _plain(text):
+    """Small letters and digits only: "Dela Cruz" is delacruz, "Niña" is nina."""
+    return re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower())
+
+
+def _usernames(school, rows):
+    """lastname.firstname for each row, with a number when it is taken: santos.maria, santos.maria2."""
+    ending = f".demo-{school.pk}" if school.is_demo else ""  # a visitor of a demo never takes the name of a real person
+    bases = [f"{_plain(r['last_name']) or 'student'}.{_plain(r['first_name']) or 'student'}"[:36 - len(ending)] for r in rows]
+    names, used, waiting, n = [None] * len(rows), set(), range(len(rows)), 1
+    while waiting:
+        tries = {i: f"{bases[i]}{n if n > 1 else ''}{ending}" for i in waiting}
+        used |= account_selectors.logins_taken(set(tries.values()))
+        for i, name in tries.items():
+            if name not in used:
+                names[i] = name
+                used.add(name)
+        waiting, n = [i for i in waiting if names[i] is None], n + 1
+    return names
+
+
+@transaction.atomic
+def import_students(*, actor, rows, save):
+    """Add the students of an uploaded list to the current school year, with a log in but no password. All or nothing, and with save
+    off only a check. A student already on file is skipped and never changed: found by LRN, or by name and grade level when
+    the list or the record has no LRN."""
+    school = School.objects.select_for_update().get(pk=actor.school_id)  # no one can take the same LRN meanwhile
+    year = years_of(school.pk).filter(is_current=True, is_closed=False).first()
+    if year is None:
+        raise NoOpenYear
+    person = lambda name, grade: (" ".join(name.lower().split()), grade)
+    lrns, numbers, people, no_lrn = set(), set(), set(), set()
+    for number, name, grade, lrn in Student.objects.filter(school=school).values_list("student_no", "name", "grade", "details__lrn"):
+        numbers.add(number)
+        people.add(person(name, grade))
+        if known := {n for n in (lrn, number) if re.fullmatch(r"[0-9]{12}", n or "")}:
+            lrns |= known
+        else:
+            no_lrn.add(person(name, grade))
+
+    listed, problems, on_file, new = set(), [], [], []
+    for n, row in enumerate(rows):
+        who = person(row["name"], row["grade"])
+        key = row["lrn"] or who
+        if key in listed:
+            problems.append((n, f"{row['lrn'] or row['name']} is in the list twice."))
+        listed.add(key)
+        if row["lrn"] in lrns or who in (no_lrn if row["lrn"] else people):
+            on_file.append(n)
+        else:
+            new.append(row)
+    if problems:
+        raise ListRefused(problems)
+
+    sections = {(s.grade_level, s.name.lower()): s for s in year.sections.all()}
+    missing = {}
+    for row in new:
+        key = (row["grade"], row["section"].lower())
+        if row["section"] and key not in sections:
+            missing.setdefault(key, row["section"])
+    result = {"added": len(new), "on_file": on_file, "new_sections": [f"{grade} {name}" for (grade, _), name in missing.items()]}
+    if not save:
+        return result
+
+    for (grade, key), name in missing.items():
+        sections[grade, key] = create_section(actor=actor, school_year=year, grade_level=grade, name=name)
+    names = ("name", "first_name", "middle_name", "last_name")
+    users = User.objects.bulk_create([User(email=login, password=make_password(None), school=school, status=User.Status.INVITED, **{k: row[k] for k in names})
+                                      for login, row in zip(_usernames(school, new), new)], batch_size=500)
+    role, in_role = Group.objects.get(name=roles.STUDENT), User.groups.through
+    in_role.objects.bulk_create([in_role(user=user, group=role) for user in users], batch_size=500)
+    numbers |= set(Application.objects.filter(school=school).values_list("transaction_no", flat=True))
+    students, details, now = [], [], timezone.now()
+    for user, row in zip(users, new):
+        while (number := new_transaction_no()) in numbers:
+            pass
+        numbers.add(number)
+        student = Student(school=school, user=user, student_no=row["lrn"] or number, grade=row["grade"], section=sections.get((row["grade"], row["section"].lower())),
+                          guardian_name=row["guardian_name"], guardian_phone=row.get("guardian_phone", ""), **{k: row[k] for k in names})
+        students.append(student)
+        # Already enrolled this school year, so their own page offers the next one and not this one.
+        details.append(StudentDetails(student=student, kind=StudentDetails.Kind.OLD, enrolled_at=now, enrolled_year=year.name, enrolled_grade=row["grade"],
+                                      enrolled_transaction_no=number, **{k: row[k] for k in ("lrn", "name_extension", "birth_date", "sex", "address")}))
+    Student.objects.bulk_create(students, batch_size=500)
+    StudentDetails.objects.bulk_create(details, batch_size=500)
+    record_event(actor, f"{actor.name} uploaded a student list: {len(new)} added, {len(on_file)} already in the system. "
+                        "They confirmed that the school has permission from the students or their parents.", school)
+    return result
+
+
+def give_student_password(*, actor, student):
+    """A new password such as santos-4821, returned once. The old one and every open session stop working."""
+    last = _plain(student.last_name or student.name.split(",")[0]) or "student"
+    password = f"{last}-{secrets.randbelow(10000):04}"
+    reset_user_password(actor=actor, user=student.user, password=password)
+    return password

@@ -1,10 +1,9 @@
 // Upload a student list: a CSV file is read in the browser, shown, then saved by the server, all of it or nothing.
-import { GRADES } from "./grades.js";
+import { readStudents } from "./student-csv.js";
 import { downloadTemplate } from "./export.js";
 import { lockDialog } from "./dialogs.js";
 import { hasLrn } from "./accounting-till.js";
 
-// field: [heading in the template, other headings we understand]. Headings are compared by their letters only.
 const COLUMNS = {
   lrn: ["LRN", "learnerreferencenumber"],
   last_name: ["Last name", "surname", "familyname"],
@@ -16,51 +15,6 @@ const COLUMNS = {
   phone: ["Guardian's phone", "guardianphone", "phone", "contactnumber"],
 };
 const NEEDED = ["lrn", "last_name", "first_name", "grade"];
-const letters = (s) => s.toLowerCase().replace(/[^a-z]/g, "");
-
-/** The rows of a CSV text: [{line, cells}]. Handles quoted cells, and commas, semicolons or tabs between them. */
-export function parseCsv(text) {
-  const head = text.slice(0, text.search(/[\r\n]|$/)), comma = [",", ";", "\t"].sort((a, b) => head.split(b).length - head.split(a).length)[0];
-  const rows = [];
-  let cells = [], cell = "", quoted = false, line = 1, from = 1;
-  const endRow = () => { cells.push(cell.trim()); if (cells.some(Boolean)) rows.push({ line: from, cells }); cells = []; cell = ""; };
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === "\n") line++;
-    if (quoted) { if (c !== '"') cell += c; else if (text[i + 1] === '"') { cell += c; i++; } else quoted = false; }
-    else if (c === '"' && !cell.trim()) { quoted = true; cell = ""; }
-    else if (c === comma) { cells.push(cell.trim()); cell = ""; }
-    else if (c === "\n") { endRow(); from = line; }
-    else if (c !== "\r") cell += c;
-  }
-  endRow();
-  return rows;
-}
-
-/** "7", "grade 7" and "G7" are Grade 7; "Kinder 1" is K-1. Anything else is left for the server to refuse. */
-export function gradeOf(text) {
-  const t = text.toLowerCase().replace(/[^a-z0-9]/g, ""), n = t.match(/^(?:grade|g)?0*(\d+)$/), k = t.match(/^(?:k|kinder|kindergarten)([12])$/);
-  const grade = k ? `K-${k[1]}` : n ? `Grade ${n[1]}` : text;
-  return GRADES.includes(grade) ? grade : text;
-}
-
-/** The students in a file, each with its line. Throws an Error that says what to do when the file cannot be used. */
-export function readStudents(bytes) {
-  if (bytes[0] === 0x50 && bytes[1] === 0x4b) throw new Error("This is an Excel file. In Excel, choose File, Save As, and the type CSV UTF-8. Then upload that file.");
-  let text;
-  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { text = new TextDecoder("windows-1252").decode(bytes); } // Excel's plain "CSV" type
-  const [head, ...rows] = parseCsv(text);
-  const at = {};
-  for (const [field, names] of Object.entries(COLUMNS)) at[field] = head ? head.cells.findIndex((h) => names.some((n) => letters(n) === letters(h))) : -1;
-  const missing = NEEDED.filter((f) => at[f] < 0).map((f) => COLUMNS[f][0]);
-  if (missing.length) throw new Error(`The first line has no column named ${missing.join(", ")}. Use the template so the names match.`);
-  if (!rows.length) throw new Error("The file has no students under its first line.");
-  return rows.map(({ line, cells }) => {
-    const row = Object.fromEntries(Object.keys(COLUMNS).map((f) => [f, cells[at[f]] ?? ""]));
-    if (/^\d[.,]\d*e\+?\d+$/i.test(row.lrn)) throw new Error(`Line ${line}: Excel shortened the LRN to ${row.lrn}. Format the LRN column as Text, type the LRN again, then save the file as CSV.`);
-    return { ...row, line, lrn: row.lrn.replace(/[\s-]/g, ""), grade: gradeOf(row.grade) };
-  });
-}
 
 /** kit: helpers of accounting.js. people: everyone on file, to show who is new. */
 export function uploadForm({ el, call, table, button, link, count, problem, done }, people) {
@@ -75,7 +29,7 @@ export function uploadForm({ el, call, table, button, link, count, problem, done
   file.addEventListener("change", async () => {
     rows = []; error.textContent = ""; result.replaceChildren(); save.disabled = true;
     if (!file.files[0]) return;
-    try { rows = readStudents(new Uint8Array(await file.files[0].arrayBuffer())); } catch (e) { error.textContent = e.message; return; }
+    try { rows = readStudents(new Uint8Array(await file.files[0].arrayBuffer()), COLUMNS, NEEDED); } catch (e) { error.textContent = e.message; return; }
     const known = rows.filter(onFile).length;
     result.replaceChildren(el("p", {}, el("strong", {}, count(rows.length, "student")), ` in this file: ${rows.length - known} new, ${known} to update.`),
       el("div", { class: "import-rows", tabindex: "0", role: "region", "aria-label": "Students in this file" }, table([["Line", (r) => String(r.line)], ["LRN", (r) => r.lrn || "None"], ["Name", fullName], ["Grade and section", (r) => [r.grade, r.section].filter(Boolean).join(", ")], ["Result", what]], rows, "")));

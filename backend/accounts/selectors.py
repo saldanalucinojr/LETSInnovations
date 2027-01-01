@@ -3,6 +3,7 @@ import re
 from django.apps import apps
 from django.db.models import Exists, OuterRef, ProtectedError
 from django.db.models.deletion import Collector
+from django.db.models.functions import Lower
 from django.shortcuts import get_object_or_404
 
 from schools.models import School
@@ -53,6 +54,15 @@ def email_taken(email, exclude_id=None, registration=None):
         if rows.exists():
             return True
     return False
+
+
+def logins_taken(names):
+    """Which of these names, all in small letters, are taken: email_taken for a whole list at once."""
+    taken = set(User.objects.filter(email__in=names).values_list("email", flat=True))
+    for label, field, waiting in WAITING:
+        rows = apps.get_model(label).objects.annotate(wanted=Lower(field)).filter(wanted__in=names, **waiting)
+        taken.update(rows.values_list("wanted", flat=True))
+    return taken
 
 
 def free_login(name):

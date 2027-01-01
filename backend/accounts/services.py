@@ -143,11 +143,12 @@ def create_school_user(*, actor, name, email, school, role, password="", passwor
 
 @transaction.atomic
 def reset_user_password(*, actor, user, password):
-    """Give a school user the new password the admin typed, and end their sessions."""
+    """Give a school user a new password, and end their sessions."""
+    first = not user.has_usable_password()  # an uploaded student has none until they ask for it
     user.set_password(password)
     user.save(update_fields=["password"])
     revoke_all_sessions(user)
-    record_event(actor, f"The password for {user.name} was reset at {user.school.name}", user.school)
+    record_event(actor, f"The password for {user.name} was {'given' if first else 'reset'} at {user.school.name}", user.school)
 
 
 SIGNUP_DAYS = 7

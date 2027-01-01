@@ -10,7 +10,7 @@ import { inOrder } from "./names.js";
 import { childPicker } from "./kids.js";
 import { staffChat } from "./chat.js";
 import { makeFiles } from "./files.js";
-import { TOO_SHORT } from "./credentials.js";
+import { studentPassword, TOO_SHORT } from "./credentials.js";
 import { addPasswordEye } from "./password-eye.js";
 import { makeApplications } from "./applications.js";
 import { openDetails } from "./student-details.js";
@@ -110,9 +110,12 @@ function studentsView() {
       el("td", { "data-label": "Type" }, s.student_type || "Not set", s.transferred_from ? el("span", { class: "u-email" }, `Transferee from ${s.transferred_from}`) : ""),
       el("td", { "data-label": "Grade" }, s.grade || "None", s.grade ? el("span", { class: s.section_name ? "u-email" : "u-email no-section" }, s.section_name || "No section yet") : ""),
       el("td", { "data-label": "Guardian" }, s.guardian_name ? `${s.guardian_name}${s.guardian_phone ? `, ${s.guardian_phone}` : ""}` : "None"),
+      el("td", { "data-label": "Log in" }, s.login || "None", s.login && !s.has_password ? el("span", { class: "u-email no-section" }, "No password yet") : ""),
       el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
       el("td", { "data-label": "Online status" }, ...presence(s)),
-      el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => editStudent(s) }, "Edit"))))));
+      el("td", { class: "cell-actions" }, el("div", { class: "row-actions" }, el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => editStudent(s) }, "Edit"),
+        el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: !s.login, title: s.login ? null : "This student has no log in", "aria-label": `${s.has_password || !s.login ? "Reset password for" : "Give password to"} ${s.name}`,
+          onclick: () => studentPassword(s, async () => { students = await api("GET", "/portal/registrar/students/"); redraw(); }) }, s.has_password || !s.login ? "Reset password" : "Give password"))))));
     empty.hidden = rows.length > 0;
     empty.firstChild.textContent = idle ? (students.length ? "Search for a student, or choose a grade level, type or status, to see students." : "No students yet. They appear here when a registration is approved in Enrollment.") : "No students match these filters.";
   };
@@ -122,8 +125,8 @@ function studentsView() {
   return [el("form", { class: "toolbar four", role: "search", "aria-label": "Filter students", onsubmit: (e) => e.preventDefault() },
       el("label", { class: "search" }, "Search students", q), el("label", {}, "Grade", grade), el("label", {}, "Type", type), el("label", {}, "Status", status)),
     el("div", { class: "table-wrap" }, el("table", { class: "single" }, el("caption", { class: "sr" }, "Students"),
-      el("thead", {}, el("tr", {}, ...["Student", "Type", "Grade", "Guardian", "Status", "Online status"].map((h) => el("th", { scope: "col" }, h)), el("th", { scope: "col" }, el("span", { class: "sr" }, "Actions")))), body), empty),
-    el("p", { class: "read-note" }, "Payments are handled by the cashier and are not shown to registrars. Students log in with the username and password they chose once you approve their registration. The school admin can reset a lost password.")];
+      el("thead", {}, el("tr", {}, ...["Student", "Type", "Grade", "Guardian", "Log in", "Status", "Online status"].map((h) => el("th", { scope: "col" }, h)), el("th", { scope: "col" }, el("span", { class: "sr" }, "Actions")))), body), empty),
+    el("p", { class: "read-note" }, "Payments are handled by the cashier and are not shown to registrars. Students log in with the username and password they chose once you approve their registration. A student the school uploaded has no password until they ask: give them one here. You can also reset a lost one.")];
 }
 
 const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")), kv([["Name", me.name], ["Log in username", me.email], ["Role", "Registrar"], ["School", me.school_name]]), ...passwordLink())];

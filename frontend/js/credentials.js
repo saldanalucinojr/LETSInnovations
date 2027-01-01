@@ -1,3 +1,4 @@
+import { api, ApiError } from "./api.js";
 import { lockDialog } from "./dialogs.js";
 import { addPasswordEye } from "./password-eye.js";
 
@@ -62,4 +63,42 @@ export function showCredentials({ title, user, password, note }) {
   document.body.append(dlg);
   dlg.showModal();
 
+}
+
+/** The system makes a student's password and shows it once. s: a student of the school admin's or the registrar's list. */
+export function studentPassword(s, done) {
+  const word = s.has_password ? "Reset password" : "Give password";
+  const dlg = document.createElement("dialog");
+  dlg.setAttribute("aria-labelledby", "sp-title");
+  dlg.innerHTML = `<form novalidate>
+    <h2 id="sp-title"></h2>
+    <p class="cred-note"></p>
+    <p class="form-error" role="alert"></p>
+    <div class="dlg-actions"><button class="btn btn-outline" type="button" data-close>Cancel</button><button class="btn" type="submit"></button></div>
+  </form>`;
+  dlg.querySelector("h2").textContent = `${word} ${s.has_password ? "for" : "to"} ${s.name}`;
+  dlg.querySelector(".cred-note").textContent = s.has_password
+    ? "The system makes a new password. The old one stops working and the student is signed out everywhere."
+    : "The system makes a password so this student can log in. Check first that it is really the student who is asking.";
+  const ok = dlg.querySelector("[type=submit]"), error = dlg.querySelector(".form-error");
+  ok.textContent = word;
+  dlg.querySelector("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    error.textContent = "";
+    ok.disabled = true;
+    try {
+      const { login, password } = await api("POST", `/students/${s.id}/password/`);
+      dlg.close();
+      showCredentials({ title: `Password for ${s.name}`, user: { email: login }, password,
+        note: "Give this to the student now. It is not shown again. Ask them to change it after they log in, because others can guess it." });
+      await done();
+    } catch (x) {
+      ok.disabled = false;
+      error.textContent = x instanceof ApiError ? x.message : "Could not reach the server. Check your connection and try again.";
+    }
+  });
+  lockDialog(dlg);
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
 }

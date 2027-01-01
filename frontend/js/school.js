@@ -6,7 +6,7 @@ import { homeFor } from "./home.js";
 import { GRADES, nameParts } from "./grades.js";
 import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
-import { resetPasswordDialog, TOO_SHORT } from "./credentials.js";
+import { resetPasswordDialog, studentPassword, TOO_SHORT } from "./credentials.js";
 import "./password-eye.js";
 import { area, icon, shares, statCards } from "./charts.js";
 import { makeAcademics } from "./academics.js";
@@ -16,6 +16,7 @@ import { staffChat } from "./chat.js";
 import { makeFiles } from "./files.js";
 import { makeApplications } from "./applications.js";
 import { openDetails } from "./student-details.js";
+import { uploadStudents } from "./student-upload.js";
 import { loadReports } from "./reports.js";
 import { registrationLink } from "./registration-link.js";
 import { startBell } from "./notifications.js";
@@ -122,7 +123,7 @@ function renderHead() {
   $("subtitle").textContent = current === "dashboard" && s
     ? (s.status === "Suspended" ? "This school is suspended. Contact LETS Innovations to restore access." : `${s.name}. ${s.plan} plan.`)
     : v.sub;
-  $("add-parent").hidden = current !== "students";
+  $("add-parent").hidden = $("upload-students").hidden = current !== "students";
   $("walk-in").hidden = !["students", "enrollment"].includes(current);
   $("add-employee").hidden = $("teacher-qr").hidden = current !== "staff";
   $("add-announcement").hidden = current !== "announcements";
@@ -192,7 +193,7 @@ const paymentRow = (p) => el("li", {},
 const studentActions = (s) => el("div", { class: "row-actions" },
   el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Edit ${s.name}`, onclick: () => editStudent(s) }, "Edit"),
   el("button", { class: "btn btn-outline btn-sm", type: "button", disabled: !s.user_id, title: s.user_id ? null : "This student has no log in",
-    "aria-label": `Reset password for ${s.name}`, onclick: () => resetPassword({ id: s.user_id, name: s.name, email: s.login }) }, "Reset password"),
+    "aria-label": `${s.has_password || !s.user_id ? "Reset password for" : "Give password to"} ${s.name}`, onclick: () => studentPassword(s, () => commit(async () => {}, actionFailed)) }, s.has_password || !s.user_id ? "Reset password" : "Give password"),
   el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `${s.status === "Inactive" ? "Reactivate" : "Suspend"} ${s.name}`, onclick: () => toggleStudent(s) }, s.status === "Inactive" ? "Reactivate" : "Suspend"),
   el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Remove ${s.name}`, onclick: () => removeStudent(s) }, "Remove"));
 
@@ -211,14 +212,14 @@ function renderStudents() {
     el("td", { "data-label": "Type" }, s.student_type || "Not set", s.transferred_from ? el("span", { class: "u-email" }, `Transferee from ${s.transferred_from}`) : ""),
     el("td", { "data-label": "Grade" }, s.grade || "None", s.grade ? el("span", { class: s.section_name ? "u-email" : "u-email no-section" }, s.section_name || "No section yet") : ""),
     el("td", { "data-label": "Guardian" }, s.guardian_name ? `${s.guardian_name}${s.guardian_phone ? `, ${s.guardian_phone}` : ""}` : "None"),
-    el("td", { "data-label": "Log in" }, s.login || "None"),
+    el("td", { "data-label": "Log in" }, s.login || "None", s.login && !s.has_password ? el("span", { class: "u-email no-section" }, "No password yet") : ""),
     el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status}` }, s.status)),
     el("td", { "data-label": "Online status" }, ...(s.login ? presence(s) : ["No log in"])),
     el("td", { class: "num", "data-label": "Total paid" }, money(s.total_paid)),
     el("td", { class: "cell-actions" }, studentActions(s)))));
   $("stu-empty").hidden = rows.length > 0;
   renderParents(rows, !idle, idle);
-  $("stu-empty-text").textContent = idle ? (state.students.length ? "Search for a student, or choose a grade level, type or status, to see students." : "No students yet. They appear here when a registration is approved in Enrollment.") : "No students match these filters.";
+  $("stu-empty-text").textContent = idle ? (state.students.length ? "Search for a student, or choose a grade level, type or status, to see students." : "No students yet. Upload the students you already have, or approve a registration in Enrollment.") : "No students match these filters.";
 }
 
 const userActions = (u) => {
@@ -343,7 +344,7 @@ function renderPayments() {
 const ROLE_INFO = [
   ["School admin", "Adds and manages staff accounts. Sees students, payments and activity.", "Yes"],
   ["School Cashier", "Takes payments, prints and voids receipts. Does not add students.", "Yes"],
-  ["Registrar", "Registers walk-ins, approves registrations and edits student profiles, but cannot set sections. Never sees payments.", "Yes"],
+  ["Registrar", "Registers walk-ins, approves registrations and edits student profiles and gives students their passwords, but cannot set sections. Never sees payments.", "Yes"],
   ["Teacher", "Sees the school's students. Classes and grades are not built yet.", "Yes"],
   ["Student", "Sees their own profile and payments.", "Yes"],
   ["Parent", "Sees their children's profiles and payments.", "Yes"],
@@ -518,6 +519,7 @@ const academics = makeAcademics({ $, el, commit, ask, toast, teachers: () => sta
 $("add-section").addEventListener("click", () => academics.addSection());
 $("add-subject").addEventListener("click", () => academics.addSubject());
 $("add-parent").addEventListener("click", () => openUserDialog(null, "Parent"));
+$("upload-students").addEventListener("click", () => uploadStudents(async (message) => { if (await commit(async () => {}, actionFailed)) toast(message); }));
 const sectionSelect = el("select", { id: "st-section" });
 // Only the school admin may choose the section.
 const studentRecord = {

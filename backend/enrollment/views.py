@@ -1,6 +1,7 @@
+from django.db import IntegrityError
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema
-from rest_framework import status
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -8,7 +9,7 @@ from rest_framework.views import APIView
 
 from accounts.permissions import IsSchoolAdmin, IsStudent
 from accounts.serializers import ApprovedLoginSerializer
-from cashier.selectors import student_of_user
+from cashier.selectors import get_student_or_404, student_of_user
 
 from . import selectors, services
 from .models import EnrollmentInfo
@@ -21,9 +22,13 @@ from .serializers import (
     ApplicationSubmitSerializer,
     ApplicationUpdateSerializer,
     DetailsUpdateSerializer,
+    GivenPasswordSerializer,
+    StudentUploadResultSerializer,
     RejectSerializer,
     ReturningSubmitSerializer,
     StudentDetailsSerializer,
+    StudentUploadSerializer,
+    UploadedStudentSerializer,
 )
 
 
@@ -234,3 +239,52 @@ class StudentDetailsView(APIView):
         except services.LrnTaken:
             return Response(LRN_TAKEN, status=status.HTTP_400_BAD_REQUEST)
         return Response({**StudentDetailsSerializer(details).data, "student_no": student.student_no})
+
+
+LIST_COLUMNS = {"lrn": "LRN", "last_name": "Last name", "first_name": "First name", "middle_name": "Middle name", "name_extension": "Name extension",
+                "grade": "Grade level", "section": "Section", "birth_date": "Birth date", "sex": "Sex", "guardian_name": "Guardian",
+                "guardian_phone": "Guardian's phone", "address": "Address"}
+
+
+class StudentImportView(APIView):
+    """A school that starts in the middle of a school year uploads the students it already has."""
+
+    permission_classes = [IsSchoolAdmin]
+
+    @extend_schema(
+        request=inline_serializer("SchoolStudentImport", {"students": UploadedStudentSerializer(many=True), "save": serializers.BooleanField(), "consent": serializers.BooleanField()}),
+        responses=StudentUploadResultSerializer)
+    def post(self, request):
+        """All or nothing. When a line is wrong the answer is 400 with problems: [{row, text}], row counted from 0."""
+        listed = StudentUploadSerializer(data=request.data)
+        listed.is_valid(raise_exception=True)
+        rows = UploadedStudentSerializer(data=listed.validated_data["students"], many=True)
+        if not rows.is_valid():
+            return self.refused((n, " ".join(f"{LIST_COLUMNS.get(field, 'Line')}: {m}" for field, messages in errors.items() for m in messages))
+                                for n, errors in rows.errors.items())
+        try:
+            return Response(services.import_students(actor=request.user, rows=rows.validated_data, save=listed.validated_data["save"]))
+        except services.ListRefused as e:
+            return self.refused(e.problems)
+        except IntegrityError:
+            return _refuse("Someone took one of these usernames at the same moment. Nothing was saved. Upload the list again.")
+        except services.NoOpenYear:
+            return _refuse("Add the current school year in Academics first. The students are enrolled in it.")
+
+    @staticmethod
+    def refused(problems):
+        return Response({"detail": "Nothing was saved. Correct the list and upload it again.", "problems": [{"row": n, "text": text} for n, text in problems]},
+                        status=status.HTTP_400_BAD_REQUEST)
+
+
+class StudentPasswordView(APIView):
+    """A student asks the school admin or the registrar for a password. It works for students only, never for staff or parents."""
+
+    permission_classes = [IsEnrollmentStaff]
+
+    @extend_schema(request=None, responses=GivenPasswordSerializer)
+    def post(self, request, pk):
+        student = get_student_or_404(request.user.school_id, pk)
+        if student.user is None:
+            return _refuse("This student has no log in.")
+        return Response({"login": student.user.email, "password": services.give_student_password(actor=request.user, student=student)})

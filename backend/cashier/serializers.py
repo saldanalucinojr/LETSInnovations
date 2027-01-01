@@ -51,9 +51,19 @@ class StudentTypeField(serializers.Serializer):
         return selectors.student_type(student)
 
 
-class SchoolStudentSerializer(StudentTypeField, StudentPresence, StudentSerializer):
+class StudentLoginField(serializers.Serializer):
+    """An uploaded student has a log in, but no password until they ask the school for it."""
+
+    has_password = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_has_password(self, student):
+        return bool(student.user_id) and student.user.has_usable_password()
+
+
+class SchoolStudentSerializer(StudentTypeField, StudentLoginField, StudentPresence, StudentSerializer):
     class Meta(StudentSerializer.Meta):
-        fields = [*StudentSerializer.Meta.fields, "online", "last_active", "student_type", "transferred_from"]
+        fields = [*StudentSerializer.Meta.fields, "has_password", "online", "last_active", "student_type", "transferred_from"]
 
 
 class StudentWriteSerializer(NamePartsFields):
@@ -91,13 +101,15 @@ class TeacherStudentSerializer(SectionFields):
         fields = ["id", "student_no", "name", "first_name", "middle_name", "last_name", "contact_number", "grade", "guardian_name", "guardian_phone", "status", "section", "section_name"]
 
 
-class RegistrarStudentSerializer(StudentTypeField, StudentPresence, TeacherStudentSerializer):
-    """Adds whether a parent is linked, so the registrar is told before moving a child to another parent."""
+class RegistrarStudentSerializer(StudentTypeField, StudentLoginField, StudentPresence, TeacherStudentSerializer):
+    """Adds whether a parent is linked, so the registrar is told before moving a child to another parent,
+    and the log in username, because the registrar gives students their passwords."""
 
+    login = serializers.CharField(source="user.email", read_only=True, default="")
     parent = serializers.IntegerField(source="parent_id", read_only=True, default=None)
 
     class Meta(TeacherStudentSerializer.Meta):
-        fields = [*TeacherStudentSerializer.Meta.fields, "parent", "online", "last_active", "student_type", "transferred_from"]
+        fields = [*TeacherStudentSerializer.Meta.fields, "login", "has_password", "parent", "online", "last_active", "student_type", "transferred_from"]
 
 
 class StaffStudentWriteSerializer(StudentWriteSerializer):

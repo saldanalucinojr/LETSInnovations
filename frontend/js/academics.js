@@ -67,9 +67,9 @@ export function makeAcademics(h) {
     (added ? inputs.find(({ f }) => f.key === "name") : inputs[0]).input.focus(); // the grade level stays, so the name is next
   }
 
-  // The school years to pick from: this year's and the five after it, minus those already added. The server refuses past ones.
+  // The school years to pick from: the one that runs now (until July it is the one that started last year) and the five after it, minus those already added. The server refuses past ones.
   const yearOptions = () => {
-    const first = Number(today().slice(0, 4)), taken = new Set(data.years.map((y) => y.name));
+    const [thisYear, month] = today().split("-").map(Number), first = thisYear - (month < 8 ? 1 : 0), taken = new Set(data.years.map((y) => y.name));
     const after = data.years.find((y) => y.is_current)?.name ?? ""; // only years after the one just closed
     const names = Array.from({ length: 6 }, (_, i) => `${first + i}-${first + i + 1}`).filter((n) => !taken.has(n) && n > after);
     return names.map((n) => [n, n]);
