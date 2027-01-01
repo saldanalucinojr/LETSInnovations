@@ -220,6 +220,10 @@ dialog label { display: grid; gap: .3rem; }
 .price ul { display: grid; gap: .55rem; margin: 1.1rem 0 1.25rem; padding: 0; list-style: none; }
 .price li { position: relative; padding-left: 1.7rem; }
 .price li::before { content: ""; position: absolute; left: .2rem; top: .3em; width: .4rem; height: .75rem; border: solid var(--ok); border-width: 0 2px 2px 0; transform: rotate(42deg); }
+.price-kit { display: flex; align-items: center; gap: 1.1rem; margin: 0 0 1.25rem; }
+.price-kit img { flex: none; width: 132px; height: auto; border-radius: 12px; background: #fff; } /* white in both themes: the printer is black */
+.price-kit figcaption { display: grid; gap: .2rem; min-width: 0; color: var(--ink-soft); font-size: .95rem; }
+.price-kit strong { color: var(--ink); font-size: 1.05rem; font-weight: 600; }
 .price-on { margin: auto 0 0; color: var(--ink-soft); font-size: .92rem; }
 #price-form textarea { width: 100%; min-height: 15rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; line-height: 1.6; resize: vertical; }
 #price-form .tick { display: flex; align-items: center; gap: .6rem; }

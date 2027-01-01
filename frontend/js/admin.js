@@ -328,6 +328,10 @@ fillPlans($("s-plan"), "SIS"); // schools of the Accounting System register them
 /* ---------- plans and prices ---------- */
 const pesos = (v) => `₱${Number(v).toLocaleString("en-US", { minimumFractionDigits: Number(v) % 1 ? 2 : 0 })}`;
 const TRIAL_NOTE = { Accounting: "New schools start on a free 30-day Trial.", SIS: "New schools start on Trial, which has no last day." };
+// The printer that comes with the Standard plan of both systems.
+const printer = () => el("figure", { class: "price-kit" },
+  el("img", { src: "img/epson-tm-t82x.png", width: "443", height: "433", alt: "Black Epson TM-T82X receipt printer" }),
+  el("figcaption", {}, el("strong", {}, "Epson TM-T82X"), el("span", {}, "80mm thermal receipt printer, brand new"), el("span", {}, "USB + Serial and LAN (Ethernet)")));
 async function renderPlans() {
   let prices;
   try {
@@ -348,6 +352,7 @@ async function renderPlans() {
       el("p", { class: "price-tag" }, el("strong", {}, pesos(p.price)), ` a ${p.period}`),
       Number(p.setup_fee) ? el("p", { class: "price-once" }, `Plus ${pesos(p.setup_fee)} once for hardware and setup`) : "",
       el("ul", {}, ...p.features.map((f) => el("li", {}, f))),
+      p.plan === "Standard" ? printer() : "",
       el("p", { class: "price-on" }, `${on(product, p.plan)} on this plan`)))))));
 }
 
