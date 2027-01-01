@@ -22,4 +22,19 @@ export function addPasswordEye(input) {
   set(false);
 }
 
+export const NO_MATCH = "The two passwords do not match. Type the same password in both boxes.";
+
+/** Adds a second box under a password field, so a typing mistake is caught before it is saved. It has no name, so it is never sent. Returns the second box. */
+export function addRetype(input) {
+  const label = document.createElement("label"), again = document.createElement("input");
+  Object.assign(again, { type: "password", autocomplete: "new-password", maxLength: 256 });
+  label.append("Type the password again", again);
+  input.closest("label").after(label);
+  addPasswordEye(again);
+  // Forms the browser checks stop here. The others compare the two values themselves.
+  const check = () => again.setCustomValidity(again.value === input.value ? "" : NO_MATCH);
+  for (const i of [input, again]) i.addEventListener("input", check);
+  return again;
+}
+
 document.querySelectorAll('input[type="password"]').forEach(addPasswordEye);

@@ -202,6 +202,7 @@ dialog.staff.wide { width: min(760px, calc(100vw - 1.5rem)); }
 .emp-grid label { align-content: start; }
 .emp-grid label.full { grid-column: 1 / -1; }
 .emp-grid label[hidden] { display: none; }
+#u-pw-label { grid-column: 1; } /* starts a row, so the password and its second box stay side by side */
 dialog.staff small.opt { font-weight: 400; opacity: .7; }
 .emp-grid input, .emp-grid select { width: 100%; min-width: 0; }
 

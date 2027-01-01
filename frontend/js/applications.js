@@ -6,7 +6,7 @@ import { withIcon } from "./charts.js";
 import { TOO_SHORT } from "./credentials.js";
 import { lockDialog } from "./dialogs.js";
 import { buildFields, documentBoxes, OLD } from "./enroll-fields.js";
-import { addPasswordEye } from "./password-eye.js";
+import { addPasswordEye, addRetype, NO_MATCH } from "./password-eye.js";
 import { el, plural } from "./portal-kit.js";
 import { setSection } from "./sections.js";
 
@@ -30,6 +30,8 @@ export function makeApplications({ say, sections = null, onApproved = () => {}, 
   const passwordHint = el("small", { class: "hint", id: "ap-password-hint" });
   const login = [el("label", { for: "ap-username" }, "Username", username, usernameHint), el("label", { for: "ap-password" }, el("span", {}, "Password"), password, passwordHint)];
   addPasswordEye(password);
+  const passwordAgain = addRetype(password);
+  login.push(passwordAgain.closest("label"));
   const showUsername = () => { // open.username: chosen on the form before the LRN became the username
     const lrn = fields.inputs.lrn.value.trim();
     username.value = open.username || lrn || open.transaction_no;
@@ -77,6 +79,7 @@ export function makeApplications({ say, sections = null, onApproved = () => {}, 
   async function approve() {
     await run(async () => {
       if (open.kind !== OLD && password.value.length < 8 && (password.value || !open.has_password)) { password.focus(); throw new ApiError(400, { detail: TOO_SHORT }); }
+      if (open.kind !== OLD && password.value !== passwordAgain.value) { passwordAgain.focus(); throw new ApiError(400, { detail: NO_MATCH }); }
       await save();
       const made = await api("POST", `/applications/${open.id}/approve/`, { ...(sections && { section: section.value ? Number(section.value) : null }), ...(password.value && { password: password.value }) });
       await Promise.all([reload(), onApproved()]).catch(() => {}); // the student exists now, whatever a refresh does
@@ -98,7 +101,7 @@ export function makeApplications({ say, sections = null, onApproved = () => {}, 
     docs.set(open.documents);
     number.value = open.transaction_no;
     login.forEach((l) => { l.hidden = old; }); // an old student keeps the log in they have
-    showUsername(); password.value = "";
+    showUsername(); password.value = passwordAgain.value = "";
     passwordHint.textContent = open.has_password ? "They chose one on the form. Leave this blank to keep it" : "They chose none. Type at least 8 characters, not only numbers, and tell it to them";
     if (sections) setSection(fields.inputs.grade, section, all);
     consent.textContent = `Sent ${date(open.created_at)}. ${open.consent_name} (${open.consent_role.toLowerCase()}) agreed to the privacy notice.`;

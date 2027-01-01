@@ -11,7 +11,7 @@ import { bars, icon, shares, statCards, withIcon } from "./charts.js";
 import { renderAnnouncements, startAnnouncements } from "./admin-announcements.js";
 import { databaseWarnings, renderReports, startReports } from "./admin-reports.js";
 import { strength } from "./strength.js";
-import "./password-eye.js";
+import { addRetype, NO_MATCH } from "./password-eye.js";
 
 const ADMIN_ROLE = { SIS: "School admin", Accounting: "Accounting admin" }; // the first user of a client, by the system it registered for
 const SYSTEM = { SIS: "School Information System", Accounting: "Accounting System" };
@@ -372,6 +372,7 @@ function ask(title, text, ok, mark) {
   });
 }
 
+const passwordAgain = addRetype($("u-pw"));
 let editingId = null;
 function openUserDialog(user, lockSchoolId = null) {
   editingId = user ? user.id : null;
@@ -389,8 +390,8 @@ function openUserDialog(user, lockSchoolId = null) {
   $("u-school-hint").hidden = !locked;
   if (user) $("u-role").value = user.role;
   titleUserDialog();
-  $("u-pw").value = "";
-  $("u-pw-label").hidden = !!user; // Reset password changes it later
+  $("u-pw").value = passwordAgain.value = "";
+  $("u-pw-label").hidden = passwordAgain.closest("label").hidden = !!user; // Reset password changes it later
   $("user-error").textContent = "";
   $("user-dialog").showModal();
   $("u-name").focus();
@@ -430,6 +431,7 @@ $("user-form").addEventListener("submit", async (e) => {
   if (!name) { err.textContent = "Enter the user’s full name."; $("u-name").focus(); return; }
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(email)) { err.textContent = "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."; $("u-email").focus(); return; }
   if (!editingId && $("u-pw").value.length < 8) { err.textContent = TOO_SHORT; $("u-pw").focus(); return; }
+  if (!editingId && $("u-pw").value !== passwordAgain.value) { err.textContent = NO_MATCH; passwordAgain.focus(); return; }
   const body = { name, email, school: schoolId, role };
   const ok = await commit(async () => {
     if (editingId) await api("PATCH", `/users/${editingId}/`, body);
@@ -462,7 +464,7 @@ $("school-form").addEventListener("submit", async (e) => {
   if (!val("s-first")) return fail("s-first", "Enter the school admin’s first name.");
   if (!val("s-login")) return fail("s-login", "Enter the school admin’s email or username.");
   if ($("s-pw").value.length < 8) return fail("s-pw", TOO_SHORT);
-  if ($("s-pw").value !== $("s-pw2").value) return fail("s-pw2", "The two passwords do not match. Type the same password in both boxes.");
+  if ($("s-pw").value !== $("s-pw2").value) return fail("s-pw2", NO_MATCH);
   const name = val("s-name");
   const body = { name, plan: $("s-plan").value, email: val("s-email"), phone: val("s-phone"), first_name: val("s-first"), middle_name: val("s-middle"), last_name: val("s-last"), login: val("s-login"), password: $("s-pw").value };
   if (!(await commit(() => api("POST", "/schools/", body), (m) => { err.textContent = m; }))) return;

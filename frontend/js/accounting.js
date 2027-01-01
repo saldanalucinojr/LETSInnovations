@@ -8,7 +8,7 @@ import { today } from "./time.js";
 import { area, icon, shares, withIcon } from "./charts.js";
 import { lockDialog } from "./dialogs.js";
 import { inOrder } from "./names.js";
-import { addPasswordEye } from "./password-eye.js";
+import { addPasswordEye, addRetype } from "./password-eye.js";
 import { printSlip } from "./slip.js";
 import { buildSlip as slipOf, count, day, el, methodName, money, plain, status, when } from "./accounting-kit.js";
 import { classOf, hasLrn, idName, idOf, startWith, till } from "./accounting-till.js";
@@ -162,15 +162,17 @@ function staffForm(u) {
 /** chosen: they have a password already, from the online form, so this one is only to replace it. */
 const passwordField = (chosen = false) => {
   const label = field(chosen ? "New password (optional)" : "Password", { name: "password", type: "password", minlength: 8, maxlength: 256, autocomplete: "new-password", placeholder: chosen ? "Blank keeps theirs" : "At least 8 characters" });
-  addPasswordEye(label.querySelector("input"));
-  return label;
-};
-/** A username and password side by side. */
-const loginFields = (username, { required = false, chosen = false, label = "Username" } = {}) => {
-  const pair = el("div", { class: "two-up" }, field(label, { name: "username", maxlength: 254, value: username, autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "Such as ana.reyes" }), passwordField(chosen));
-  const [name, password] = pair.querySelectorAll("input");
-  name.required = required || chosen; password.required = required;
+  const pair = el("div", { class: "two-up" }, label), input = label.querySelector("input");
+  addPasswordEye(input);
+  addRetype(input);
   return pair;
+};
+/** A username, and under it the password typed twice. */
+const loginFields = (username, { required = false, chosen = false, label = "Username" } = {}) => {
+  const user = field(label, { name: "username", maxlength: 254, value: username, autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "Such as ana.reyes" }), pair = passwordField(chosen);
+  user.querySelector("input").required = required || chosen;
+  pair.querySelector("input").required = required;
+  return [user, pair];
 };
 const RESET = "They are logged out everywhere and their old password stops working. Type the password they want, and tell it to them privately.";
 const passwordForm = (u) => formDialog(`Reset password for ${inOrder(u.name)}`, [el("p", {}, RESET), passwordField()], "Reset password", async (values) => {

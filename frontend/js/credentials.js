@@ -1,6 +1,6 @@
 import { api, ApiError } from "./api.js";
 import { lockDialog } from "./dialogs.js";
-import { addPasswordEye } from "./password-eye.js";
+import { addPasswordEye, addRetype, NO_MATCH } from "./password-eye.js";
 
 export const TOO_SHORT = "Use a password of at least 8 characters.";
 
@@ -17,11 +17,12 @@ export function resetPasswordDialog(name, save) {
   </form>`;
   dlg.querySelector("h2").textContent = `Reset password for ${name}`;
   const input = dlg.querySelector("input"), error = dlg.querySelector(".form-error"), ok = dlg.querySelector("[type=submit]");
-  const fail = (message) => { error.textContent = message; input.focus(); };
+  const fail = (message, box = input) => { error.textContent = message; box.focus(); };
   dlg.querySelector("form").addEventListener("submit", async (e) => {
     e.preventDefault();
     error.textContent = "";
     if (input.value.length < 8) return fail(TOO_SHORT);
+    if (input.value !== again.value) return fail(NO_MATCH, again);
     ok.disabled = true;
     if (await save(input.value, fail)) dlg.close();
     ok.disabled = false;
@@ -30,6 +31,7 @@ export function resetPasswordDialog(name, save) {
   dlg.addEventListener("close", () => dlg.remove());
   document.body.append(dlg);
   addPasswordEye(input);
+  const again = addRetype(input);
   dlg.showModal();
   input.focus();
 }

@@ -11,7 +11,7 @@ import { childPicker } from "./kids.js";
 import { staffChat } from "./chat.js";
 import { makeFiles } from "./files.js";
 import { studentPassword, TOO_SHORT } from "./credentials.js";
-import { addPasswordEye } from "./password-eye.js";
+import { addPasswordEye, addRetype, NO_MATCH } from "./password-eye.js";
 import { makeApplications } from "./applications.js";
 import { openDetails } from "./student-details.js";
 import { registrationLink } from "./registration-link.js";
@@ -165,6 +165,7 @@ const parentDialog = el("dialog", { class: "staff", "aria-labelledby": "rp-title
 document.body.append(parentDialog);
 lockDialog(parentDialog);
 addPasswordEye($("rp-pw"));
+const passwordAgain = addRetype($("rp-pw"));
 const kidPicker = childPicker(kidsList, kidsSearch, kidsNote);
 
 function openParentDialog() {
@@ -184,6 +185,7 @@ $("rp-form").addEventListener("submit", async (e) => {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val("rp-email")) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(val("rp-email"))) return fail("rp-email", "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores.");
   const password = $("rp-pw").value;
   if (password.length < 8) return fail("rp-pw", TOO_SHORT);
+  if (password !== passwordAgain.value) { err.textContent = NO_MATCH; passwordAgain.focus(); return; }
   const body = { password, last_name: val("rp-last"), first_name: val("rp-first"), middle_name: val("rp-middle"), contact_number: val("rp-contact"), email: val("rp-email"), students: kidPicker.ids() };
   try { await api("POST", "/portal/registrar/parents/", body); }
   catch (x) { err.textContent = x instanceof ApiError ? x.message : "Could not reach the server. Check your connection and try again."; return; }

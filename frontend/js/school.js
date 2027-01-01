@@ -7,7 +7,7 @@ import { GRADES, nameParts } from "./grades.js";
 import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
 import { resetPasswordDialog, studentPassword, TOO_SHORT } from "./credentials.js";
-import "./password-eye.js";
+import { addRetype, NO_MATCH } from "./password-eye.js";
 import { area, icon, shares, statCards } from "./charts.js";
 import { makeAcademics } from "./academics.js";
 import { setSection } from "./sections.js";
@@ -419,6 +419,7 @@ async function commit(action, fail) {
   }
 }
 
+const passwordAgain = addRetype($("u-pw"));
 let editingId = null;
 let registered = null; // the online registration being checked, if the dialog was opened from one
 let newRole = null; // Parent when adding a parent, or null when the role is picked in the dialog
@@ -463,8 +464,8 @@ async function openUserDialog(user, role = null, registration = null) {
   empInputs.forEach((i) => { i.value = employee[i.dataset.emp] ?? ""; });
   // An address saved before it was split has no barangay, city or province: editing something else must not demand them.
   for (const name of ["barangay", "city", "province"]) empByName[name].required = !user || !!empByName[name].value;
-  $("u-pw").value = "";
-  $("u-pw-label").hidden = !!user; // Reset password changes it later
+  $("u-pw").value = passwordAgain.value = "";
+  $("u-pw-label").hidden = passwordAgain.closest("label").hidden = !!user; // Reset password changes it later
   $("u-pw-opt").hidden = !registration?.has_password;
   $("u-pw-hint").textContent = registration?.has_password ? "Leave it blank to keep the one they chose" : "At least 8 characters, not only numbers. Tell it to them privately.";
   showEmployeeFields();
@@ -491,6 +492,7 @@ $("user-form").addEventListener("submit", async (e) => {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(email)) { err.textContent = "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."; $("u-email").focus(); return; }
   const password = $("u-pw").value;
   if (!editingId && password.length < 8 && (password || !registered?.has_password)) { err.textContent = TOO_SHORT; $("u-pw").focus(); return; }
+  if (!editingId && password !== passwordAgain.value) { err.textContent = NO_MATCH; passwordAgain.focus(); return; }
   if (!$("u-employee").hidden) {
     const missing = empInputs.find((i) => i.required && !i.value.trim());
     if (missing) {
