@@ -21,6 +21,9 @@ export const day = (iso) => new Date(`${iso}T00:00`).toLocaleDateString("en-US",
 export const status = (text) => el("span", { class: `st st-${text.toLowerCase().split(" ")[0]}` }, text);
 export const methodName = (m) => (m === "Bank" ? "Bank transfer" : m);
 
+/** What a receipt's reference holds: who handed over the cash, or the reference number of any other payment. */
+export const referenceName = (r) => (r.method === "Cash" ? "Paid by" : "Reference no.");
+
 /** The same 80mm slip as the school cashier's receipt. */
 export function buildSlip(business, r) {
   const list = (rows) => el("dl", {}, rows.map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v)))), rule = () => el("hr", { class: "receipt-rule" });
@@ -30,6 +33,6 @@ export function buildSlip(business, r) {
     list([["Date", when(r.created_at)], [r.customer?.kind === "Student" ? "Student" : "Received from", r.payer], ...(r.customer ? [[idName(r.customer), r.customer.code]] : [])]), rule(),
     el("dl", {}, (r.lines.length ? r.lines : [r]).map((l) => el("div", { class: "item" }, el("dt", {}, l.description), el("dd", {}, plain(l.amount))))), rule(),
     el("p", { class: "receipt-total" }, el("span", {}, "TOTAL"), el("span", {}, plain(r.amount))), rule(),
-    list([["Received by", inOrder(r.received_by)], ["Mode of payment", methodName(r.method)], ...(r.reference ? [["Reference no.", r.reference]] : [])]),
+    list([["Received by", inOrder(r.received_by)], ["Mode of payment", methodName(r.method)], ...(r.reference ? [[referenceName(r), r.reference]] : [])]),
     el("p", { class: "receipt-foot" }, "Thank you.", el("br"), "Please keep this receipt."));
 }

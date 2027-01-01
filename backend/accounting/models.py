@@ -149,7 +149,7 @@ class Receipt(models.Model):
     description = models.CharField(max_length=200)
     amount = money_field()
     method = models.CharField(max_length=10, choices=Method.choices)
-    reference = models.CharField(max_length=60, blank=True, default="")
+    reference = models.CharField(max_length=60, blank=True, default="")  # who handed over the cash, or the reference number of any other payment
     voided = models.BooleanField(default=False)
     void_reason = models.CharField(max_length=200, blank=True, default="")
     received_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")

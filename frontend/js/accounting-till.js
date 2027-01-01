@@ -164,9 +164,17 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
 
   /* ---------- 5: how it was paid, then post ---------- */
   const tiles = el("div", { class: "chips", id: "methods" }), methodName = el("span", { class: "picked-name" });
-  const reference = el("input", { id: "till-ref", maxlength: 60, autocomplete: "off", placeholder: "For GCash, Maya, bank transfer or check" });
-  reference.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+  const reference = el("input", { id: "till-ref", maxlength: 60, autocomplete: "off", placeholder: "From the payment confirmation or check" });
+  const paidBy = el("input", { id: "till-paid-by", maxlength: 60, autocomplete: "off", placeholder: "Name of parent or guardian" });
+  for (const box of [reference, paidBy]) box.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+  const referenceField = el("div", { class: "field" }, el("label", { for: "till-ref" }, "Reference no. (optional)"), reference);
+  const paidByField = el("div", { class: "field" }, el("label", { for: "till-paid-by" }, "Paid by (optional)"), paidBy);
   methodTiles(tiles, methodName, METHODS);
+  const methodNow = () => tiles.querySelector("input:checked").value;
+  // Cash asks who paid. The others ask for the reference number. Both are saved as the receipt's reference.
+  const drawMethod = () => { paidByField.hidden = methodNow() !== "Cash"; referenceField.hidden = !paidByField.hidden; };
+  tiles.addEventListener("change", drawMethod);
+  drawMethod();
   const post = el("button", { type: "submit", class: "btn btn-big" });
   function drawTotal() {
     const sum = invoice ? cents(amount.value.replace(/,/g, "")) || 0 : items.reduce((t, i) => t + i.cents, 0);
@@ -192,10 +200,11 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
     error.textContent = "";
     post.disabled = true;
     try {
-      const receipt = await call("POST", "receipts/", { ...sale, method: tiles.querySelector("input:checked").value, reference: reference.value.trim() });
+      const receipt = await call("POST", "receipts/", { ...sale, method: methodNow(), reference: (methodNow() === "Cash" ? paidBy : reference).value.trim() });
       who = invoice = null; items = [];
       slip.reset();
       methodName.textContent = METHODS[0][1];
+      drawMethod();
       mine = [receipt, ...mine];
       draw();
       showLast(receipt);
@@ -213,7 +222,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
     el("div", { class: "add-row" }, el("div", { class: "field" }, el("label", { for: "till-amount" }, "Amount"), amount), piecesField, detailsField, addButton)),
   itemsStep,
   el("fieldset", { class: "field step" }, el("legend", {}, "Mode of payment ", methodName), tiles),
-  el("div", { class: "field" }, el("label", { for: "till-ref" }, "Reference no. (optional)"), reference),
+  paidByField, referenceField,
   el("div", { class: "postbar" }, error, post));
 
   /* ---------- beside the slip ---------- */

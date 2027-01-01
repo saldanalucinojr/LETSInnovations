@@ -10,7 +10,7 @@ import { lockDialog } from "./dialogs.js";
 import { inOrder } from "./names.js";
 import { addPasswordEye, addRetype } from "./password-eye.js";
 import { printSlip } from "./slip.js";
-import { buildSlip as slipOf, count, day, el, methodName, money, plain, status, when } from "./accounting-kit.js";
+import { buildSlip as slipOf, count, day, el, methodName, money, plain, referenceName, status, when } from "./accounting-kit.js";
 import { classOf, hasLrn, idName, idOf, startWith, till } from "./accounting-till.js";
 import { uploadForm } from "./accounting-import.js";
 import { GRADES, nameParts } from "./grades.js";
@@ -59,7 +59,7 @@ function table(columns, rows, empty) {
 const field = (label, attrs) => el("label", {}, label, el("input", attrs));
 const select = (label, name, options, attrs = {}) => el("label", {}, label, el("select", { name, ...attrs }, options.map(([value, text]) => el("option", { value }, text))));
 const amountField = (value) => field("Amount", { name: "amount", type: "number", step: "0.01", min: "0.01", max: value, required: true, value, inputmode: "decimal" });
-const methodField = () => select("Paid by", "method", METHODS.map((m) => [m, m]));
+const methodField = () => select("Mode of payment", "method", METHODS.map((m) => [m, m]));
 const referenceField = () => field("Reference no. (optional)", { name: "reference", maxlength: 60 });
 
 /** save(values) may throw: the message is shown and the window stays open, with everything typed still in it. */
@@ -124,8 +124,12 @@ async function invoiceForm() {
 }
 
 function payForm(invoice) {
+  const method = methodField(), reference = el("input", { name: "reference", maxlength: 60 }), label = el("span");
+  const drawMethod = () => { label.textContent = `${referenceName({ method: method.lastChild.value })} (optional)`; reference.value = ""; };
+  method.addEventListener("change", drawMethod);
+  drawMethod();
   formDialog(`Payment for ${invoice.number}`, [
-    el("p", {}, `${invoice.customer.name} still owes ${money(invoice.balance)}.`), amountField(invoice.balance), methodField(), referenceField(),
+    el("p", {}, `${invoice.customer.name} still owes ${money(invoice.balance)}.`), amountField(invoice.balance), method, el("label", {}, label, reference),
   ], "Save payment", async (values) => {
     const paid = await call("POST", "receipts/", { ...values, invoice_id: invoice.id });
     await done(`Receipt ${paid.number} saved`);
@@ -403,7 +407,8 @@ async function print(title, facts, body, sum) {
   await logo?.decode().catch(() => {}); // a picture not loaded yet would print blank
   window.print();
 }
-const paidBy = (p) => (p.reference ? `${p.method}, ref. ${p.reference}` : p.method);
+// A receipt has a payer, a payment on an expense has none.
+const paidBy = (p) => (p.reference ? `${p.method}, ${p.payer && p.method === "Cash" ? "paid by" : "ref."} ${p.reference}` : p.method);
 const buildSlip = (r) => slipOf(business, r);
 const printReceipt = (r) => printSlip(buildSlip(r));
 function openReceipt(r) {
