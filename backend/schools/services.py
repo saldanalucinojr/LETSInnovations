@@ -21,8 +21,7 @@ def create_school(*, actor, name, plan, email, phone="", tin="", address="", bar
 
 @transaction.atomic
 def create_school_with_admin(*, actor, admin=None, **school_data):
-    """The super admin's Add school. With `admin` details the school admin is made too, with the password typed in,
-    which they replace at their first log in."""
+    """The super admin's Add school. With `admin` details the school admin is made too, with the password typed in."""
     school = create_school(actor=actor, **school_data)
     if admin:
         account_services.create_school_user(actor=actor, school=school, role=roles.SCHOOL_ADMIN, **admin)

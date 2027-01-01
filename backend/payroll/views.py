@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 from accounting.selectors import get_or_404, staff_of, school_of_link_or_404
 from accounting.views import LIST_LIMIT, AdminWritesView, OfficeView, _apply, _valid
 from accounts.permissions import IsAccountingAdmin, IsAccountingUser, IsEmployee, IsFinanceOfficer
+from accounts.serializers import ChosenLoginSerializer
 from enrollment.services import new_transaction_no
 
 from . import selectors, services
@@ -15,7 +16,6 @@ from .serializers import (
     EmployeeCreateSerializer,
     EmployeeLinkSerializer,
     EmployeeListSerializer,
-    EmployeeLoginSerializer,
     EmployeeRegistrationSerializer,
     EmployeeSubmitSerializer,
     OwnPayslipsSerializer,
@@ -64,11 +64,11 @@ class EmployeeRestoreView(OfficeView):
 
 
 class EmployeeLoginView(OfficeView):
-    @extend_schema(request=EmployeeLoginSerializer, responses={204: None})
+    @extend_schema(request=ChosenLoginSerializer, responses={204: None})
     def post(self, request, pk):
         """Gives an employee their log in, or a new username and password when they already have one."""
         employee = get_or_404(selectors.employees_of(request.user.school_id), pk)
-        typed = _valid(EmployeeLoginSerializer, request.data, context={"user_id": employee.user_id})
+        typed = _valid(ChosenLoginSerializer, request.data, context={"user_id": employee.user_id})
         _apply(services.give_login, request.user, employee, **typed)
         return Response(status=204)
 
@@ -116,7 +116,8 @@ class EmployeeRegistrationListView(OfficeView):
 class EmployeeRegistrationApproveView(OfficeView):
     @extend_schema(request=EmployeeCreateSerializer, responses={201: PayrollEmployeeSerializer})
     def post(self, request, pk):
-        data = _valid(EmployeeCreateSerializer, request.data)
+        registration = selectors.find_registration(request.user.school_id, pk)  # None when someone else just checked it: the service says so
+        data = _valid(EmployeeCreateSerializer, request.data, context={"registration": registration})
         for key in ("staff_id", "anyway"):  # for the Employees page only. The registration already says who has the same name
             data.pop(key, None)
         employee = _apply(services.approve_registration, request.user, pk, **data)

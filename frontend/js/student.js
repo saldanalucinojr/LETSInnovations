@@ -7,6 +7,7 @@ import { inOrder } from "./names.js";
 import { detailsPanel } from "./student-details.js";
 import { noticesPage, SCHOOL } from "./notices.js";
 import { startBell } from "./notifications.js";
+import { passwordLink } from "./portal-kit.js";
 import { returningView } from "./enroll-returning.js";
 
 const $ = (id) => document.getElementById(id);
@@ -64,7 +65,7 @@ function dashboard() {
 }
 
 const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Student details")),
-  kv([["Name", rec.name], ["LRN", rec.student_no], ["Grade", rec.grade], ["Status", rec.status], ["School", me.school_name], ["Guardian", rec.guardian_name], ["Guardian phone", rec.guardian_phone], ["Log in username", me.email]])), detailsPanel(rec)];
+  kv([["Name", rec.name], ["LRN", rec.student_no], ["Grade", rec.grade], ["Status", rec.status], ["School", me.school_name], ["Guardian", rec.guardian_name], ["Guardian phone", rec.guardian_phone], ["Log in username", me.email]]), ...passwordLink()), detailsPanel(rec)];
 
 function payments() {
   const stats = el("dl", { class: "stats" });

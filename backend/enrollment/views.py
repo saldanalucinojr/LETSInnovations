@@ -7,12 +7,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.permissions import IsSchoolAdmin, IsStudent
+from accounts.serializers import ApprovedLoginSerializer
 from cashier.selectors import student_of_user
 
 from . import selectors, services
 from .models import EnrollmentInfo
 from .permissions import IsEnrollmentStaff, ReadInSchoolWriteByEnrollmentStaff
 from .serializers import (
+    SectionSerializer,
     AdminApproveSerializer,
     ApplicationReviewSerializer,
     ApplicationSerializer,
@@ -176,14 +178,19 @@ class ApplicationApproveView(APIView):
 
     @extend_schema(request=AdminApproveSerializer, responses={201: OpenApiTypes.OBJECT, 400: None, 404: None})
     def post(self, request, pk):
-        selectors.get_application_or_404(request.user.school_id, pk)
-        chosen = {}
+        application = selectors.get_application_or_404(request.user.school_id, pk)
+        parts = []
         if IsSchoolAdmin().has_permission(request, self):  # a registrar's section is ignored
-            serializer = AdminApproveSerializer(data=request.data, context={"school_id": request.user.school_id})
+            parts.append(SectionSerializer)
+        if not application.student_id:  # an old student keeps their log in
+            parts.append(ApprovedLoginSerializer)
+        chosen = {}
+        for part in parts:
+            serializer = part(data=request.data, context={"school_id": request.user.school_id, "registration": application})
             serializer.is_valid(raise_exception=True)
-            chosen = serializer.validated_data
+            chosen |= serializer.validated_data
         try:
-            student, temporary = services.approve_application(actor=request.user, pk=pk, **chosen)
+            student = services.approve_application(actor=request.user, pk=pk, **chosen)
         except services.AlreadyRejected:
             return _refuse(ALREADY_REJECTED)
         except services.LrnMissing:
@@ -192,7 +199,7 @@ class ApplicationApproveView(APIView):
             return Response(LRN_TAKEN, status=status.HTTP_400_BAD_REQUEST)
         except services.SectionGradeMismatch:
             return Response({"section": ["Choose a section of the student's grade level."]}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"id": student.pk, "name": student.name, "student_no": student.student_no, "login": student.user.email if student.user else "", "temporary_password": temporary}, status=status.HTTP_201_CREATED)
+        return Response({"id": student.pk, "name": student.name, "student_no": student.student_no, "login": student.user.email if student.user else ""}, status=status.HTTP_201_CREATED)
 
 
 class ApplicationRejectView(APIView):

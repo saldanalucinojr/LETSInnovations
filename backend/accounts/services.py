@@ -7,7 +7,6 @@ from django.contrib.auth.models import Group
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from django.utils import timezone
-from django.utils.text import slugify
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
@@ -51,7 +50,7 @@ def login_dashboard_user(*, email, password):
     if not has_dashboard(user):
         raise NotAllowed
     user.last_login = timezone.now()
-    if user.status == User.Status.INVITED and not user.must_change_password:
+    if user.status == User.Status.INVITED:
         user.status = User.Status.ACTIVE
     user.save(update_fields=["last_login", "status"])
     if user.school_id:
@@ -116,20 +115,11 @@ _PASSWORD_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"  # 
 
 
 def make_temporary_password():
+    """For a school brought back from a backup: its admin has no password, and nobody is there to choose one."""
     while True:
         candidate = "".join(secrets.choice(_PASSWORD_CHARS) for _ in range(12))
         if any(c.isupper() for c in candidate) and any(c.islower() for c in candidate) and any(c.isdigit() for c in candidate):
             return candidate
-
-
-def make_student_password(name):
-    """The last name and four random digits, like reyes-4821: easy to read out, and one student's does not open another's account.
-    name is the last name, or a whole name with the last name before the comma."""
-    return f"{slugify(name.partition(',')[0]).replace('-', '') or 'student'}-{secrets.randbelow(10000):04d}"
-
-
-def _temporary_password(role, name):
-    return make_student_password(name) if role in (roles.STUDENT, roles.PAYER) else make_temporary_password()
 
 
 def revoke_all_sessions(user):
@@ -138,28 +128,26 @@ def revoke_all_sessions(user):
 
 
 @transaction.atomic
-def create_school_user(*, actor, name, email, school, role, password=None, **details):  # details: name parts, contact number
-    """The new user gets a random password that the super admin or school admin passes on by hand.
-    They must replace it at their first log in. Returns (user, temporary_password): the only time it is visible."""
-    temporary = password or _temporary_password(role, details.get("last_name") or name)
-    user = User.objects.create_user(
-        email=selectors.login_for(school, email), password=temporary, name=name, school=school, status=User.Status.INVITED, must_change_password=True, **details
-    )
+def create_school_user(*, actor, name, email, school, role, password="", password_hash="", **details):  # details: name parts, contact number
+    """password is what the admin typed for them. password_hash is the one they chose on an online form; a typed one replaces it."""
+    if not password and not password_hash:
+        raise ValueError("A log in needs a password.")
+    user = User(email=selectors.login_for(school, email.strip().lower()), password=password_hash, name=name, school=school, status=User.Status.INVITED, **details)
+    if password:
+        user.set_password(password)
+    user.save()
     _set_role(user, role)
     record_event(actor, f"{name} was added to {school.name} as {role}", school)
-    return user, temporary
+    return user
 
 
 @transaction.atomic
-def reset_user_password(*, actor, user, password=None):
-    """Give a school user a new password, random unless one was typed, make them replace it at next log in, and end their sessions."""
-    temporary = password or _temporary_password(user.role, user.last_name or user.name)
-    user.set_password(temporary)
-    user.must_change_password = True
-    user.save(update_fields=["password", "must_change_password"])
+def reset_user_password(*, actor, user, password):
+    """Give a school user the new password the admin typed, and end their sessions."""
+    user.set_password(password)
+    user.save(update_fields=["password"])
     revoke_all_sessions(user)
     record_event(actor, f"The password for {user.name} was reset at {user.school.name}", user.school)
-    return temporary
 
 
 SIGNUP_DAYS = 7
@@ -257,10 +245,7 @@ def change_own_password(*, user, password):
     if user.check_password(password):
         raise SamePassword
     user.set_password(password)
-    user.must_change_password = False
-    if user.status == User.Status.INVITED:
-        user.status = User.Status.ACTIVE
-    user.save(update_fields=["password", "must_change_password", "status"])
+    user.save(update_fields=["password"])
     revoke_all_sessions(user)
 
 
@@ -314,9 +299,9 @@ def _save_employee(user, role, employee):
 
 @transaction.atomic
 def create_user_in_own_school(*, actor, name, email, role, employee=None, **details):
-    user, temporary = create_school_user(actor=actor, name=name, email=email, school=actor.school, role=role, **details)
+    user = create_school_user(actor=actor, name=name, email=email, school=actor.school, role=role, **details)
     _save_employee(user, role, employee)
-    return user, temporary
+    return user
 
 
 # ---------- teachers who register themselves ----------
@@ -329,7 +314,7 @@ def teacher_registration_open(school):
 
 
 @transaction.atomic
-def submit_teacher_registration(*, school, email, employee, **details):
+def submit_teacher_registration(*, school, email, password, employee, **details):
     """From the public form. The school is the one in the link."""
     from enrollment.services import MAX_PENDING, new_transaction_no  # enrollment imports this module
 
@@ -344,7 +329,7 @@ def submit_teacher_registration(*, school, email, employee, **details):
     number = new_transaction_no()
     while waiting.filter(number=number).exists():
         number = new_transaction_no()
-    return TeacherRegistration.objects.create(school=school, number=number, email=email, **details, **employee)
+    return TeacherRegistration.objects.create(school=school, number=number, email=email, password=make_password(password), **details, **employee)
 
 
 def _lock_teacher_registration(actor, pk):
@@ -356,9 +341,9 @@ def _lock_teacher_registration(actor, pk):
 
 @transaction.atomic
 def approve_teacher_registration(*, actor, pk, **data):
-    """data is the registration as the school admin corrected it. Returns (user, temporary_password)."""
+    """data is the registration as the school admin corrected it. A password in it replaces the one the teacher chose."""
     registration = _lock_teacher_registration(actor, pk)
-    made = create_user_in_own_school(actor=actor, **data)
+    made = create_user_in_own_school(actor=actor, password_hash=registration.password, **data)
     agreed = timezone.localdate(registration.created_at)
     record_event(actor, f"{data['name']} registered online and agreed to the privacy notice on {agreed}", actor.school)
     registration.delete()

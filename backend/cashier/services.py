@@ -23,15 +23,13 @@ def create_student(*, actor, **data):
 
 
 @transaction.atomic
-def give_login(*, actor, student):
-    """The student number becomes the log in name. Returns the temporary password, which is visible only now."""
-    from accounts import roles, selectors as account_selectors, services as account_services
+def give_login(*, actor, student, username, password="", password_hash=""):
+    from accounts import roles, services as account_services
 
-    student.user, temporary = account_services.create_school_user(
-        actor=actor, name=student.name, email=account_selectors.free_login(student.student_no), school=actor.school, role=roles.STUDENT,
+    student.user = account_services.create_school_user(
+        actor=actor, name=student.name, email=username, password=password, password_hash=password_hash, school=actor.school, role=roles.STUDENT,
         first_name=student.first_name, middle_name=student.middle_name, last_name=student.last_name)
     student.save(update_fields=["user"])
-    return temporary
 
 
 @transaction.atomic

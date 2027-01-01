@@ -68,10 +68,6 @@ async function authed(method, path, body) {
 async function request(method, path, body) {
   const res = await authed(method, path, body);
   const data = res.status === 204 ? null : await res.json().catch(() => null);
-  if (res.status === 403 && data?.code === "password_change_required" && !location.pathname.endsWith("change-password.html")) {
-    location.replace("change-password.html");
-    return new Promise(() => {}); // the page is leaving: a caller's own "not signed in" redirect must not replace this one
-  }
   if (!res.ok) throw new ApiError(res.status, data);
   return data;
 }

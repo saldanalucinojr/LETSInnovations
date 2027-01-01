@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 
+from accounts.models import ChosenLogin
 from schools.models import School
 
 DOCUMENTS = ["PSA birth certificate", "Report card (Form 138)", "Certificate of good moral character", "ID photo"]
@@ -62,8 +63,9 @@ def kinds_for(grade, on_record=False):
 SHARED_FIELDS = [f.name for f in EnrollmentInfo._meta.local_fields]
 
 
-class Application(EnrollmentInfo):
-    """A registration sent from a school's public form. Not a student until that school's staff approve it."""
+class Application(EnrollmentInfo, ChosenLogin):
+    """A registration sent from a school's public form. Not a student until that school's staff approve it.
+    An old student has a log in already, so theirs has no username and password."""
 
     class Status(models.TextChoices):
         PENDING = "Pending"

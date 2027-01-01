@@ -11,6 +11,10 @@ import "./dialogs.js"; // draggable windows
 const slug = new URLSearchParams(location.search).get("school") ?? "";
 const form = document.body.dataset.form ?? "student";
 const path = `/${{ student: "accounting/register", employee: "accounting/register-employee", teacher: "register-teacher" }[form]}/${encodeURIComponent(slug)}/`;
+const PASSWORDS = [
+  { name: "password", label: "Password", type: "password", max: 256, required: true, hint: "At least 8 characters, not only numbers" },
+  { name: "password2", label: "Type the password again", type: "password", max: 256, required: true },
+];
 const STUDENT = [
   ["Student", [
     { name: "last_name", label: "Last name", max: 70, required: true },
@@ -25,6 +29,10 @@ const STUDENT = [
     { name: "phone", label: "Phone", type: "tel", max: 30 },
     { name: "email", label: "Email", type: "email", max: 254 },
     { name: "address", label: "Home address", max: 300, wide: true },
+  ]],
+  ["Your log in", [
+    { name: "username", label: "Username", max: 254, required: true, hint: "To see the bills and payments online. At least 3 letters or numbers, such as ana.reyes" },
+    ...PASSWORDS,
   ]],
 ];
 const GOVERNMENT = ["Government numbers", [
@@ -45,8 +53,7 @@ const EMPLOYEE = [
   ]],
   ["Your log in", [
     { name: "username", label: "Username", max: 254, required: true, hint: "At least 3 letters or numbers, such as ana.reyes. Your email also works" },
-    { name: "password", label: "Password", type: "password", max: 256, required: true, hint: "At least 10 characters, not only numbers" },
-    { name: "password2", label: "Type the password again", type: "password", max: 256, required: true },
+    ...PASSWORDS,
   ]],
   GOVERNMENT,
 ];
@@ -60,7 +67,10 @@ const TEACHER = [
     { name: "sex", label: "Sex", options: ["Male", "Female"], required: true },
     { name: "civil_status", label: "Civil status", options: ["Single", "Married", "Widowed", "Separated"], required: true },
     { name: "contact_number", label: "Phone", type: "tel", max: 40 },
-    { name: "email", label: "Email or username", max: 254, required: true, wide: true, hint: "You will log in with this, such as ana@gmail.com or ana.reyes" },
+  ]],
+  ["Your log in", [
+    { name: "email", label: "Email or username", max: 254, required: true, hint: "Such as ana@gmail.com or ana.reyes" },
+    ...PASSWORDS,
   ]],
   ["Home address", [
     { name: "province", label: "Province", max: 100, required: true, hint: "Metro Manila if you live in NCR" },
@@ -80,11 +90,11 @@ const TEACHER = [
     { name: "emergency_phone", label: "Contact person's phone", type: "tel", max: 40, required: true },
   ]],
 ];
-const ACCOUNT = ["last_name", "first_name", "middle_name", "contact_number", "email"]; // the rest of a teacher's details go in their own group
+const ACCOUNT = ["last_name", "first_name", "middle_name", "contact_number", "email", "password"]; // the rest of a teacher's details go in their own group
 const WORDS = form === "teacher" ? {
   title: "Teacher registration", who: "Teacher", again: "Register another teacher",
   consent: (school) => `I am the person named in this form. I agree that ${school} may collect and use the information in it for its employee records.`,
-  sent: "Tell the school this number, or take a screenshot of it. Once the school adds you, it gives you a temporary password. Log in with that and the email or username you typed.", closed: "Ask the school's office. They can add you.",
+  sent: "Tell the school this number, or take a screenshot of it. Once the school adds you, log in with the email or username and the password you typed.", closed: "Ask the school's office. They can add you.",
 } : form === "employee" ? {
   title: "Employee registration", who: "Employee", again: "Register another employee",
   consent: (school) => `I am the person named in this form. I agree that ${school} may collect and use the information in it for its employee and payroll records.`,
@@ -92,7 +102,7 @@ const WORDS = form === "teacher" ? {
 } : {
   title: "Student registration", who: "Student", again: "Register another student",
   consent: (school) => `I am the student's parent or guardian, or the student and at least 18 years old. I agree that ${school} may collect and use the information in this form for its student and payment records.`,
-  sent: "Show this number at the school's payment office, or take a screenshot of it. The office uses it to find your registration.", closed: "Go to the school's payment office. They can add the student for you.",
+  sent: "Show this number at the school's payment office, or take a screenshot of it. The office uses it to find your registration. Once it adds the student, log in with the username and password you typed.", closed: "Go to the school's payment office. They can add the student for you.",
 };
 const inputs = {}, labels = {};
 let school = "";
@@ -100,7 +110,7 @@ let school = "";
 function field(f) {
   const id = `en-${f.name}`, hint = f.hint && el("small", { class: "hint", id: `${id}-hint` }, f.hint);
   const input = f.options ? el("select", { id }, el("option", { value: "" }, "Choose"), ...f.options.map((o) => el("option", { value: o }, o)))
-    : el("input", { id, type: f.type ?? "text", maxlength: f.max, inputmode: f.inputmode, autocomplete: f.type === "password" ? "new-password" : "off", autocapitalize: f.name === "username" ? "none" : null });
+    : el("input", { id, type: f.type ?? "text", maxlength: f.max, inputmode: f.inputmode, autocomplete: f.type === "password" ? "new-password" : "off", autocapitalize: ["username", "email"].includes(f.name) ? "none" : null });
   input.required = !!f.required;
   if (hint) input.setAttribute("aria-describedby", hint.id);
   input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
@@ -119,7 +129,8 @@ function point(name) {
 /** What the API gets. A teacher's details are sent in two groups, and a date left blank as null. */
 function typed() {
   const all = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, k.startsWith("password") ? i.value : i.type === "date" ? i.value || null : i.value.trim()]));
-  if (form !== "teacher") return { ...all, password2: undefined };
+  delete all.password2;
+  if (form !== "teacher") return all;
   const pick = (own) => Object.fromEntries(Object.entries(all).filter(([k]) => ACCOUNT.includes(k) === own));
   return { ...pick(true), employee: pick(false) };
 }
@@ -130,8 +141,8 @@ function check() {
   const wrong = ([k, i]) => (i.required && !i.value.trim()) || !i.validity.valid || (k === "lrn" && i.value && !/^\d{12}$/.test(i.value));
   const [name, input] = Object.entries(inputs).find(wrong) ?? [];
   if (!name) {
-    if (inputs.password && inputs.password.value.length < 10) { point("password"); return "Use a password of at least 10 characters."; }
-    if (inputs.password && inputs.password.value !== inputs.password2.value) { point("password2"); return "The two passwords do not match. Type the same password in both boxes."; }
+    if (inputs.password.value.length < 8) { point("password"); return "Use a password of at least 8 characters."; }
+    if (inputs.password.value !== inputs.password2.value) { point("password2"); return "The two passwords do not match. Type the same password in both boxes."; }
     return "";
   }
   point(name);

@@ -130,7 +130,6 @@ $("login-form").addEventListener("submit", async (e) => {
   showLoader("Signing you in");
   try {
     const me = await api("POST", "/auth/login/", { email: $("email").value.trim(), password: $("password").value });
-    if (me.must_change_password) { location.href = "change-password.html"; return; }
     location.href = homeFor(me);
   } catch (err) {
     hideLoader();

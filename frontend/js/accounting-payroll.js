@@ -9,7 +9,7 @@ import { printReport } from "./slip.js";
 import { today } from "./time.js";
 
 /** kit: the helpers of accounting.js. Returns pages shaped like the ones there, and what the bell opens. */
-export function payrollPages({ el, call, table, button, link, iconLink, status, money, plain, count, when, day, has, field, select, methods, formDialog, problem, done, decided, toast, note, isAdmin, business, logo, qrButton, route, staffForm, passwordForm, passwordField, nameFields, RESET, setStatus, suspendForm }) {
+export function payrollPages({ el, call, table, button, link, iconLink, status, money, plain, count, when, day, has, field, select, methods, formDialog, problem, done, decided, toast, note, isAdmin, business, logo, qrButton, route, staffForm, passwordForm, loginFields, nameFields, RESET, setStatus, suspendForm }) {
   const people = (n) => (n === 1 ? "1 employee" : `${n} employees`);
 
   /* ---------- employees ---------- */
@@ -33,11 +33,6 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
     show();
     return el("div", {}, el("label", {}, "Position", list, says), other);
   }
-  const loginFields = (username, required = false) => {
-    const pair = el("div", { class: "two-up" }, field("Username", { name: "username", maxlength: 254, value: username, autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "Such as ana.reyes" }), passwordField());
-    if (required) pair.querySelectorAll("input").forEach((i) => { i.required = true; });
-    return pair;
-  };
   /** login: what to show for their username and password, under the position. */
   const employeeFields = (e = {}, login = false) => [
     nameFields(e.staff ?? (e.name ? e : null)),
@@ -50,7 +45,7 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
     field("Address (optional)", { name: "address", maxlength: 300, value: e.address }),
   ];
   const typed = (values) => ({ ...values, minimum_wage: "minimum_wage" in values }); // an empty box is not in the form data
-  const NEW_LOGIN = "Tell them the username and password. At the first log in they choose their own password. If they will not log in, leave both blank. A finance officer needs both.";
+  const NEW_LOGIN = "Type the username and password they want, and tell them privately. If they will not log in, leave both blank. A finance officer needs both.";
   const employeeForm = (e) => formDialog(e ? `Edit ${inOrder(e.name)}` : "Add employee", [
     e && note("A new salary changes the payrolls that are still drafts. Approved payslips stay as they are."), employeeFields(e, !e && [loginFields(), note(NEW_LOGIN)]),
   ], e ? "Save" : "Add employee", async (values) => {
@@ -67,7 +62,7 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
   const checkEmployee = (w) => formDialog(`Employee registration ${w.number}`, [
     w.on_file && el("p", { class: "acc-warn" }, `An employee with this name is already on file, ${w.on_file}. Add this one only if it is another person.`),
     el("p", {}, "Check the details with the employee, then type the monthly salary."),
-    employeeFields(w, w.has_password ? [field("Username", { name: "username", required: true, maxlength: 254, value: w.username, autocomplete: "off", autocapitalize: "none", spellcheck: "false" }), note("They chose their own password on the form. They can log in once you add them.")]
+    employeeFields(w, w.has_password ? [loginFields(w.username, { chosen: true }), note("They chose their own password on the form. They can log in once you add them.")]
       : [loginFields(w.username), note(NEW_LOGIN)]),
     note(`${w.consent_name} agreed to the privacy notice on ${when(w.created_at)}.`),
   ], "Add employee", async (values) => {
@@ -83,7 +78,7 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
   const loginForm = (e) => formDialog(e.login ? `Reset password for ${inOrder(e.name)}` : `Give ${inOrder(e.name)} a log in`, [
     el("p", {}, e.login ? RESET : opens(e) ? "They can then take payments and handle the books: everything in the Accounting System except approving payrolls, finance officers and the school details."
       : "They can then see their own payslips, with their salary and every deduction. They see nothing else and cannot change anything."),
-    loginFields(e.login, true), !e.login && note("Tell them the username and password. At the first log in they choose their own password."),
+    loginFields(e.login, { required: true }), !e.login && note("Type the username and password they want, and tell them privately."),
   ], e.login ? "Reset password" : "Give log in", async (values) => {
     await call("POST", `employees/${e.id}/login/`, values);
     await done(e.login ? `New password for ${inOrder(e.name)} saved` : `${inOrder(e.name)} can log in`);

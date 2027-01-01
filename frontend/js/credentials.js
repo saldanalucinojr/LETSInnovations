@@ -1,5 +1,39 @@
-// Shows a log in username and a one-time password for the admin to pass on by hand. The API returns the password once;
-// after this dialog closes it cannot be seen again.
+import { lockDialog } from "./dialogs.js";
+import { addPasswordEye } from "./password-eye.js";
+
+export const TOO_SHORT = "Use a password of at least 8 characters.";
+
+/** An admin types a new password for someone. save(password, fail) returns true when it is saved, or calls fail(message). */
+export function resetPasswordDialog(name, save) {
+  const dlg = document.createElement("dialog");
+  dlg.setAttribute("aria-labelledby", "np-title");
+  dlg.innerHTML = `<form novalidate>
+    <h2 id="np-title"></h2>
+    <p class="cred-note">Type the password they want. They are signed out everywhere, and log in with the new one. Tell it to them privately.</p>
+    <label>New password <input type="password" autocomplete="new-password" maxlength="256" aria-describedby="np-hint"><small class="hint" id="np-hint">At least 8 characters, not only numbers</small></label>
+    <p class="form-error" role="alert"></p>
+    <div class="dlg-actions"><button class="btn btn-outline" type="button" data-close>Cancel</button><button class="btn" type="submit">Reset password</button></div>
+  </form>`;
+  dlg.querySelector("h2").textContent = `Reset password for ${name}`;
+  const input = dlg.querySelector("input"), error = dlg.querySelector(".form-error"), ok = dlg.querySelector("[type=submit]");
+  const fail = (message) => { error.textContent = message; input.focus(); };
+  dlg.querySelector("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    error.textContent = "";
+    if (input.value.length < 8) return fail(TOO_SHORT);
+    ok.disabled = true;
+    if (await save(input.value, fail)) dlg.close();
+    ok.disabled = false;
+  });
+  lockDialog(dlg);
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg);
+  addPasswordEye(input);
+  dlg.showModal();
+  input.focus();
+}
+
+// Shows the log in of the admin of a restored school. The API returns the password once; after this dialog closes it cannot be seen again.
 export function showCredentials({ title, user, password, note }) {
   const dlg = document.createElement("dialog");
   dlg.setAttribute("aria-label", title);
@@ -12,7 +46,7 @@ export function showCredentials({ title, user, password, note }) {
     <div class="dlg-actions"><button class="btn btn-outline" value="close">Close</button><button class="btn" type="button" data-copy>Copy both</button></div>
   </form>`;
   dlg.querySelector("h2").textContent = title;
-  dlg.querySelector(".cred-note").textContent = note ?? "Send these to the user yourself. The password is shown only now. At their first log in they choose their own.";
+  dlg.querySelector(".cred-note").textContent = note;
   const login = dlg.querySelector("[data-f=login]");
   const pw = dlg.querySelector("[data-f=pw]");
   const msg = dlg.querySelector(".form-error");

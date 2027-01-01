@@ -5,7 +5,8 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from academics.models import Section
-from accounts.serializers import full_name, phone_field
+from accounts.selectors import email_taken
+from accounts.serializers import ApprovedLoginSerializer, ChosenLoginSerializer, LoginIdField, full_name, phone_field
 from cashier.models import GRADE_LEVELS
 
 from . import selectors
@@ -94,7 +95,7 @@ class ApplicationFields(InfoFields):
         return data
 
 
-class ApplicationSubmitSerializer(ApplicationFields):
+class ApplicationSubmitSerializer(ChosenLoginSerializer, ApplicationFields):
     """What the public form sends. Staff fields such as documents or status are not accepted here."""
 
     consent = serializers.BooleanField()
@@ -141,6 +142,12 @@ class ApplicationUpdateSerializer(_Documents, ApplicationFields):
     """Staff corrections before the decision."""
 
     kind = serializers.ChoiceField(choices=EnrollmentInfo.Kind.choices)
+    username = LoginIdField(required=False)
+
+    def validate_username(self, value):
+        if email_taken(value, registration=self.instance):
+            raise serializers.ValidationError("That username is already taken. Choose another.")
+        return value
 
     def validate_kind(self, value):
         if (value == EnrollmentInfo.Kind.OLD) != bool(self.instance.student_id):
@@ -159,11 +166,12 @@ class DetailsUpdateSerializer(_Documents, InfoFields):
 class ApplicationSerializer(serializers.ModelSerializer):
     decided_by = serializers.CharField(source="decided_by.name", read_only=True, default="")
     current_grade = serializers.CharField(source="student.grade", read_only=True, default="")  # old students only
+    has_password = serializers.BooleanField(read_only=True, help_text="They chose a password on the form. It is never shown.")
 
     class Meta:
         model = Application
         fields = ["id", "current_grade", "transaction_no", "status", "reason", "decided_by", "decided_at", "created_at", "name", "first_name", "middle_name", "last_name", "grade",
-                  "contact_number", "guardian_name", "guardian_phone", *SHARED_FIELDS]
+                  "contact_number", "guardian_name", "guardian_phone", "username", "has_password", *SHARED_FIELDS]
 
 
 class ApplicationReviewSerializer(ApplicationSerializer):
@@ -179,7 +187,7 @@ class ApplicationReviewSerializer(ApplicationSerializer):
         return selectors.duplicates_of(obj)
 
 
-class AdminApproveSerializer(serializers.Serializer):
+class SectionSerializer(serializers.Serializer):
     """Only the school admin may choose the section."""
 
     section = serializers.IntegerField(required=False, allow_null=True)
@@ -191,6 +199,10 @@ class AdminApproveSerializer(serializers.Serializer):
         if section is None:
             raise serializers.ValidationError("Choose a section of this school.")
         return section
+
+
+class AdminApproveSerializer(SectionSerializer, ApprovedLoginSerializer):
+    """What the school admin may send. A registrar's section is ignored."""
 
 
 class RejectSerializer(serializers.Serializer):

@@ -3,11 +3,12 @@ from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 from itertools import count
 
+from django.contrib.auth.hashers import make_password
 from django.db import transaction
 from django.db.models import F, Max, Q, Sum
 from django.utils import timezone
 
-from accounts import roles, selectors as account_selectors, services as account_services
+from accounts import roles, services as account_services
 from accounts.models import User
 from accounts.services import record_event
 from enrollment.models import NO_LRN_GRADES
@@ -97,9 +98,10 @@ def _for_kind(kind, data):
 
 
 @transaction.atomic
-def create_customer(school, *, kind=Customer.Kind.CUSTOMER, code="", warn=False, actor=None, username="", password="", **data):
-    """warn: raise LooksDuplicate when the name is already on file. username and password, typed by actor, make their log in."""
-    if bool(username) != bool(password):
+def create_customer(school, *, kind=Customer.Kind.CUSTOMER, code="", warn=False, actor=None, username="", password="", password_hash="", **data):
+    """warn: raise LooksDuplicate when the name is already on file. username and password make their log in. password_hash is
+    the one they chose on the online form."""
+    if bool(username) != bool(password or password_hash):
         raise RuleBroken("Type both the username and the password, or leave both blank.")
     data = _for_kind(kind, data)
     code = _code_for(school.pk, kind, data["grade"], code)
@@ -107,10 +109,14 @@ def create_customer(school, *, kind=Customer.Kind.CUSTOMER, code="", warn=False,
         warn_of_namesake(Customer.objects.filter(school=school), data["name"], "Someone")
     customer = Customer.objects.create(school=school, kind=kind, code=code, **data)
     if username:
-        customer.user, _ = account_services.create_school_user(
-            actor=actor, name=customer.name, email=username, password=password, school=school, role=roles.PAYER)
-        customer.save(update_fields=["user"])
+        _make_login(actor, customer, username=username, password=password, password_hash=password_hash)
     return customer
+
+
+def _make_login(actor, customer, **login):
+    customer.user = account_services.create_school_user(
+        actor=actor, name=customer.name, email=login.pop("username"), school=customer.school, role=roles.PAYER, **login)
+    customer.save(update_fields=["user"])
 
 
 @transaction.atomic
@@ -133,17 +139,15 @@ def name_logins(customers):
 
 
 @transaction.atomic
-def give_login(user, customer):
-    """The log in of a student or other payer, made the first time: their LRN or ID number is the log in name. Someone who
-    has one gets a new password instead. Returns (login, temporary password); the password is visible only now.
+def give_login(user, customer, *, username, password):
+    """Makes the log in of a student or other payer, or changes the username and password of the one they have.
     customer must already be known to belong to the user's client."""
     customer = Customer.objects.select_for_update().get(pk=customer.pk)  # two people cannot each make one
-    if customer.user_id:
-        return customer.user, account_services.reset_user_password(actor=user, user=customer.user)
-    customer.user, temporary = account_services.create_school_user(
-        actor=user, name=customer.name, email=account_selectors.free_login(customer.code), school=user.school, role=roles.PAYER)
-    customer.save(update_fields=["user"])
-    return customer.user, temporary
+    if not customer.user_id:
+        return _make_login(user, customer, username=username, password=password)
+    if username != customer.user.email:
+        account_services.update_user_in_own_school(actor=user, user=customer.user, data={"email": username})
+    account_services.reset_user_password(actor=user, user=customer.user, password=password)
 
 
 @transaction.atomic
@@ -185,7 +189,7 @@ def submit_registration(school, data):
     number = new_transaction_no()
     while waiting.filter(number=number).exists():
         number = new_transaction_no()
-    return Registration.objects.create(school=school, number=number, **data)
+    return Registration.objects.create(school=school, number=number, **{**data, "password": make_password(data["password"])})
 
 
 def _lock_registration(school_id, pk):
@@ -196,17 +200,23 @@ def _lock_registration(school_id, pk):
 
 
 @transaction.atomic
-def approve_registration(user, pk, *, update, code="", **data):
-    """data is the registration as the office corrected it. A student on file with the same LRN is changed only when
+def approve_registration(user, pk, *, update, code="", username="", password="", **data):
+    """data is the registration as the office corrected it. They log in with what they chose on the form, unless the office
+    typed another password. A student on file who has a log in keeps that one. A student on file with the same LRN is changed only when
     update says so, and what the form left empty stays as it was."""
     registration = _lock_registration(user.school_id, pk)
+    chosen = registration.password if username else ""
+    if bool(username) != bool(password or chosen):
+        raise RuleBroken("Type both the username and the password, or leave both blank.")
     consent = {"consent_name": registration.consent_name, "consent_at": registration.created_at}
     data["kind"] = Customer.Kind.STUDENT
     student = Customer.objects.filter(school_id=user.school_id, kind=Customer.Kind.STUDENT, code=code, removed_at=None).first() if update and code else None
     if student:
         update_customer(student, code=code, **{k: v for k, v in data.items() if v or k == "middle_name"}, **consent)
+        if username and not student.user_id:
+            _make_login(user, student, username=username, password=password, password_hash=chosen)
     else:
-        student = create_customer(user.school, code=code, **data, **consent)
+        student = create_customer(user.school, code=code, actor=user, username=username, password=password, password_hash=chosen, **data, **consent)
     registration.delete()
     return student
 

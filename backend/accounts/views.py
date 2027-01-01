@@ -23,6 +23,7 @@ from . import roles
 from .permissions import IsSchoolAdmin, IsSuperAdmin, IsRegistrar
 from .throttles import LoginIpThrottle, LoginNameThrottle
 from .serializers import (
+    PasswordSerializer,
     StaffPresenceSerializer,
     AuditEventSerializer,
     EmployeeSerializer,
@@ -161,11 +162,10 @@ class SchoolUserListCreateView(APIView):
         serializer = SchoolUserWriteSerializer(data=request.data, context={"creating": True})
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        user, temporary = services.create_school_user(
-            actor=request.user, name=data["name"], email=data["email"], school=data["school"], role=data["role"]
+        user = services.create_school_user(
+            actor=request.user, name=data["name"], email=data["email"], password=data["password"], school=data["school"], role=data["role"]
         )
-        body = {**SchoolUserSerializer(selectors.get_school_user_or_404(user.pk)).data, "temporary_password": temporary}
-        return Response(body, status=status.HTTP_201_CREATED)
+        return Response(SchoolUserSerializer(selectors.get_school_user_or_404(user.pk)).data, status=status.HTTP_201_CREATED)
 
 
 class SchoolUserDetailView(APIView):
@@ -219,20 +219,19 @@ class OwnSchoolView(APIView):
         return Response(SchoolSerializer(school).data)
 
 
-def _add_to_own_school(request, incoming, create=services.create_user_in_own_school):
+def _add_to_own_school(request, incoming, create=services.create_user_in_own_school, registration=None):
     """Create a user in the caller's school and, for a parent, link their children."""
-    serializer = OwnSchoolUserWriteSerializer(data=incoming, context={"creating": True})
+    serializer = OwnSchoolUserWriteSerializer(data=incoming, context={"creating": True, "registration": registration})
     serializer.is_valid(raise_exception=True)
     data = dict(serializer.validated_data)
     children = data.pop("students", [])
     data.pop("status", None)  # a new user always starts Invited
-    user, temporary = create(actor=request.user, **data)
+    user = create(actor=request.user, **data)
     if children and data["role"] == "Parent":
         from cashier import services as cashier_services
 
         cashier_services.link_parent(school_id=request.user.school_id, parent=user, student_ids=children)
-    body = {**SchoolUserSerializer(selectors.get_user_of_school_or_404(request.user.school_id, user.pk)).data, "temporary_password": temporary}
-    return Response(body, status=status.HTTP_201_CREATED)
+    return Response(SchoolUserSerializer(selectors.get_user_of_school_or_404(request.user.school_id, user.pk)).data, status=status.HTTP_201_CREATED)
 
 
 class RegistrarParentsView(APIView):
@@ -297,16 +296,16 @@ class OwnSchoolUserDetailView(APIView):
 
 
 class OwnSchoolUserPasswordView(APIView):
-    """A school admin gives one of their own school's users a new random password, shown once."""
+    """A school admin types a new password for one of their own school's users."""
 
     permission_classes = [IsSchoolAdmin]
 
-    @extend_schema(request=None, responses={200: None})
+    @extend_schema(request=PasswordSerializer, responses={204: None})
     def post(self, request, pk):
         user = selectors.get_user_of_school_or_404(request.user.school_id, pk)
         if user.pk == request.user.pk:
             return Response({"detail": "Change your own password from your profile."}, status=status.HTTP_400_BAD_REQUEST)
-        return Response({"temporary_password": services.reset_user_password(actor=request.user, user=user)})
+        return _set_password(request, user)
 
 
 # ---------- teachers who register themselves ----------
@@ -363,14 +362,15 @@ class TeacherRegistrationDetailView(APIView):
 
 
 class TeacherRegistrationApproveView(APIView):
-    """Adds the teacher, with the details as the school admin corrected them, and returns their log in once."""
+    """Adds the teacher, with the details as the school admin corrected them. They log in with what they chose on the form."""
 
     permission_classes = [IsSchoolAdmin]
 
     @extend_schema(request=OwnSchoolUserWriteSerializer, responses={201: SchoolUserSerializer})
     def post(self, request, pk):
+        registration = selectors.find_teacher_registration(request.user.school_id, pk)  # None when someone else just checked it: the service says so
         try:
-            return _add_to_own_school(request, request.data, create=partial(services.approve_teacher_registration, pk=pk))
+            return _add_to_own_school(request, request.data, create=partial(services.approve_teacher_registration, pk=pk), registration=registration)
         except services.RegistrationRefused as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -439,7 +439,7 @@ class SignupRequestDenyView(APIView):
 
 # ---------- own password ----------
 class PasswordChangeView(APIView):
-    """A signed-in user picks their own password. Required once after an admin made one up for them."""
+    """A signed-in user picks a new password, when they want to. They type the current one first."""
 
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "password"
@@ -449,7 +449,7 @@ class PasswordChangeView(APIView):
         serializer = PasswordChangeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = request.user
-        if not user.must_change_password and not user.check_password(serializer.validated_data.get("current_password", "")):
+        if not user.check_password(serializer.validated_data["current_password"]):
             return Response({"current_password": ["Enter your current password."]}, status=status.HTTP_400_BAD_REQUEST)
         try:
             services.change_own_password(user=user, password=serializer.validated_data["password"])
@@ -463,12 +463,18 @@ class PasswordChangeView(APIView):
         return response
 
 
+def _set_password(request, user):
+    serializer = PasswordSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    services.reset_user_password(actor=request.user, user=user, password=serializer.validated_data["password"])
+    return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class SchoolUserPasswordView(APIView):
-    """Super admin gives a school user a new random password. It is returned once, for the admin to pass on by hand."""
+    """Super admin types a new password for a school user."""
 
     permission_classes = [IsSuperAdmin]
 
-    @extend_schema(request=None, responses={200: None})
+    @extend_schema(request=PasswordSerializer, responses={204: None})
     def post(self, request, pk):
-        user = selectors.get_school_user_or_404(pk)
-        return Response({"temporary_password": services.reset_user_password(actor=request.user, user=user)})
+        return _set_password(request, selectors.get_school_user_or_404(pk))

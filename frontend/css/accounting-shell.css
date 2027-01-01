@@ -62,7 +62,7 @@ html[data-theme] .btn-coral:hover { filter: brightness(1.1); background: var(--g
   .acc-tools :is(.theme-toggle, .bell, .acc-icon) { width: 44px; height: 44px; margin: 0; border-radius: 12px; background: var(--paper); }
   .acc-tools .theme-toggle { order: 1; }
   .acc-tools .me { order: 2; }
-  .acc-tools .acc-icon { order: 3; }
+  .acc-tools #signout { order: 3; }
 }
 
 /* the top bar stays on screen, whole, while the page scrolls under it */

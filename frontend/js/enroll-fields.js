@@ -1,5 +1,6 @@
 // The registration fields, in one place: the public form, the staff review and the Edit student window all build from this list.
 import { GRADES } from "./grades.js";
+import { addPasswordEye } from "./password-eye.js";
 import { el } from "./portal-kit.js";
 import { today } from "./time.js";
 
@@ -42,29 +43,36 @@ export const GROUPS = [
     { name: "guardian_phone", label: "Guardian's phone", ...PHONE, core: true },
   ]],
 ];
+// Only on the form itself. Staff never see the password.
+const LOGIN = ["The student's log in", [
+  { name: "username", label: "Username", max: 254, required: true, hint: "At least 3 letters or numbers, such as ana.reyes. An email also works" },
+  { name: "password", label: "Password", type: "password", max: 256, required: true, hint: "At least 8 characters, not only numbers" },
+  { name: "password2", label: "Type the password again", type: "password", max: 256, required: true },
+]];
 export const DOCUMENTS = ["PSA birth certificate", "Report card (Form 138)", "Certificate of good moral character", "ID photo"];
 const NEW_STUDENT_GRADES = ["K-1", "K-2", "Grade 1", "Grade 7", "Grade 11"]; // the first year of a school level; the server checks the same list
 const NO_LRN_GRADES = ["K-1", "K-2"]; // new kindergarten pupils may not have one yet
 export const isSenior = (grade) => grade === "Grade 11" || grade === "Grade 12";
 
 /** Build the fields. prefix keeps ids apart when two forms share a page.
- * onRecord: the student is already in the school, so they may also be an old student. */
-export function buildFields(prefix, { onRecord = false } = {}) {
+ * onRecord: the student is already in the school, so they may also be an old student. login: ask for a username and password too. */
+export function buildFields(prefix, { onRecord = false, login = false } = {}) {
   const inputs = {}, labels = {};
   const make = (f) => {
     if (onRecord && f.name === "kind") f = { ...f, hint: "" }; // the grade level rule is for registering only
     const id = `${prefix}-${f.name}`, required = !!f.required;
     const input = f.options
       ? el("select", { id, required }, el("option", { value: "" }, "Choose"), ...f.options.map((o) => el("option", { value: o }, o)))
-      : el("input", { id, type: f.type ?? "text", maxlength: f.max, inputmode: f.inputmode, autocomplete: "off", required });
+      : el("input", { id, type: f.type ?? "text", maxlength: f.max, inputmode: f.inputmode, autocomplete: f.type === "password" ? "new-password" : "off", autocapitalize: f.name === "username" ? "none" : null, required });
     input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
     if (f.hint) input.setAttribute("aria-describedby", `${id}-hint`);
     inputs[f.name] = input;
     // "optional" is written out, so nobody has to guess what an asterisk means
     const label = (labels[f.name] = el("label", { for: id, class: f.wide ? "wide" : null }, el("span", {}, f.label, required ? "" : el("small", {}, " (optional)")), input, f.hint ? el("small", { class: "hint", id: `${id}-hint` }, f.hint) : ""));
+    if (f.type === "password") addPasswordEye(input);
     return label;
   };
-  const groups = GROUPS.map(([title, fields]) => el("fieldset", { class: "ef-group" }, el("legend", {}, title), el("div", { class: "ef-grid" }, ...fields.map(make))));
+  const groups = (login ? [...GROUPS, LOGIN] : GROUPS).map(([title, fields]) => el("fieldset", { class: "ef-group" }, el("legend", {}, title), el("div", { class: "ef-grid" }, ...fields.map(make))));
   let returning = false; // an old student's own registration: they stay an old student whatever the grade level
   // Registering: only the choices that fit the grade level stay in the list, and a single one is chosen. A student on record: all three.
   const syncKind = (grade, changed) => {
@@ -97,13 +105,16 @@ export function buildFields(prefix, { onRecord = false } = {}) {
     },
     get() {
       const out = {};
-      for (const [k, i] of Object.entries(inputs)) out[k] = i.value.trim();
+      for (const [k, i] of Object.entries(inputs)) out[k] = k === "password" ? i.value : i.value.trim();
+      delete out.password2;
       if (!out.birth_date) out.birth_date = null;
       return out;
     },
     /** The first problem, or null. Marks the field and moves the cursor to it. number: a school number that is not an LRN but may stay. */
     check(number = null) {
       const bad = Object.entries(inputs).find(([k, i]) => (i.required && !i.value.trim()) || !i.validity.valid || (k === "lrn" && i.value.trim() && i.value.trim() !== number && !/^\d{12}$/.test(i.value.trim())));
+      if (!bad && login && inputs.password.value.length < 8) { this.point("password"); return "Use a password of at least 8 characters."; }
+      if (!bad && login && inputs.password.value !== inputs.password2.value) { this.point("password2"); return "The two passwords do not match. Type the same password in both boxes."; }
       if (!bad) return null;
       const [name, input] = bad, label = labels[name].querySelector("span").firstChild.textContent;
       this.point(name);

@@ -49,6 +49,10 @@ def school_of_link_or_404(slug):
     return get_object_or_404(School, slug=slug, product=School.Product.ACCOUNTING)
 
 
+def find_registration(school_id, pk):
+    return Registration.objects.filter(school_id=school_id, pk=pk).first()
+
+
 def registrations_of(school_id):
     """The online registrations that wait to be checked. Each gets on_file: the student it may be about, found by LRN or else by name."""
     waiting = list(Registration.objects.filter(school_id=school_id))

@@ -5,7 +5,7 @@ import { save } from "./export.js";
 import "./guard.js";
 import { homeFor } from "./home.js";
 import { lockDialog } from "./dialogs.js";
-import { showCredentials } from "./credentials.js";
+import { resetPasswordDialog, showCredentials, TOO_SHORT } from "./credentials.js";
 import { startBell } from "./notifications.js";
 import { bars, icon, pie, statCards, withIcon } from "./charts.js";
 import { renderAnnouncements, startAnnouncements } from "./admin-announcements.js";
@@ -363,6 +363,8 @@ function openUserDialog(user, lockSchoolId = null) {
   $("u-school-hint").hidden = !locked;
   if (user) $("u-role").value = user.role;
   titleUserDialog();
+  $("u-pw").value = "";
+  $("u-pw-label").hidden = !!user; // Reset password changes it later
   $("user-error").textContent = "";
   $("user-dialog").showModal();
   $("u-name").focus();
@@ -401,16 +403,15 @@ $("user-form").addEventListener("submit", async (e) => {
   const err = $("user-error");
   if (!name) { err.textContent = "Enter the user’s full name."; $("u-name").focus(); return; }
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(email)) { err.textContent = "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."; $("u-email").focus(); return; }
+  if (!editingId && $("u-pw").value.length < 8) { err.textContent = TOO_SHORT; $("u-pw").focus(); return; }
   const body = { name, email, school: schoolId, role };
-  let created;
   const ok = await commit(async () => {
     if (editingId) await api("PATCH", `/users/${editingId}/`, body);
-    else created = await api("POST", "/users/", body);
+    else await api("POST", "/users/", { ...body, password: $("u-pw").value });
   }, (m) => { err.textContent = m; });
   if (!ok) return;
   $("user-dialog").close();
-  toast(editingId ? `Saved changes to ${name}` : `Added ${name}`);
-  if (created) showCredentials({ title: `Log in details for ${name}`, user: created, password: created.temporary_password });
+  toast(editingId ? `Saved changes to ${name}` : `Added ${name}. They can log in now.`);
 });
 
 function showStrength() {
@@ -434,7 +435,7 @@ $("school-form").addEventListener("submit", async (e) => {
   if (!val("s-last")) return fail("s-last", "Enter the school admin’s last name.");
   if (!val("s-first")) return fail("s-first", "Enter the school admin’s first name.");
   if (!val("s-login")) return fail("s-login", "Enter the school admin’s email or username.");
-  if ($("s-pw").value.length < 10) return fail("s-pw", "Use a password of at least 10 characters.");
+  if ($("s-pw").value.length < 8) return fail("s-pw", TOO_SHORT);
   if ($("s-pw").value !== $("s-pw2").value) return fail("s-pw2", "The two passwords do not match. Type the same password in both boxes.");
   const name = val("s-name");
   const body = { name, plan: $("s-plan").value, email: val("s-email"), phone: val("s-phone"), first_name: val("s-first"), middle_name: val("s-middle"), last_name: val("s-last"), login: val("s-login"), password: $("s-pw").value };
@@ -649,12 +650,11 @@ function fillSchoolFilter() {
 
 
 /* ---------- reset password ---------- */
-async function resetPassword(u) {
-  if (!(await ask(`Reset password for ${u.name}?`, `${u.name} is signed out everywhere. You get a new random password to send them, and they choose their own at their next log in.`, "Reset password"))) return;
-  let password;
-  if (await commit(async () => { ({ temporary_password: password } = await api("POST", `/users/${u.id}/password/`)); }, actionFailed))
-    showCredentials({ title: `New password for ${u.name}`, user: u, password });
-}
+const resetPassword = (u) => resetPasswordDialog(u.name, async (password, fail) => {
+  const ok = await commit(() => api("POST", `/users/${u.id}/password/`, { password }), fail);
+  if (ok) toast(`New password for ${u.name} saved`);
+  return ok;
+});
 
 
 /* ---------- account requests ---------- */

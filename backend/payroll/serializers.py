@@ -5,9 +5,8 @@ from rest_framework import serializers
 from accounting.models import Method
 from accounting.serializers import BusinessSerializer
 from accounts import roles
-from accounts.serializers import LoginIdField, NewPasswordField, compose_name, full_name, government_number, phone_field
+from accounts.serializers import ChosenLoginSerializer, LoginIdField, NewPasswordField, compose_name, full_name, government_number, phone_field
 
-from . import selectors
 from .models import Employee, EmployeeRegistration, Payroll, Payslip
 
 
@@ -20,18 +19,6 @@ class GovernmentNumbersFields(serializers.Serializer):
     philhealth_no = government_number("PhilHealth number", 12)
     pagibig_no = government_number("Pag-IBIG number", 12)
     tin = government_number("TIN", 9, 12, 14)
-
-
-class EmployeeLoginSerializer(serializers.Serializer):
-    """The log in name and password someone typed for an employee. Pass the user it is for in the context, if there is one."""
-
-    username = LoginIdField()
-    password = NewPasswordField()
-
-    def validate_username(self, value):
-        if value and selectors.username_taken(value, self.context.get("user_id")):
-            raise serializers.ValidationError("That username is already taken. Choose another.")
-        return value
 
 
 class PayrollEmployeeSerializer(GovernmentNumbersFields, serializers.ModelSerializer):
@@ -58,7 +45,7 @@ class PayrollEmployeeSerializer(GovernmentNumbersFields, serializers.ModelSerial
         return data
 
 
-class EmployeeCreateSerializer(EmployeeLoginSerializer, PayrollEmployeeSerializer):
+class EmployeeCreateSerializer(ChosenLoginSerializer, PayrollEmployeeSerializer):
     username = LoginIdField(required=False, allow_blank=True, write_only=True)
     password = NewPasswordField(required=False, allow_blank=True)
     staff_id = serializers.IntegerField(required=False, write_only=True, help_text="A finance officer who has a log in but no salary yet.")
@@ -79,7 +66,7 @@ class EmployeeListSerializer(PayrollEmployeeSerializer):
         fields = [*PayrollEmployeeSerializer.Meta.fields, "has_payslips", "login", "login_id", "login_role", "login_status"]
 
 
-class EmployeeSubmitSerializer(EmployeeLoginSerializer, GovernmentNumbersFields):
+class EmployeeSubmitSerializer(ChosenLoginSerializer, GovernmentNumbersFields):
     """What the public form sends. It never asks for a salary: the office types that."""
 
     last_name = serializers.CharField(max_length=70)
@@ -92,18 +79,13 @@ class EmployeeSubmitSerializer(EmployeeLoginSerializer, GovernmentNumbersFields)
     consent = serializers.BooleanField()
     consent_name = serializers.CharField(max_length=150)
 
-    def validate_username(self, value):
-        value = super().validate_username(value)
-        if selectors.username_waiting(value):
-            raise serializers.ValidationError("That username is already taken. Choose another.")
-        return value
-
     def validate_consent(self, value):
         if not value:
             raise serializers.ValidationError("Agree to the privacy notice to send the form.")
         return value
 
     def validate(self, data):
+        data = super().validate(data)
         data.pop("consent")
         data["name"] = full_name(data["first_name"], data["middle_name"], data["last_name"])
         return data

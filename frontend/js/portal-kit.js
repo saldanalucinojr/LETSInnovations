@@ -29,6 +29,10 @@ export function ago(ts) {
 }
 export const kv = (pairs) => el("dl", { class: "kv" }, ...pairs.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v || "None")]));
 
+/** For My Profile: the page where anyone changes their own password, and who to ask for the rest. */
+export const passwordLink = () => [el("p", { class: "pw-line" }, el("a", { class: "btn btn-outline", href: "change-password.html" }, "Change password")),
+  el("p", { class: "read-note" }, "Forgot your password, or want another username? Ask your school admin.")];
+
 /** views: {name: {title, sub, icon, soon?, own?}}. Own views go below the divider next to Logout. */
 export function drawNav(views, current) {
   const item = (name, v, withSub) => el("a", { class: "nav-item", href: `#${name}`, "aria-current": current === name ? "page" : null },

@@ -41,7 +41,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     contact_number = models.CharField(max_length=40, blank=True, default="")
     school = models.ForeignKey(School, null=True, blank=True, on_delete=models.PROTECT, related_name="users")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.INVITED)
-    must_change_password = models.BooleanField(default=False)  # true while the user still has a password an admin made up
+    must_change_password = models.BooleanField(default=False)  # shortcut: nothing reads it any more, drop it in a later release so that the running version never misses the column
     created_at = models.DateTimeField(null=True, auto_now_add=True)  # empty for accounts made before this was kept
     last_seen = models.DateTimeField(null=True, blank=True, editable=False)  # their latest request; drives the online status
 
@@ -131,6 +131,21 @@ class EmployeeDetails(StaffInformation):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="employee")
 
 
+class ChosenLogin(models.Model):
+    """The log in someone chose on an online form. Only the hash of the password is stored. Both are empty on a registration
+    sent before the form asked for them."""
+
+    username = models.CharField(max_length=254, blank=True, default="", db_default="")
+    password = models.CharField(max_length=128, blank=True, default="", db_default="", editable=False)
+
+    class Meta:
+        abstract = True
+
+    @property
+    def has_password(self):
+        return bool(self.password)
+
+
 class TeacherRegistration(StaffInformation):
     """What a teacher sent from the school's online form. Not a User, so it cannot log in. The school admin adds the teacher
     from it or removes it; it is then deleted."""
@@ -143,11 +158,17 @@ class TeacherRegistration(StaffInformation):
     last_name = models.CharField(max_length=70)
     contact_number = models.CharField(max_length=40, blank=True, default="")
     email = models.CharField(max_length=254)  # the log in name they want, lower-case
+    # The hash of the password they chose. Empty on a registration sent before the form asked for it.
+    password = models.CharField(max_length=128, blank=True, default="", db_default="", editable=False)
     created_at = models.DateTimeField(auto_now_add=True)  # also when they agreed to the privacy notice
 
     class Meta:
         ordering = ["created_at", "id"]
         constraints = [models.UniqueConstraint(fields=["school", "number"], name="unique_teacher_registration_number")]
+
+    @property
+    def has_password(self):
+        return bool(self.password)
 
 
 class SignupRequest(models.Model):

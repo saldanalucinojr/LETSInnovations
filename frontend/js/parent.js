@@ -2,7 +2,7 @@
 import { api } from "./api.js";
 import { icon, statCards } from "./charts.js";
 import { keepFresh, weekGrid } from "./timetable.js";
-import { $, el, money, when, plural, kv, drawNav, soonCard, setHead } from "./portal-kit.js";
+import { $, el, money, when, plural, kv, drawNav, soonCard, setHead, passwordLink } from "./portal-kit.js";
 import { noticesPage, SCHOOL } from "./notices.js";
 import { startBell } from "./notifications.js";
 import { inOrder } from "./names.js";
@@ -90,7 +90,7 @@ function paymentsView() {
     el("p", { class: "read-note" }, "Balances and amounts due are not tracked yet. This shows what the school has received.")];
 }
 
-const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")), kv([["Name", me.name], ["Log in username", me.email], ["Role", "Parent"], ["School", me.school_name]]))];
+const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")), kv([["Name", me.name], ["Log in username", me.email], ["Role", "Parent"], ["School", me.school_name]]), ...passwordLink())];
 
 let refreshBell; // set once the parent is signed in
 

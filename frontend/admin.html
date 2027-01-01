@@ -267,7 +267,7 @@
       <section class="panel" aria-labelledby="pf-h">
         <div class="panel-head"><h2 id="pf-h">Your account</h2></div>
         <dl class="kv" id="profile-card"></dl>
-        <p class="read-note">To change your password, use the password change form on your next log in, or ask the platform owner to reset it.</p>
+        <p class="pw-line"><a class="btn btn-outline" href="change-password.html">Change password</a></p>
       </section>
     </section>
 
@@ -286,6 +286,7 @@
     <h2 id="user-title">Add school admin</h2>
     <label>Full name <input id="u-name" required autocomplete="off"></label>
     <label>Email or username <input id="u-email" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    <label id="u-pw-label">Password <input id="u-pw" type="password" required autocomplete="new-password" maxlength="256" aria-describedby="u-pw-hint"><small class="hint" id="u-pw-hint">At least 8 characters, not only numbers. Tell it to them privately.</small></label>
     <label>School <select id="u-school" required></select><small class="hint" id="u-school-hint" hidden>This user is added to the school you have open.</small></label>
     <label id="u-role-label">Role <select id="u-role" required></select></label>
     <p class="form-error" id="user-error" role="alert"></p>
@@ -317,13 +318,13 @@
           <label>Middle name <input id="s-middle" autocomplete="off" maxlength="70"></label>
         </div>
         <label>Email or username <input id="s-login" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-        <label>Password <input id="s-pw" type="password" required autocomplete="new-password" minlength="10" aria-describedby="s-pw-help s-pw-level"></label>
-        <label>Re-type password <input id="s-pw2" type="password" required autocomplete="new-password" minlength="10"></label>
+        <label>Password <input id="s-pw" type="password" required autocomplete="new-password" minlength="8" aria-describedby="s-pw-help s-pw-level"></label>
+        <label>Re-type password <input id="s-pw2" type="password" required autocomplete="new-password" minlength="8"></label>
         <div class="pw-health" id="s-health" data-level="">
           <span class="pw-bar" aria-hidden="true"><i></i><i></i><i></i></span>
           <output id="s-pw-level" for="s-pw"></output>
         </div>
-        <small class="hint" id="s-pw-help">Use at least 10 characters with letters, numbers and symbols. The school admin chooses a new one at first log in.</small>
+        <small class="hint" id="s-pw-help">Use at least 8 characters with letters, numbers and symbols. The school admin logs in with it and can change it in My Profile.</small>
       </fieldset>
     </div>
     <p class="form-error" id="school-error" role="alert"></p>

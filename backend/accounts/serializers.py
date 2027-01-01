@@ -49,9 +49,60 @@ class NewPasswordField(serializers.CharField):
         return value
 
 
+class PasswordSerializer(serializers.Serializer):
+    """The new password an admin typed for someone."""
+
+    password = NewPasswordField()
+
+
 class PasswordChangeSerializer(serializers.Serializer):
     password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
-    current_password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True, required=False)  # not needed at the first log in
+    current_password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
+
+
+def check_not_username(username, password):
+    """The other rules cannot see the username, which is not secret."""
+    if username and password and password.strip().lower() in (username, username.split("@")[0]):
+        raise serializers.ValidationError({"password": "The password cannot be the same as the username."})
+
+
+class ChosenLoginSerializer(serializers.Serializer):
+    """A username and password someone typed. context: user_id is the user they are for, if that user exists already;
+    registration is the online registration being approved, if any. Its own username is free to it, and it may have a password."""
+
+    username = LoginIdField()
+    password = NewPasswordField()
+
+    def validate_username(self, value):
+        if value and selectors.email_taken(value, self.context.get("user_id"), self.context.get("registration")):
+            raise serializers.ValidationError("That username is already taken. Choose another.")
+        return value
+
+    def validate(self, data):
+        data = super().validate(data)
+        registration = self.context.get("registration")
+        if registration and registration.username and "username" not in data:  # staff did not correct it
+            try:
+                data["username"] = self.validate_username(registration.username)
+            except serializers.ValidationError as e:
+                raise serializers.ValidationError({"username": e.detail})
+        check_not_username(data.get("username"), data.get("password"))
+        return data
+
+
+class ApprovedLoginSerializer(ChosenLoginSerializer):
+    """What staff may correct when they approve. Left out, the person keeps what they chose on the form."""
+
+    username = LoginIdField(required=False)
+    password = NewPasswordField(required=False)
+
+    def validate(self, data):
+        registration = self.context["registration"]
+        if not data.get("username") and not registration.username:
+            raise serializers.ValidationError({"username": "Type a username for their log in."})
+        if not data.get("password") and not registration.password:
+            raise serializers.ValidationError({"password": "Type a password for their log in."})
+        return super().validate(data)
 
 
 def full_name(first, middle, last):
@@ -124,6 +175,7 @@ class SignupSerializer(serializers.Serializer):
 
     def validate(self, data):
         data["name"] = full_name(data["first_name"], data["middle_name"], data["last_name"])
+        check_not_username(data["email"], data["password"])
         if school_selectors.school_name_taken(data["school_name"], data["product"]):
             raise serializers.ValidationError({"school_name": f"This school already has an account. Ask its {PRODUCT_ADMIN[data['product']].lower()} to add you."})
         if selectors.signup_school_taken(data["school_name"], data["product"]):
@@ -137,7 +189,7 @@ class SignupSerializer(serializers.Serializer):
         return value.strip().lower()
 
     def validate_email(self, value):
-        if selectors.email_taken(value) or selectors.signup_taken(value):
+        if selectors.email_taken(value):
             raise serializers.ValidationError("That email or username is already taken. Choose another.")
         return value
 
@@ -171,7 +223,7 @@ class MeSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "email", "name", "is_super_admin", "role", "school", "school_name", "is_demo", "must_change_password"]
+        fields = ["id", "email", "name", "is_super_admin", "role", "school", "school_name", "is_demo"]
 
 
 class PresenceFields(serializers.Serializer):
@@ -203,11 +255,20 @@ class SchoolUserSerializer(PresenceFields, serializers.ModelSerializer):
         fields = ["id", "name", "first_name", "middle_name", "last_name", "contact_number", "email", "school", "role", "status", "last_active", "online"]
 
 
+def check_new_password(data, context):
+    """Every new user needs a password, unless they chose one on the online form being approved."""
+    registration = context.get("registration")
+    if context.get("creating") and not data.get("password") and not (registration and registration.password):
+        raise serializers.ValidationError({"password": "Type a password for their log in."})
+    check_not_username(data.get("email"), data.get("password"))
+
+
 class SchoolUserWriteSerializer(serializers.Serializer):
     """Input for create (all of name, email, school, role) and PATCH (any of them, plus status)."""
 
     name = serializers.CharField(max_length=150)
     email = LoginIdField()
+    password = NewPasswordField(required=False, help_text="Needed for a new user. A PATCH ignores it.")
     school = serializers.IntegerField()
     role = serializers.CharField()
     status = serializers.ChoiceField(choices=[User.Status.ACTIVE, User.Status.SUSPENDED], required=False)
@@ -227,6 +288,7 @@ class SchoolUserWriteSerializer(serializers.Serializer):
         return school
 
     def validate(self, data):
+        check_new_password(data, self.context)
         # The role must belong to the product of the user's school, also when they are moved to another one.
         user = self.context.get("user")
         if "role" in data or "school" in data:
@@ -293,12 +355,13 @@ def require_personal_details(given):
 
 
 class TeacherSubmitSerializer(NamePartsFields):
-    """What the public form sends. It asks for no role and no password: the school admin adds the teacher."""
+    """What the public form sends. It asks for no role: the school admin adds the teacher."""
 
     name = None
     first_name = serializers.CharField(max_length=70)
     last_name = serializers.CharField(max_length=70)
     email = LoginIdField()
+    password = NewPasswordField()
     employee = EmployeeSerializer()
     consent = serializers.BooleanField()
 
@@ -315,6 +378,7 @@ class TeacherSubmitSerializer(NamePartsFields):
     def validate(self, attrs):
         attrs.pop("consent")
         compose_name(attrs, creating=True)
+        check_not_username(attrs["email"], attrs["password"])
         require_personal_details(attrs["employee"])
         return attrs
 
@@ -323,10 +387,11 @@ class TeacherRegistrationSerializer(serializers.ModelSerializer):
     """One in the list. It leaves out the employee details: they hold government ID numbers."""
 
     on_file = serializers.BooleanField(read_only=True, help_text="Someone of the same name already works there.")
+    has_password = serializers.BooleanField(read_only=True, help_text="They chose a password on the form. It is never shown.")
 
     class Meta:
         model = TeacherRegistration
-        fields = ["id", "number", "name", "first_name", "middle_name", "last_name", "contact_number", "email", "created_at", "on_file"]
+        fields = ["id", "number", "name", "first_name", "middle_name", "last_name", "contact_number", "email", "has_password", "created_at", "on_file"]
 
 
 class TeacherRegistrationDetailSerializer(TeacherRegistrationSerializer):
@@ -340,6 +405,7 @@ class OwnSchoolUserWriteSerializer(NamePartsFields):
     """No school field on purpose: a school admin can only ever act inside their own school."""
 
     email = LoginIdField()
+    password = NewPasswordField(required=False, help_text="Needed for a new user, unless they chose one on the online form. A PATCH ignores it.")
     role = serializers.CharField()
     status = serializers.ChoiceField(choices=[User.Status.ACTIVE, User.Status.SUSPENDED], required=False)
     students = serializers.ListField(child=serializers.IntegerField(), required=False, allow_empty=True, max_length=20)  # a Parent's children
@@ -347,12 +413,13 @@ class OwnSchoolUserWriteSerializer(NamePartsFields):
 
     def validate(self, attrs):
         compose_name(attrs, creating=self.context.get("creating"))
+        check_new_password(attrs, self.context)
         if self.context.get("creating") and attrs.get("role") in EMPLOYEE_ROLES:
             require_personal_details(attrs.get("employee") or {})
         return attrs
 
     def validate_email(self, value):
-        if selectors.email_taken(value, exclude_id=self.context.get("user_id")):
+        if selectors.email_taken(value, exclude_id=self.context.get("user_id"), registration=self.context.get("registration")):
             raise serializers.ValidationError("That email or username already belongs to another user. Use a different one.")
         return value
 

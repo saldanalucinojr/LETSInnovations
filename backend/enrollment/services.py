@@ -1,6 +1,7 @@
 import secrets
 from datetime import timedelta
 
+from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.utils import timezone
@@ -78,6 +79,8 @@ def submit_application(*, school, data, walk_in=False):
     # A pupil without an LRN keeps this as their student number, so it must differ from those too.
     while Application.objects.filter(school=school, transaction_no=number).exists() or Student.objects.filter(school=school, student_no=number).exists():
         number = new_transaction_no()
+    if data.get("password"):
+        data = {**data, "password": make_password(data["password"])}
     return Application.objects.create(school=school, transaction_no=number, consent_at=timezone.now(), school_year=year, **data)
 
 
@@ -100,18 +103,18 @@ def update_application(*, actor, pk, data):
 
 
 @transaction.atomic
-def approve_application(*, actor, pk, section=None):
+def approve_application(*, actor, pk, section=None, username="", password=""):
     """The locked application becomes one student with their details and a log in, and is then removed.
     The LRN is the student number; a kindergarten pupil without one uses the transaction number until staff enter it.
-    An old student keeps their record and log in: see _promote.
-    Returns (student, temporary_password), with no password for an old student."""
+    They log in with the username and password they chose, unless staff typed another here.
+    An old student keeps their record and log in: see _promote."""
     a = _lock_pending(actor.school_id, pk)
     if section and section.grade_level != a.grade:
         raise SectionGradeMismatch
     if not a.lrn and a.grade not in NO_LRN_GRADES:  # sent before the LRN was required
         raise LrnMissing
     if a.student_id:
-        return _promote(actor, a, section), None
+        return _promote(actor, a, section)
     try:
         with transaction.atomic():
             student = cashier_services.create_student(
@@ -120,9 +123,10 @@ def approve_application(*, actor, pk, section=None):
     except IntegrityError:  # student numbers are unique in a school
         raise LrnTaken
     StudentDetails.objects.create(student=student, **{k: getattr(a, k) for k in SHARED_FIELDS}, **_approval(a))
+    cashier_services.give_login(actor=actor, student=student, username=username or a.username, password=password, password_hash=a.password)
     a.delete()
     record_event(actor, f"{student.name} was approved as a student of {actor.school.name}", actor.school)
-    return student, cashier_services.give_login(actor=actor, student=student)
+    return student
 
 
 def _approval(a):

@@ -5,8 +5,8 @@ from rest_framework import serializers
 
 from accounts.models import User
 from accounts.roles import ACCOUNTING_STAFF
-from accounts.serializers import LoginIdField, NamePartsFields, NewPasswordField, compose_name, full_name, phone_field
-from accounts.selectors import email_taken, signup_taken
+from accounts.serializers import ChosenLoginSerializer, LoginIdField, NamePartsFields, NewPasswordField, check_new_password, compose_name, full_name, phone_field
+from accounts.selectors import email_taken
 from cashier.models import GRADE_LEVELS
 from enrollment.models import NO_LRN_GRADES
 
@@ -48,7 +48,7 @@ class CustomerSerializer(serializers.ModelSerializer):
         return data
 
 
-class CustomerCreateSerializer(CustomerSerializer):
+class CustomerCreateSerializer(ChosenLoginSerializer, CustomerSerializer):
     anyway = serializers.BooleanField(required=False, write_only=True, help_text="Save it even though it looks like one already on file (409).")
 
     username = LoginIdField(required=False, allow_blank=True, write_only=True, help_text="With password, makes their log in.")
@@ -56,11 +56,6 @@ class CustomerCreateSerializer(CustomerSerializer):
 
     class Meta(CustomerSerializer.Meta):
         fields = [*CustomerSerializer.Meta.fields, "username", "password", "anyway"]
-
-    def validate_username(self, value):
-        if value and (email_taken(value) or signup_taken(value)):
-            raise serializers.ValidationError("That username is already taken. Choose another.")
-        return value
 
 
 class CustomerAccountSerializer(CustomerSerializer):
@@ -98,7 +93,7 @@ class StudentRowSerializer(serializers.Serializer):
         return data
 
 
-class RegistrationSubmitSerializer(StudentRowSerializer):
+class RegistrationSubmitSerializer(ChosenLoginSerializer, StudentRowSerializer):
     """What the public form sends."""
 
     guardian_name = serializers.CharField(max_length=150)
@@ -124,17 +119,20 @@ class RegistrationSubmitSerializer(StudentRowSerializer):
 
 class RegistrationSerializer(serializers.ModelSerializer):
     on_file = PayerSerializer(read_only=True, allow_null=True)
+    has_password = serializers.BooleanField(read_only=True, help_text="They chose a password on the form. It is never shown.")
 
     class Meta:
         model = Registration
-        fields = ["id", "number", "name", "first_name", "middle_name", "last_name", "code", "grade", "section", "guardian_name", "phone", "email", "address", "consent_name", "created_at", "on_file"]
+        fields = ["id", "number", "name", "first_name", "middle_name", "last_name", "code", "grade", "section", "guardian_name", "phone", "email", "address", "consent_name", "created_at", "on_file", "username", "has_password"]
 
 
-class RegistrationApproveSerializer(CustomerSerializer):
+class RegistrationApproveSerializer(ChosenLoginSerializer, CustomerSerializer):
+    username = LoginIdField(required=False, allow_blank=True, write_only=True, help_text="Left out, they keep the one they chose on the form.")
+    password = NewPasswordField(required=False, allow_blank=True, help_text="Replaces the one they chose on the form.")
     update = serializers.BooleanField(default=False, help_text="Change the student on file who has this LRN, not add a new one.")
 
     class Meta(CustomerSerializer.Meta):
-        fields = ["name", "first_name", "middle_name", "last_name", "code", "grade", "section", "guardian_name", "phone", "email", "address", "update"]
+        fields = ["name", "first_name", "middle_name", "last_name", "code", "grade", "section", "guardian_name", "phone", "email", "address", "update", "username", "password"]
 
 
 class RegistrationLinkSerializer(serializers.Serializer):
@@ -271,15 +269,6 @@ class InvoiceSerializer(serializers.Serializer):
         if data["due_date"] < data["issue_date"]:
             raise serializers.ValidationError({"due_date": "The due date is before the invoice date."})
         return data
-
-
-class PasswordSerializer(serializers.Serializer):
-    password = NewPasswordField()
-
-
-class LoginSerializer(serializers.Serializer):
-    email = serializers.CharField(help_text="The name they log in with.")
-    temporary_password = serializers.CharField(help_text="Shown this once only.")
 
 
 class OwnReceiptSerializer(ReceiptSerializer):
@@ -467,6 +456,7 @@ class StaffWriteSerializer(NamePartsFields):
     """No school field on purpose: the admin can only ever act inside their own school."""
 
     email = LoginIdField()
+    password = NewPasswordField(required=False, help_text="Needed for a new user. A PATCH ignores it.")
     role = serializers.ChoiceField(choices=ACCOUNTING_STAFF)
     status = serializers.ChoiceField(choices=[User.Status.ACTIVE, User.Status.SUSPENDED], required=False)
 
@@ -477,6 +467,7 @@ class StaffWriteSerializer(NamePartsFields):
 
     def validate(self, data):
         compose_name(data, creating=not self.partial)
+        check_new_password(data, {"creating": not self.partial})
         return data
 
 

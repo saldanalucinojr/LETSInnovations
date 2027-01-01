@@ -3,9 +3,10 @@
 import { ZONE } from "./time.js";
 import { api, ApiError } from "./api.js";
 import { withIcon } from "./charts.js";
-import { showCredentials } from "./credentials.js";
+import { TOO_SHORT } from "./credentials.js";
 import { lockDialog } from "./dialogs.js";
 import { buildFields, documentBoxes, OLD } from "./enroll-fields.js";
+import { addPasswordEye } from "./password-eye.js";
 import { el, plural } from "./portal-kit.js";
 import { setSection } from "./sections.js";
 
@@ -23,6 +24,12 @@ export function makeApplications({ say, sections = null, onApproved = () => {}, 
   const fields = buildFields("ap"), docs = documentBoxes("ap");
   const title = el("h2", { id: "ap-title" }), notes = el("div"), consent = el("p", { class: "read-note" }), error = el("p", { class: "form-error", role: "alert" });
   const number = el("input", { id: "ap-no", readonly: true }), section = el("select", { id: "ap-section" });
+  // The log in of a new student. They chose both on the form; staff may correct the username, or type another password.
+  const username = el("input", { id: "ap-username", maxlength: 254, autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
+  const password = el("input", { id: "ap-password", type: "password", maxlength: 256, autocomplete: "new-password", "aria-describedby": "ap-password-hint" });
+  const passwordHint = el("small", { class: "hint", id: "ap-password-hint" });
+  const login = [el("label", { for: "ap-username" }, "Username", username), el("label", { for: "ap-password" }, el("span", {}, "Password"), password, passwordHint)];
+  addPasswordEye(password);
   const reason = el("textarea", { id: "ap-reason", rows: 2, maxlength: 300 });
   const button = (label, cls, run) => el("button", { class: `btn ${cls}`, type: "button", onclick: run }, label);
   const approveBtn = withIcon("check", el("button", { class: "btn", type: "submit" }, "Approve"));
@@ -36,8 +43,8 @@ export function makeApplications({ say, sections = null, onApproved = () => {}, 
   const dialog = el("dialog", { class: "enroll", "aria-labelledby": "ap-title" },
     el("form", { novalidate: true, onsubmit: (e) => { e.preventDefault(); approve(); } }, title, notes, ...fields.groups, docs.node,
       el("fieldset", { class: "ef-group" }, el("legend", {}, "Approval"), el("div", { class: "ef-grid" },
-        el("label", {}, "Enrollment Transaction No.", number, el("small", { class: "hint" }, "Given to the family when they sent the form. When you approve, a new student gets a log in. The LRN becomes the log in username. Without an LRN, this number is used.")),
-        sections ? el("label", {}, "Section", section) : "")),
+        el("label", {}, "Enrollment Transaction No.", number, el("small", { class: "hint" }, "Given to the family when they sent the form.")),
+        sections ? el("label", {}, "Section", section) : "", ...login)),
       consent, rejectBox, error,
       el("div", { class: "dlg-actions" }, button("Close", "btn-outline", () => dialog.close()), rejectBtn, saveBtn, approveBtn)));
   document.body.append(dialog);
@@ -53,25 +60,22 @@ export function makeApplications({ say, sections = null, onApproved = () => {}, 
       if (message) { dialog.close(); say(message); }
     } catch (e) {
       error.textContent = failed(e);
-      if (e instanceof ApiError) { const name = Object.keys(e.body ?? {})[0]; fields.point(name); }
+      if (e instanceof ApiError) { const name = Object.keys(e.body ?? {})[0]; (({ username, password })[name] ?? { focus: () => fields.point(name) }).focus(); }
     } finally { buttons.forEach((b) => { b.disabled = false; }); }
   }
   async function save() {
     const problem = fields.check();
     if (problem) throw new ApiError(400, { detail: problem });
-    await api("PATCH", `/applications/${open.id}/`, { ...fields.get(), documents: docs.get() });
+    await api("PATCH", `/applications/${open.id}/`, { ...fields.get(), documents: docs.get(), ...(open.kind !== OLD && username.value.trim() && { username: username.value.trim() }) });
   }
   async function approve() {
-    let made = null;
     await run(async () => {
+      if (open.kind !== OLD && password.value.length < 8 && (password.value || !open.has_password)) { password.focus(); throw new ApiError(400, { detail: TOO_SHORT }); }
       await save();
-      made = await api("POST", `/applications/${open.id}/approve/`, sections ? { section: section.value ? Number(section.value) : null } : {});
-      // The student exists now, so a failed refresh must not hide the password, which is shown only once.
-      await Promise.all([reload(), onApproved()]).catch(() => {});
-      return `Approved ${made.name}. LRN: ${made.student_no}`;
+      const made = await api("POST", `/applications/${open.id}/approve/`, { ...(sections && { section: section.value ? Number(section.value) : null }), ...(password.value && { password: password.value }) });
+      await Promise.all([reload(), onApproved()]).catch(() => {}); // the student exists now, whatever a refresh does
+      return `Approved ${made.name}. They log in as ${made.login}`;
     });
-    if (made?.temporary_password) showCredentials({ title: `Log in details for ${made.name}`, user: { email: made.login }, password: made.temporary_password,
-      note: "Write these down for the student. The password is shown only now. At their first log in they choose their own. If it is lost, the school admin can reset it." });
   }
 
   async function review(id) {
@@ -86,6 +90,9 @@ export function makeApplications({ say, sections = null, onApproved = () => {}, 
     fields.set(open);
     docs.set(open.documents);
     number.value = open.transaction_no;
+    login.forEach((l) => { l.hidden = old; }); // an old student keeps the log in they have
+    username.value = open.username; password.value = "";
+    passwordHint.textContent = open.has_password ? "They chose one on the form. Leave this blank to keep it" : "They chose none. Type at least 8 characters, not only numbers, and tell it to them";
     if (sections) setSection(fields.inputs.grade, section, all);
     consent.textContent = `Sent ${date(open.created_at)}. ${open.consent_name} (${open.consent_role.toLowerCase()}) agreed to the privacy notice.`;
     rejectBox.hidden = true; reason.value = ""; error.textContent = "";

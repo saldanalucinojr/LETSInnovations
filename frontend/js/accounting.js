@@ -159,12 +159,20 @@ function staffForm(u) {
     await done(`${inOrder(saved.name)} saved`);
   }, { wide: true });
 }
-const passwordField = () => {
-  const label = field("Password", { name: "password", type: "password", minlength: 10, maxlength: 256, autocomplete: "new-password", placeholder: "At least 10 characters" });
+/** chosen: they have a password already, from the online form, so this one is only to replace it. */
+const passwordField = (chosen = false) => {
+  const label = field(chosen ? "New password (optional)" : "Password", { name: "password", type: "password", minlength: 8, maxlength: 256, autocomplete: "new-password", placeholder: chosen ? "Blank keeps theirs" : "At least 8 characters" });
   addPasswordEye(label.querySelector("input"));
   return label;
 };
-const RESET = "They are logged out everywhere and their old password stops working. Tell them the new one. At the next log in they choose their own.";
+/** A username and password side by side. */
+const loginFields = (username, { required = false, chosen = false, label = "Username" } = {}) => {
+  const pair = el("div", { class: "two-up" }, field(label, { name: "username", maxlength: 254, value: username, autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "Such as ana.reyes" }), passwordField(chosen));
+  const [name, password] = pair.querySelectorAll("input");
+  name.required = required || chosen; password.required = required;
+  return pair;
+};
+const RESET = "They are logged out everywhere and their old password stops working. Type the password they want, and tell it to them privately.";
 const passwordForm = (u) => formDialog(`Reset password for ${inOrder(u.name)}`, [el("p", {}, RESET), passwordField()], "Reset password", async (values) => {
   await call("POST", `staff/${u.id}/password/`, values);
   await done(`New password for ${inOrder(u.name)} saved`);
@@ -222,8 +230,8 @@ function personFields(c = {}) {
     guardianBox, el("label", {}, phoneName, el("input", { name: "phone", maxlength: 30, type: "tel", value: c.phone }))];
 }
 /** Only when someone is added. Later, "Give log in" on the Students page does it. */
-const newLogin = () => [el("div", { class: "two-up" }, field("Username (optional)", { name: "username", maxlength: 254, autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "Such as ana.reyes" }), passwordField()),
-  el("p", { class: "acc-note" }, "They log in with these to see their own bills and payments, and choose their own password the first time. Leave both blank to give a log in later.")];
+const newLogin = () => [loginFields("", { label: "Username (optional)" }),
+  el("p", { class: "acc-note" }, "They log in with these to see their own bills and payments. Leave both blank to give a log in later.")];
 const personForm = (start, then) => formDialog("Add student or other payer", [personFields({ name: start.name, code: start.code, kind: start.kind }), newLogin()], "Add", async (values) => then(await call("POST", "customers/", values)), { wide: true });
 
 function contactForm(c, note, next) {
@@ -242,11 +250,11 @@ function contactForm(c, note, next) {
 
 /** An 80mm slip to hand over: who it is for, the log in, and how to use it. */
 const loginSlip = (given) => el("div", { class: "receipt thermal" }, el("div", { class: "slip-login" },
-  el("p", {}, "Username", el("strong", {}, given.email)), el("p", {}, "Temporary password", el("strong", {}, given.temporary_password))));
-/** The slip as it will print. The server gives the password once, so closing this is the last anyone sees of it. */
+  el("p", {}, "Username", el("strong", {}, given.username)), el("p", {}, "Password", el("strong", {}, given.password))));
+/** The slip as it will print. The server keeps no readable password, so closing this is the last anyone sees of it. */
 function openLoginSlip(title, given) {
   const dialog = el("dialog", { id: "receipt-dialog", class: "login-dialog", "aria-label": title, onclose: () => dialog.remove() },
-    el("h2", {}, title), el("p", {}, `Print this and hand it to the student, their parent or the payer. The password is shown only now. At the first log in they choose their own.`),
+    el("h2", {}, title), el("p", {}, `Print this and hand it to the student, their parent or the payer. The password is shown only now. They can change it after they log in.`),
     loginSlip(given), el("div", { class: "dlg-actions receipt-actions" }, el("button", { type: "button", class: "btn btn-outline", "data-close": true }, "Close"), button("Print", () => printSlip(loginSlip(given)), "btn")));
   lockDialog(dialog);
   document.body.append(dialog);
@@ -255,10 +263,11 @@ function openLoginSlip(title, given) {
 
 /** A student or other payer logs in to see their own bills and payments, and nothing else. */
 const loginForm = (c) => formDialog(c.login ? `Reset password for ${inOrder(c.name)}?` : `Give ${inOrder(c.name)} a log in?`, [
-  el("p", {}, c.login ? `They log in as ${c.login}. They are logged out everywhere and get a new temporary password. Their old one stops working.`
+  el("p", {}, c.login ? RESET
     : "They can then see their own bills, payments and what they still owe, on any phone or computer. They cannot change anything."),
-], c.login ? "Reset password" : "Give log in", async () => {
-  const given = await call("POST", `customers/${c.id}/login/`);
+  loginFields(c.login, { required: true }),
+], c.login ? "Reset password" : "Give log in", async (given) => {
+  await call("POST", `customers/${c.id}/login/`, given);
   await done(c.login ? `New password for ${inOrder(c.name)}` : `${inOrder(c.name)} can log in`);
   openLoginSlip(c.login ? `New password for ${inOrder(c.name)}` : `Log in for ${inOrder(c.name)}`, given);
 });
@@ -329,6 +338,8 @@ function checkForm(w) {
       : `${known.name}, ${idOf(known)}, ${classOf(known)} is already on file with this name. Add this one only if it is another student.`),
     fields,
     el("div", { class: "two-up" }, field("Email (optional)", { name: "email", type: "email", maxlength: 254, value: w.email }), field("Address (optional)", { name: "address", maxlength: 300, value: w.address })),
+    loginFields(w.username, { chosen: w.has_password }),
+    note(`${w.has_password ? "They chose their own username and password on the form. They can log in once you add them." : "They chose no password. Type one to give them a log in, or leave both blank."}${same ? " A student who already has a log in keeps that one." : ""}`),
     el("p", { class: "acc-note" }, w.consent_name ? `${w.consent_name} agreed to the privacy notice on ${when(w.created_at)}.` : `The privacy notice was agreed to on ${when(w.created_at)}.`),
   ], same ? "Update student" : "Add student", async (values) => {
     const student = await call("POST", `registrations/${w.id}/approve/`, { ...values, update: same && values.code === w.code });
@@ -454,7 +465,7 @@ const ways = (rows) => rows.length > 0 && el("ul", { class: "ways" }, rows.map((
 const desk = deskPages({ el, call, table, button, status, money, plain, count, when, day, mark, big, note, methodName, business: () => business, logo: logoPicture, toast });
 const pay = payrollPages({ el, call, table, button, link, iconLink, status, money, plain, count, when, day, has, field, select, methods: METHODS, formDialog, problem, done, decided, toast, note, isAdmin: () => me.role === ADMIN,
   business: () => business, logo: logoPicture, qrButton: () => qrButton(EMPLOYEE_LINK), route,
-  staffForm, passwordForm, passwordField, nameFields, RESET, setStatus, suspendForm });
+  staffForm, passwordForm, loginFields, nameFields, RESET, setStatus, suspendForm });
 const goCollect = () => { location.hash = "collect"; };
 const SLICES = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#64748b"]; // in this order, never cycled
 /** Where the money went: a pie with its names, amounts and shares written beside it. Past five categories, the rest are "Other". */
@@ -784,6 +795,7 @@ async function route() {
 }
 
 $("signout").append(icon("logout"));
+$("password").append(icon("key"));
 $("signout").addEventListener("click", async () => {
   try { await api("POST", "/auth/logout/"); } catch { /* cookies already gone or expired */ }
   location.href = "index.html";
@@ -791,10 +803,10 @@ $("signout").addEventListener("click", async () => {
 
 try {
   me = await api("GET", "/auth/me/");
-  if (me.must_change_password) location.replace("change-password.html");
-  else if (homeFor(me) !== "accounting.html") location.replace(homeFor(me)); // a school account has no place here
+  if (homeFor(me) !== "accounting.html") location.replace(homeFor(me)); // a school account has no place here
   else {
     $("business").textContent = me.school_name;
+    $("password").hidden = me.is_demo; // a visitor never had one
     business = await call("GET", "business/");
     logoSpot(me.role === ADMIN && !business.trial_over); // changing the picture is a School details setting
     await showLogo();

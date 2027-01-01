@@ -1,5 +1,6 @@
 import re
 
+from django.apps import apps
 from django.db.models import Exists, OuterRef, ProtectedError
 from django.db.models.deletion import Collector
 from django.shortcuts import get_object_or_404
@@ -33,8 +34,25 @@ def has_kept_records(user):
     return False
 
 
-def email_taken(email, exclude_id=None):
-    return User.objects.filter(email__iexact=email.strip()).exclude(pk=exclude_id).exists()
+# Registrations that wait for an answer, and the field that holds the log in name the person chose.
+WAITING = [("accounts.SignupRequest", "email", {}), ("accounts.TeacherRegistration", "email", {}), ("enrollment.Application", "username", {"status": "Pending"}),
+           ("accounting.Registration", "username", {}), ("payroll.EmployeeRegistration", "username", {})]
+
+
+def email_taken(email, exclude_id=None, registration=None):
+    """Log in names are shared by all schools, so one that waits in a registration at any school is taken too.
+    exclude_id is the user, and registration the waiting one, that may keep the name."""
+    name = email.strip()
+    owner = User.objects.filter(email__iexact=name).values_list("pk", flat=True).first()
+    if owner:
+        return owner != exclude_id
+    for label, field, waiting in WAITING:
+        rows = apps.get_model(label).objects.filter(**{f"{field}__iexact": name}, **waiting)
+        if registration and registration._meta.label == label:
+            rows = rows.exclude(pk=registration.pk)
+        if rows.exists():
+            return True
+    return False
 
 
 def free_login(name):
@@ -51,10 +69,6 @@ def login_for(school, name):
     if not school.is_demo or ending in name:
         return name
     return free_login(re.sub(r"[^a-z0-9._-]", "", name.lower().split("@")[0])[:24] + ending)
-
-
-def signup_taken(email):
-    return SignupRequest.objects.filter(email__iexact=email.strip()).exists()
 
 
 def signups_since(moment):
@@ -115,6 +129,10 @@ def teacher_registrations_of(school_id):
     """Teachers who sent the online form and wait to be added. on_file: someone of the same name already works there."""
     same_name = User.objects.filter(school_id=OuterRef("school_id"), groups__name__in=STAFF_ROLES, first_name__iexact=OuterRef("first_name"), last_name__iexact=OuterRef("last_name"))
     return TeacherRegistration.objects.filter(school_id=school_id).annotate(on_file=Exists(same_name))
+
+
+def find_teacher_registration(school_id, pk):
+    return teacher_registrations_of(school_id).filter(pk=pk).first()
 
 
 def get_teacher_registration_or_404(school_id, pk):

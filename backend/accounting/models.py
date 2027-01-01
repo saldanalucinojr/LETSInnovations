@@ -3,6 +3,7 @@ from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
 
+from accounts.models import ChosenLogin
 from schools.models import School
 
 
@@ -66,7 +67,7 @@ class Customer(Contact, NameParts):
         constraints = [models.UniqueConstraint("school", Lower("code"), name="unique_customer_code_per_school")]
 
 
-class Registration(NameParts):
+class Registration(NameParts, ChosenLogin):
     """What a student sent from the school's online form. Not on file until the office approves it; it is then deleted."""
 
     school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")

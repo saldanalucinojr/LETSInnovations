@@ -74,6 +74,9 @@ TABLES = [
 ]
 LEFT_OUT = {
     "accounts.User": {"password", "is_superuser", "last_seen"},
+    "accounts.TeacherRegistration": {"password"},
+    "enrollment.Application": {"password"},
+    "accounting.Registration": {"password"},
     "payroll.EmployeeRegistration": {"password"},
     "schools.School": {"id", "deleted_at", "backed_up_at", "unseen"},
 }
@@ -338,13 +341,12 @@ class _Restorer:
         """Nobody keeps a password, and no one becomes a super admin, whatever the file says."""
         for user in users:
             user.is_superuser = False
-            user.must_change_password = True
             user.set_unusable_password()
             wanted = user.email = user.email.strip().lower()
-            if accounts_selectors.email_taken(wanted) or accounts_selectors.signup_taken(wanted):
+            if accounts_selectors.email_taken(wanted):
                 name, at, domain = wanted.partition("@")
                 n = 2
-                while accounts_selectors.email_taken(user.email) or accounts_selectors.signup_taken(user.email) or any(u is not user and u.email == user.email for u in users):
+                while accounts_selectors.email_taken(user.email) or any(u is not user and u.email == user.email for u in users):
                     user.email, n = f"{name}-{n}{at}{domain}", n + 1
                 self.renamed.append({"name": user.name, "old": wanted, "new": user.email})
 
@@ -366,7 +368,9 @@ def restore(*, actor, upload):
                 work.table(label)
             School.objects.filter(pk=school.pk).update(backed_up_at=datetime.fromisoformat(manifest["made_at"]))
             admin = accounts_selectors.users_of_school(school.pk).filter(groups__name=roles.PRODUCT_ADMIN[school.product]).exclude(status="Suspended").order_by("pk").first()
-            password = account_services.reset_user_password(actor=actor, user=admin) if admin else None
+            password = account_services.make_temporary_password() if admin else None
+            if admin:
+                account_services.reset_user_password(actor=actor, user=admin, password=password)
             account_services.record_event(actor, f"{school.name} ({school.product}) was restored from a backup")
     except ValidationError:
         raise

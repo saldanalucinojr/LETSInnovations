@@ -6,7 +6,8 @@ import { homeFor } from "./home.js";
 import { GRADES, nameParts } from "./grades.js";
 import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
-import { showCredentials } from "./credentials.js";
+import { resetPasswordDialog, TOO_SHORT } from "./credentials.js";
+import "./password-eye.js";
 import { area, bars, icon, statCards } from "./charts.js";
 import { makeAcademics } from "./academics.js";
 import { setSection } from "./sections.js";
@@ -448,7 +449,7 @@ async function openUserDialog(user, role = null, registration = null) {
   $("user-title").textContent = label;
   $("user-submit").textContent = user ? "Save changes" : registration ? "Approve" : label;
   $("user-from").hidden = !registration;
-  if (registration) $("user-from").textContent = `${registration.on_file ? "Someone with this name already works here. Check before you approve. " : ""}Sent ${when(registration.created_at)}, no. ${registration.number}. They agreed to the privacy notice. When you approve, they get a log in with a temporary password.`;
+  if (registration) $("user-from").textContent = `${registration.on_file ? "Someone with this name already works here. Check before you approve. " : ""}Sent ${when(registration.created_at)}, no. ${registration.number}. They agreed to the privacy notice. ${registration.has_password ? "When you approve, they log in with the username and password they chose." : "They chose no password, so type one for them."}`;
   // Roles you can pick: any role when editing (School admin only for the school admins themselves), a staff role when adding an employee.
   const choices = user ? ROLES.filter((r) => r !== "School admin" || user.role === "School admin") : STAFF_ROLES;
   $("u-role").replaceChildren(...choices.map((r) => el("option", { value: r }, roleName(r))));
@@ -461,6 +462,10 @@ async function openUserDialog(user, role = null, registration = null) {
   empInputs.forEach((i) => { i.value = employee[i.dataset.emp] ?? ""; });
   // An address saved before it was split has no barangay, city or province: editing something else must not demand them.
   for (const name of ["barangay", "city", "province"]) empByName[name].required = !user || !!empByName[name].value;
+  $("u-pw").value = "";
+  $("u-pw-label").hidden = !!user; // Reset password changes it later
+  $("u-pw-opt").hidden = !registration?.has_password;
+  $("u-pw-hint").textContent = registration?.has_password ? "Leave it blank to keep the one they chose" : "At least 8 characters, not only numbers. Tell it to them privately.";
   showEmployeeFields();
   $("user-error").textContent = "";
   const kids = $("u-kids");
@@ -483,6 +488,8 @@ $("user-form").addEventListener("submit", async (e) => {
   if (!last) { err.textContent = "Enter the user’s last name."; $("u-last").focus(); return; }
   if (!first) { err.textContent = "Enter the user’s first name."; $("u-first").focus(); return; }
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(email)) { err.textContent = "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores."; $("u-email").focus(); return; }
+  const password = $("u-pw").value;
+  if (!editingId && password.length < 8 && (password || !registered?.has_password)) { err.textContent = TOO_SHORT; $("u-pw").focus(); return; }
   if (!$("u-employee").hidden) {
     const missing = empInputs.find((i) => i.required && !i.value.trim());
     if (missing) {
@@ -491,20 +498,19 @@ $("user-form").addEventListener("submit", async (e) => {
     }
   }
   const body = { last_name: last, first_name: first, middle_name: $("u-middle").value.trim(), contact_number: $("u-contact").value.trim(), email };
+  if (!editingId && password) body.password = password;
   if (newRole) body.role = newRole;
   else if (!$("u-role").disabled) body.role = $("u-role").value;
   if (newRole === "Parent") body.students = kidPicker.ids();
   if (!$("u-employee").hidden) body.employee = Object.fromEntries(empInputs.map((i) => [i.dataset.emp, i.value.trim() || (i.type === "date" ? null : "")]));
-  let created;
   const ok = await commit(async () => {
     if (editingId) await api("PATCH", `/school/users/${editingId}/`, body);
-    else created = await api("POST", registered ? `/school/teacher-registrations/${registered.id}/approve/` : "/school/users/", body);
+    else await api("POST", registered ? `/school/teacher-registrations/${registered.id}/approve/` : "/school/users/", body);
   }, (m) => { err.textContent = m; });
   if (!ok) return;
   $("user-dialog").close();
   if (registered) refreshBell();
-  toast(editingId ? `Saved changes to ${name}` : `Added ${name}`);
-  if (created) showCredentials({ title: `Log in details for ${name}`, user: created, password: created.temporary_password });
+  toast(editingId ? `Saved changes to ${name}` : `Added ${name}. They can log in now.`);
 });
 $("add-employee").addEventListener("click", () => openUserDialog(null));
 
@@ -548,12 +554,11 @@ async function removeUser(u) {
   if (await commit(() => api("DELETE", `/school/users/${u.id}/`), actionFailed)) toast(`${u.name} removed`);
 }
 
-async function resetPassword(u) {
-  if (!(await ask(`Reset password for ${u.name}?`, `${u.name} is signed out everywhere. You get a new random password to pass on, and they choose their own at their next log in.`, "Reset password"))) return;
-  let password;
-  if (await commit(async () => { ({ temporary_password: password } = await api("POST", `/school/users/${u.id}/password/`)); }, actionFailed))
-    showCredentials({ title: `New password for ${u.name}`, user: u, password });
-}
+const resetPassword = (u) => resetPasswordDialog(u.name, async (password, fail) => {
+  const ok = await commit(() => api("POST", `/school/users/${u.id}/password/`, { password }), fail);
+  if (ok) toast(`New password for ${u.name} saved`);
+  return ok;
+});
 
 /* ---------- filters ---------- */
 $("f-role").append(...["School admin", ...STAFF_ROLES].map((r) => el("option", { value: r }, roleName(r))));

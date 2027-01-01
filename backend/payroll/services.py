@@ -36,7 +36,7 @@ def _is_officer(employee):
 
 @transaction.atomic
 def create_employee(user, *, staff=None, username="", password="", password_hash="", warn=False, **data):
-    """username and password make their log in. password_hash is one they chose themselves, so they need not replace it.
+    """username and password make their log in. password_hash is one they chose themselves on the online form.
     staff is a finance officer who already has a log in and now gets a salary too. They must already be known to
     belong to the user's school. warn: raise LooksDuplicate when the name is already on file."""
     school = user.school
@@ -60,10 +60,7 @@ def create_employee(user, *, staff=None, username="", password="", password_hash
     employee = Employee.objects.create(school=school, code=f"EMP-{n:04d}", **data)
     name_logins([employee])
     if username:
-        _make_login(user, employee, username, password)
-        if password_hash and not password:
-            employee.user.password, employee.user.must_change_password = password_hash, False
-            employee.user.save(update_fields=["password", "must_change_password"])
+        _make_login(user, employee, username, password, password_hash)
     return employee
 
 
@@ -93,17 +90,17 @@ def update_employee(user, employee, **data):
 
 
 @transaction.atomic
-def _make_login(user, employee, username, password):
-    employee.user, _ = account_services.create_school_user(
-        actor=user, name=employee.name, email=username, password=password, school=user.school,
+def _make_login(user, employee, username, password, password_hash=""):
+    employee.user = account_services.create_school_user(
+        actor=user, name=employee.name, email=username, password=password, password_hash=password_hash, school=user.school,
         role=roles.FINANCE_OFFICER if _is_officer(employee) else roles.EMPLOYEE)
     employee.save(update_fields=["user"])
 
 
 @transaction.atomic
 def give_login(user, employee, *, username, password):
-    """Makes the log in of an employee, or changes the username and password of the one they have. They replace the
-    password at their next log in. employee must already be known to belong to the user's school."""
+    """Makes the log in of an employee, or changes the username and password of the one they have.
+    employee must already be known to belong to the user's school."""
     _lock_school(user.school_id)  # two people cannot each make one
     employee = Employee.objects.get(pk=employee.pk)
     if _is_officer(employee):

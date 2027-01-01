@@ -3,14 +3,15 @@ import { api, ApiError } from "./api.js";
 import { lockDialog } from "./dialogs.js";
 import { GRADES } from "./grades.js";
 import { bars, icon, statCards } from "./charts.js";
-import { $, el, plural, drawNav, soonCard, setHead, kv, announce, presence } from "./portal-kit.js";
+import { $, el, plural, drawNav, soonCard, setHead, kv, announce, passwordLink, presence } from "./portal-kit.js";
 import { LETS, noticesPage, SCHOOL } from "./notices.js";
 import { startBell } from "./notifications.js";
 import { inOrder } from "./names.js";
 import { childPicker } from "./kids.js";
 import { staffChat } from "./chat.js";
 import { makeFiles } from "./files.js";
-import { showCredentials } from "./credentials.js";
+import { TOO_SHORT } from "./credentials.js";
+import { addPasswordEye } from "./password-eye.js";
 import { makeApplications } from "./applications.js";
 import { openDetails } from "./student-details.js";
 import { registrationLink } from "./registration-link.js";
@@ -123,10 +124,10 @@ function studentsView() {
       el("label", { class: "search" }, "Search students", q), el("label", {}, "Grade", grade), el("label", {}, "Type", type), el("label", {}, "Status", status)),
     el("div", { class: "table-wrap" }, el("table", { class: "single" }, el("caption", { class: "sr" }, "Students"),
       el("thead", {}, el("tr", {}, ...["Student", "Type", "Grade", "Guardian", "Status", "Online status"].map((h) => el("th", { scope: "col" }, h)), el("th", { scope: "col" }, el("span", { class: "sr" }, "Actions")))), body), empty),
-    el("p", { class: "read-note" }, "Payments are handled by the cashier and are not shown to registrars. Each student gets a log in when you approve their registration. The school admin can reset a lost password.")];
+    el("p", { class: "read-note" }, "Payments are handled by the cashier and are not shown to registrars. Students log in with the username and password they chose once you approve their registration. The school admin can reset a lost password.")];
 }
 
-const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")), kv([["Name", me.name], ["Log in username", me.email], ["Role", "Registrar"], ["School", me.school_name]]))];
+const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")), kv([["Name", me.name], ["Log in username", me.email], ["Role", "Registrar"], ["School", me.school_name]]), ...passwordLink())];
 
 /* ---------- edit dialog ---------- */
 const field = (id, label, extra = {}) => el("label", {}, label, el("input", { id, autocomplete: "off", ...extra }));
@@ -155,11 +156,13 @@ const parentDialog = el("dialog", { class: "staff", "aria-labelledby": "rp-title
     el("div", { class: "st-names" }, field("rp-last", "Last name", { required: true, maxlength: 70 }), field("rp-first", "First name", { required: true, maxlength: 70 }), field("rp-middle", "Middle name", { maxlength: 70 })),
     field("rp-contact", "Contact number", { type: "tel", maxlength: 40 }),
     field("rp-email", "Email or username", { required: true, autocapitalize: "none", spellcheck: "false" }),
+    field("rp-pw", "Password", { type: "password", autocomplete: "new-password", required: true, maxlength: 256, placeholder: "At least 8 characters" }),
     el("fieldset", { class: "kids" }, el("legend", {}, "Children"), el("label", { for: "u-kids-q" }, "Find a student by LRN or name"), kidsSearch, kidsList, kidsNote),
     el("p", { class: "form-error", id: "rp-error", role: "alert" }),
     el("div", { class: "dlg-actions" }, el("button", { class: "btn btn-outline", type: "button", "data-close": true }, "Cancel"), el("button", { class: "btn", type: "submit" }, "Add parent"))));
 document.body.append(parentDialog);
 lockDialog(parentDialog);
+addPasswordEye($("rp-pw"));
 const kidPicker = childPicker(kidsList, kidsSearch, kidsNote);
 
 function openParentDialog() {
@@ -177,15 +180,15 @@ $("rp-form").addEventListener("submit", async (e) => {
   if (!val("rp-last")) return fail("rp-last", "Enter the parent’s last name.");
   if (!val("rp-first")) return fail("rp-first", "Enter the parent’s first name.");
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val("rp-email")) && !/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(val("rp-email"))) return fail("rp-email", "Enter an email address, or a username of 3 to 40 letters, numbers, dots, dashes or underscores.");
-  const body = { last_name: val("rp-last"), first_name: val("rp-first"), middle_name: val("rp-middle"), contact_number: val("rp-contact"), email: val("rp-email"), students: kidPicker.ids() };
-  let created;
-  try { created = await api("POST", "/portal/registrar/parents/", body); }
+  const password = $("rp-pw").value;
+  if (password.length < 8) return fail("rp-pw", TOO_SHORT);
+  const body = { password, last_name: val("rp-last"), first_name: val("rp-first"), middle_name: val("rp-middle"), contact_number: val("rp-contact"), email: val("rp-email"), students: kidPicker.ids() };
+  try { await api("POST", "/portal/registrar/parents/", body); }
   catch (x) { err.textContent = x instanceof ApiError ? x.message : "Could not reach the server. Check your connection and try again."; return; }
   parentDialog.close();
   const name = `${body.first_name} ${body.last_name}`;
   await show();
-  announce(`Added ${name}`);
-  showCredentials({ title: `Log in details for ${name}`, user: created, password: created.temporary_password });
+  announce(`Added ${name}. They can log in now.`);
 });
 
 function staffView() {

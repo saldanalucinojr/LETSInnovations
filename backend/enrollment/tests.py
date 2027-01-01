@@ -1,4 +1,5 @@
 from datetime import timedelta
+from itertools import count
 from unittest import mock
 
 from django.utils import timezone
@@ -15,13 +16,15 @@ from . import services
 from .models import NEW_STUDENT_GRADES, Application, StudentDetails
 
 APPS = "/api/v1/applications/"
+PASSWORD = "chosen-by-lia-1"
+sent = count(1)  # a username can wait only once
 
 
 def form(**kw):
     return {"kind": "New student" if kw.get("grade") in NEW_STUDENT_GRADES else "Transferee", "previous_school": "Hill School", "last_name": "Reyes", "first_name": "Lia", "middle_name": "Cruz", "birth_date": "2018-03-04", "sex": "Female",
             "birth_place": "Cebu City", "mother_tongue": "Cebuano", "lrn": "123456789012", "grade": "Grade 3", "address": "1 Mango St, Cebu City", "barangay": "Lahug", "city": "Cebu City", "province": "Cebu",
             "contact_number": "0912 345 6789", "guardian_name": "Rosa Reyes", "guardian_relationship": "Mother", "guardian_phone": "0912 345 6780",
-            "consent": True, "consent_name": "Rosa Reyes", **kw}
+            "consent": True, "consent_name": "Rosa Reyes", "username": f"lia.reyes{next(sent)}", "password": PASSWORD, **kw}
 
 
 class EnrollmentTestCase(CashierTestCase):
@@ -72,7 +75,7 @@ class PublicFormTests(EnrollmentTestCase):
 
     def test_bad_input_is_refused(self):
         for bad in ({"consent": False}, {"consent_name": ""}, {"lrn": "123"}, {"lrn": ""}, {"birth_date": "2999-01-01"}, {"birth_date": "1800-01-01"}, {"grade": "Grade 99"},
-                    {"last_name": ""}, {"guardian_phone": "call me"}, {"contact_number": "abc"}, {"previous_school": ""}, {"kind": "New student"}):
+                    {"last_name": ""}, {"guardian_phone": "call me"}, {"contact_number": "abc"}, {"previous_school": ""}, {"kind": "New student"}, {"username": ""}, {"username": "a b"}, {"password": ""}, {"password": "1234567"}):
             r = self.send(**bad)
             self.assertEqual(r.status_code, 400, bad)
             self.assertIn(next(iter(bad)), r.json())
@@ -194,27 +197,55 @@ class DecisionTests(EnrollmentTestCase):
         self.assertTrue(Application.objects.filter(pk=a.pk).exists())
         self.assertFalse(StudentDetails.objects.exists())
 
-    def test_approval_gives_a_login_with_the_lrn_and_an_easy_password_to_change(self):
-        first, second = self.apply(self.school_b), self.apply(self.school_a, last_name="Dela Peña")
-        self.adm_b.post(f"{APPS}{first.pk}/approve/", {}, format="json")
-        r = self.reg_a.post(f"{APPS}{second.pk}/approve/", {}, format="json").json()
-        self.assertEqual(r["login"], "123456789012-2")  # the other school's account keeps the plain LRN
-        self.assertRegex(r["temporary_password"], r"^delapena-[0-9]{4}$")
-        me = APIClient()
-        body = me.post("/api/v1/auth/login/", {"email": r["login"], "password": r["temporary_password"]}, format="json").json()
-        self.assertEqual((body["role"], body["school"], body["must_change_password"]), ("Student", self.school_a.pk, True))
-        self.assertEqual(me.get("/api/v1/portal/student/").status_code, 403)  # nothing opens before they choose their own
-        user = Student.objects.get(pk=r["id"]).user
+    def log_in(self, username, password=PASSWORD):
+        client = APIClient()
+        return client, client.post("/api/v1/auth/login/", {"email": username, "password": password}, format="json")
+
+    def test_the_student_logs_in_with_what_they_chose_once_approved(self):
+        a = self.apply(username="Lia.Reyes", last_name="Dela Peña")
+        self.assertNotIn(PASSWORD, a.password)
+        for shown in (self.reg_a.get(f"{APPS}{a.pk}/").json(), self.reg_a.get(APPS).json()[0]):
+            self.assertNotIn("password", shown)
+        self.assertEqual((self.reg_a.get(f"{APPS}{a.pk}/").json()["has_password"], self.log_in("lia.reyes")[1].status_code), (True, 401))
+        r = self.reg_a.post(f"{APPS}{a.pk}/approve/", {}, format="json")
+        self.assertEqual((r.status_code, r.json()["login"]), (201, "lia.reyes"))
+        self.assertNotIn("password", r.content.decode())
+        me, body = self.log_in("lia.reyes")
+        self.assertEqual((body.json()["role"], body.json()["school"]), ("Student", self.school_a.pk))
+        self.assertEqual(me.get("/api/v1/portal/student/").status_code, 200)
+        user = Student.objects.get(pk=r.json()["id"]).user
         self.assertEqual((user.first_name, user.last_name), ("Lia", "Dela Peña"))
-        reset = self.adm_a.post(f"/api/v1/school/users/{user.pk}/password/", {}, format="json").json()["temporary_password"]
-        self.assertRegex(reset, r"^delapena-[0-9]{4}$")
+
+    def test_a_username_waits_once_at_every_school(self):
+        self.apply(self.school_b, username="lia")
+        for taken in ("lia", "LIA", self.admin_a.email):
+            self.assertEqual(list(self.send(username=taken).json()), ["username"], taken)
+        mine = self.apply(username="lia2")
+        self.assertEqual(self.reg_a.patch(f"{APPS}{mine.pk}/", {"username": "lia"}, format="json").status_code, 400)
+        self.assertEqual(self.reg_a.patch(f"{APPS}{mine.pk}/", {"username": "lia2"}, format="json").status_code, 200)  # its own
+
+    def test_staff_may_correct_the_username_and_type_another_password(self):
+        a = self.apply()
+        self.assertEqual(self.reg_a.patch(f"{APPS}{a.pk}/", {"username": "lia.r"}, format="json").json()["username"], "lia.r")
+        self.assertEqual(self.reg_a.post(f"{APPS}{a.pk}/approve/", {"password": "short"}, format="json").status_code, 400)
+        self.assertEqual(self.reg_a.post(f"{APPS}{a.pk}/approve/", {"password": "typed-by-staff-1"}, format="json").status_code, 201)
+        self.assertEqual([self.log_in("lia.r", p)[1].status_code for p in (PASSWORD, "typed-by-staff-1")], [401, 200])
+
+    def test_one_sent_before_log_ins_were_asked_needs_them_from_staff(self):
+        a = self.apply()
+        Application.objects.update(username="", password="")
+        approve = lambda **data: self.adm_a.post(f"{APPS}{a.pk}/approve/", data, format="json")
+        for missing in ({}, {"username": "lia.r"}, {"password": "typed-by-staff-1"}):
+            self.assertEqual(approve(**missing).status_code, 400, missing)
+        self.assertEqual(approve(username="lia.r", password="typed-by-staff-1").status_code, 201)
+        self.assertEqual(self.log_in("lia.r", "typed-by-staff-1")[1].status_code, 200)
 
     def test_a_kindergarten_pupil_may_have_no_lrn_until_staff_enter_it(self):
         self.assertEqual(self.send(lrn="", grade="Grade 1").status_code, 400)
         a = self.apply(lrn="", grade="K-1")
         self.assertEqual(self.reg_a.patch(f"{APPS}{a.pk}/", {"grade": "Grade 1"}, format="json").status_code, 400)
         r = self.reg_a.post(f"{APPS}{a.pk}/approve/", {}, format="json").json()
-        self.assertEqual((r["student_no"], r["login"]), (a.transaction_no, a.transaction_no))
+        self.assertEqual((r["student_no"], r["login"]), (a.transaction_no, a.username))
         with mock.patch.object(services, "new_transaction_no", side_effect=[a.transaction_no, "333333"]):
             self.assertEqual(self.apply().transaction_no, "333333")  # never a number a pupil already uses
         url = f"/api/v1/students/{r['id']}/details/"
@@ -223,7 +254,7 @@ class DecisionTests(EnrollmentTestCase):
         self.assertEqual((bad.status_code, list(bad.json())), (400, ["lrn"]))
         self.assertEqual(self.reg_a.patch(url, {"lrn": "5" * 12}, format="json").json()["student_no"], "5" * 12)
         s = Student.objects.get(pk=r["id"])
-        self.assertEqual((s.student_no, s.user.email), ("5" * 12, a.transaction_no))
+        self.assertEqual((s.student_no, s.user.email), ("5" * 12, a.username))
         self.reg_a.patch(f"/api/v1/students/{self.stu_a.pk}/details/", {"lrn": "6" * 12}, format="json")
         self.stu_a.refresh_from_db()
         self.assertEqual(self.stu_a.student_no, "A-001")  # added by hand: keeps the school's number
@@ -249,8 +280,8 @@ class DecisionTests(EnrollmentTestCase):
     def test_the_family_gets_a_transaction_number_staff_can_find(self):
         numbers = iter(["111111", "111111", "222222", "111111"])
         with mock.patch.object(services, "new_transaction_no", lambda: next(numbers)):
-            sent = [self.send(school).json()["transaction_no"] for school in (self.school_a, self.school_a, self.school_b)]
-        self.assertEqual(sent, ["111111", "222222", "111111"])  # unique in a school, checked before saving
+            numbers_given = [self.send(school).json()["transaction_no"] for school in (self.school_a, self.school_a, self.school_b)]
+        self.assertEqual(numbers_given, ["111111", "222222", "111111"])  # unique in a school, checked before saving
         self.assertEqual([a["transaction_no"] for a in self.reg_a.get(APPS).json()], ["111111", "222222"])
         self.assertRegex(self.send().json()["transaction_no"], r"^[1-9][0-9]{5}$")
         a = Application.objects.filter(school=self.school_a).first()
@@ -369,8 +400,6 @@ class OldStudentTests(EnrollmentTestCase):
         super().setUp()
         self.old = self.enrolled(self.reg_a, self.apply())
         StudentDetails.objects.filter(student=self.old).update(enrolled_at=None)  # on record from before, not approved for this year
-        self.old.user.must_change_password = False  # they already chose their own
-        self.old.user.save()
         self.me = self.admin_client(self.old.user)
 
     def enrolled(self, staff, application):
@@ -421,7 +450,7 @@ class OldStudentTests(EnrollmentTestCase):
         seen = self.reg_a.get(f"{APPS}{a.pk}/").json()
         self.assertEqual((seen["current_grade"], seen["duplicates"], seen["kind"]), ("Grade 3", [], "Old student"))
         r = self.reg_a.post(f"{APPS}{a.pk}/approve/", {}, format="json")
-        self.assertEqual((r.status_code, r.json()["id"], r.json()["login"], r.json()["temporary_password"]), (201, self.old.pk, login, None))
+        self.assertEqual((r.status_code, r.json()["id"], r.json()["login"]), (201, self.old.pk, login))
         self.old.refresh_from_db()
         details = StudentDetails.objects.get(student=self.old)
         self.assertEqual((self.old.grade, self.old.section, self.old.contact_number, details.address, details.documents), ("Grade 4", None, "0912 345 6789", "1 Mango St, Cebu City", ["ID photo"]))

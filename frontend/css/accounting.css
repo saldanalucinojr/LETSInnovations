@@ -68,6 +68,7 @@ html[data-theme="dark"] {
 .acc-tools .me-text small { white-space: nowrap; }
 .signed { display: none; margin: 0 0 .35rem; color: var(--ink-soft); font-size: .92rem; }
 @media (max-width: 1080px) { .acc-tools .me-text { display: none; } .signed { display: block; } } /* no room in the bar: said above the page title */
+@media (max-width: 480px) { .acc-tools .me { display: none; } } /* room for the school name; .signed says who it is */
 .acc-icon { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
 .acc-icon:hover { background: var(--surface); }
 

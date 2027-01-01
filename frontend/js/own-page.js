@@ -9,6 +9,7 @@ import { inOrder } from "./names.js";
 
 const $ = (id) => document.getElementById(id);
 $("signout").append(icon("logout"));
+$("password").append(icon("key"));
 $("signout").addEventListener("click", async () => {
   try { await api("POST", "/auth/logout/"); } catch { /* cookies already gone or expired */ }
   location.href = "index.html";
@@ -18,10 +19,10 @@ $("signout").addEventListener("click", async () => {
 export async function ownPage(page, load) {
   try {
     const me = await api("GET", "/auth/me/");
-    if (me.must_change_password) location.replace("change-password.html");
-    else if (homeFor(me) !== page) location.replace(homeFor(me));
+    if (homeFor(me) !== page) location.replace(homeFor(me));
     else {
       $("business").textContent = me.school_name;
+      $("password").hidden = me.is_demo; // a visitor never had one
       const name = inOrder(me.name);
       $("avatar").textContent = name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
       $("avatar").setAttribute("aria-label", name);

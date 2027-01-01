@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 from accounts import services as account_services
 from accounts.permissions import IsAccountingAdmin, IsAccountingUser, IsEmployee, IsPayer
 from accounts.selectors import recent_events_of_school
-from accounts.serializers import AuditEventSerializer, MeSerializer, SchoolUserSerializer
+from accounts.serializers import AuditEventSerializer, ChosenLoginSerializer, MeSerializer, PasswordSerializer, SchoolUserSerializer
 from accounts.views import set_auth_cookies
 from enrollment.selectors import is_open
 from enrollment.services import new_transaction_no
@@ -32,8 +32,6 @@ from .serializers import (
     ImportResultSerializer,
     InvoiceFilterSerializer,
     InvoiceSerializer,
-    LoginSerializer,
-    PasswordSerializer,
     OwnAccountSerializer,
     PeriodSerializer,
     ReceiptSerializer,
@@ -168,12 +166,13 @@ class CustomerListView(OfficeView):
 
 
 class CustomerLoginView(OfficeView):
-    @extend_schema(request=None, responses=LoginSerializer)
+    @extend_schema(request=ChosenLoginSerializer, responses={204: None})
     def post(self, request, pk):
-        """Gives a student or other payer their log in, or a new password when they already have one."""
+        """Gives a student or other payer their log in, or a new username and password when they already have one."""
         customer = selectors.get_or_404(selectors.customers_of(request.user.school_id), pk)
-        login, temporary = services.give_login(request.user, customer)
-        return Response(LoginSerializer({"email": login.email, "temporary_password": temporary}).data)
+        typed = _valid(ChosenLoginSerializer, request.data, context={"user_id": customer.user_id})
+        _apply(services.give_login, request.user, customer, **typed)
+        return Response(status=204)
 
 
 class OwnAccountView(APIView):
@@ -248,7 +247,9 @@ class RegistrationListView(OfficeView):
 class RegistrationApproveView(OfficeView):
     @extend_schema(request=RegistrationApproveSerializer, responses={201: CustomerSerializer})
     def post(self, request, pk):
-        student = _apply(services.approve_registration, request.user, pk, **_valid(RegistrationApproveSerializer, request.data))
+        registration = selectors.find_registration(request.user.school_id, pk)  # None when someone else just checked it: the service says so
+        data = _valid(RegistrationApproveSerializer, request.data, context={"registration": registration})
+        student = _apply(services.approve_registration, request.user, pk, **data)
         return Response(CustomerSerializer(student).data, status=201)
 
 
@@ -427,11 +428,10 @@ class StaffListView(APIView):
 
     @extend_schema(request=StaffWriteSerializer, responses={201: SchoolUserSerializer})
     def post(self, request):
-        """The answer carries the temporary password. It is shown this once only."""
         data = _valid(StaffWriteSerializer, request.data)
         data.pop("status", None)  # a new user is always Invited
-        user, temporary = account_services.create_user_in_own_school(actor=request.user, **data)
-        return Response({**SchoolUserSerializer(user).data, "temporary_password": temporary}, status=201)
+        user = account_services.create_user_in_own_school(actor=request.user, **data)
+        return Response(SchoolUserSerializer(user).data, status=201)
 
 
 class StaffDetailView(APIView):
@@ -453,7 +453,7 @@ class StaffPasswordView(APIView):
 
     @extend_schema(request=PasswordSerializer, responses={204: None})
     def post(self, request, pk):
-        """The admin types the new password. The finance officer replaces it at their next log in."""
+        """The admin types the new password."""
         user = selectors.get_or_404(selectors.staff_of(request.user.school_id), pk)
         account_services.reset_user_password(actor=request.user, user=user, password=_valid(PasswordSerializer, request.data)["password"])
         return Response(status=204)

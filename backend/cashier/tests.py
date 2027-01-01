@@ -288,7 +288,7 @@ class SchoolAdminReadTests(CashierTestCase):
 
     def test_admin_edits_and_suspends_a_student_and_their_login(self):
         from accounts.services import create_school_user
-        login, _ = create_school_user(actor=self.admin_a, name="Ana Cruz", email="ana.login", school=self.school_a, role="Student")
+        login = create_school_user(actor=self.admin_a, name="Ana Cruz", email="ana.login", school=self.school_a, role="Student", password="Typed-By-Admin-1")
         self.stu_a.user = login
         self.stu_a.save()
         a = self.as_user(self.admin_a)
@@ -351,11 +351,10 @@ class RolesAndPortalTests(CashierTestCase):
         from . import services
 
         student = Student.objects.create(school=self.school_a, student_no="A-100", name="Lia Ramos", grade="Grade 2")
-        temporary = services.give_login(actor=self.admin_a, student=student)
-        login = APIClient().post("/api/v1/auth/login/", {"email": "a-100", "password": temporary}, format="json")
+        services.give_login(actor=self.admin_a, student=student, username="lia.ramos", password="Typed-By-Admin-1")
+        login = APIClient().post("/api/v1/auth/login/", {"email": "lia.ramos", "password": "Typed-By-Admin-1"}, format="json")
         self.assertEqual((login.status_code, login.json()["role"]), (200, "Student"))
         self.make_payment(self.school_a, student, self.cashier_a, 9, amount=40)
-        base.User.objects.filter(pk=student.user_id).update(must_change_password=False)  # they would choose their own password first
         me = APIClient()
         base.sign_in_as(me, student.user)
         body = me.get("/api/v1/portal/student/").json()
@@ -364,12 +363,11 @@ class RolesAndPortalTests(CashierTestCase):
         self.assertEqual(me.get("/api/v1/school/students/").status_code, 403)
 
     def test_admin_adds_teacher_and_a_parent_who_sees_only_their_children(self):
-        t = self.admin.post("/api/v1/school/users/", {"name": "Mr T", "email": "mr.t", "role": "Teacher", "employee": {"emergency_name": "Rosa Cruz", "emergency_relationship": "Mother", "emergency_phone": "0917 123 4567", "birth_date": "1990-05-01", "sex": "Female", "civil_status": "Single", "address": "9 Pine St", "barangay": "Lahug", "city": "Cebu City", "province": "Cebu"}}, format="json", **self.h)
+        t = self.admin.post("/api/v1/school/users/", {"name": "Mr T", "email": "mr.t", "role": "Teacher", "password": "Typed-By-Admin-1", "employee": {"emergency_name": "Rosa Cruz", "emergency_relationship": "Mother", "emergency_phone": "0917 123 4567", "birth_date": "1990-05-01", "sex": "Female", "civil_status": "Single", "address": "9 Pine St", "barangay": "Lahug", "city": "Cebu City", "province": "Cebu"}}, format="json", **self.h)
         self.assertEqual(t.status_code, 201)
         extra = Student.objects.create(school=self.school_a, student_no="A-9", name="Other Kid")
-        p = self.admin.post("/api/v1/school/users/", {"name": "Mom", "email": "mom", "role": "Parent", "students": [self.stu_a.pk, self.stu_b.pk]}, format="json", **self.h)
+        p = self.admin.post("/api/v1/school/users/", {"name": "Mom", "email": "mom", "role": "Parent", "password": "Typed-By-Admin-1", "students": [self.stu_a.pk, self.stu_b.pk]}, format="json", **self.h)
         self.assertEqual(p.status_code, 201, p.content)
-        base.User.objects.filter(email="mom").update(must_change_password=False)
         mom = APIClient()
         base.sign_in_as(mom, base.User.objects.get(email="mom"))
         kids = mom.get("/api/v1/portal/children/")
@@ -387,11 +385,10 @@ class RolesAndPortalTests(CashierTestCase):
     def test_admin_resets_own_school_users_only(self):
         teacher = base.make_user("tt@a.example", self.school_a, "Teacher")
         other = base.make_user("tt@b.example", self.school_b, "Teacher")
-        ok = self.admin.post(f"/api/v1/school/users/{teacher.pk}/password/", **self.h)
-        self.assertEqual(ok.status_code, 200)
-        self.assertTrue(ok.json()["temporary_password"])
-        self.assertEqual(self.admin.post(f"/api/v1/school/users/{other.pk}/password/", **self.h).status_code, 404)
-        self.assertEqual(self.admin.post(f"/api/v1/school/users/{self.admin_a.pk}/password/", **self.h).status_code, 400)
+        reset = lambda user, password="Typed-By-Admin-1": self.admin.post(f"/api/v1/school/users/{user.pk}/password/", {"password": password}, format="json", **self.h).status_code
+        self.assertEqual([reset(teacher, "short"), reset(teacher), reset(other), reset(self.admin_a)], [400, 204, 404, 400])
+        teacher.refresh_from_db(), other.refresh_from_db()
+        self.assertEqual([u.check_password("Typed-By-Admin-1") for u in (teacher, other)], [True, False])
 
 
 class TeacherPortalTests(CashierTestCase):
@@ -429,11 +426,11 @@ class RegistrarPortalTests(CashierTestCase):
         url = "/api/v1/portal/registrar/parents/"
         mine = {"id": Student.objects.create(school=self.school_a, student_no="P-1", name="Kid Here").pk}
         other = Student.objects.create(school=self.school_b, student_no="P-2", name="Kid There")
-        body = {"first_name": "Pat", "last_name": "Cruz", "email": "pat.cruz", "role": "Cashier", "students": [mine["id"], other.pk]}
+        body = {"first_name": "Pat", "last_name": "Cruz", "email": "pat.cruz", "password": "Typed-By-Admin-1", "role": "Cashier", "students": [mine["id"], other.pk]}
         r = self.reg.post(url, body, format="json", **self.h)
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(r.json()["role"], "Parent")  # the role sent by the client is ignored
-        self.assertTrue(r.json()["temporary_password"])
+        self.assertTrue(base.User.objects.get(email="pat.cruz").check_password("Typed-By-Admin-1"))
         self.assertEqual(Student.objects.get(pk=mine["id"]).parent_id, r.json()["id"])
         other.refresh_from_db()
         self.assertIsNone(other.parent_id)

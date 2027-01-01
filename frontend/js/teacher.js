@@ -7,7 +7,7 @@ import { staffChat } from "./chat.js";
 import { makeFiles } from "./files.js";
 import { LETS, noticesPage, SCHOOL } from "./notices.js";
 import { startBell } from "./notifications.js";
-import { announce } from "./portal-kit.js";
+import { announce, passwordLink } from "./portal-kit.js";
 import { detailsButton } from "./student-details.js";
 
 const $ = (id) => document.getElementById(id);
@@ -217,7 +217,7 @@ function gradesView() {
 }
 
 const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")),
-  el("dl", { class: "kv" }, ...[["Name", me.name], ["Log in username", me.email], ["Role", "Teacher"], ["School", me.school_name]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])))];
+  el("dl", { class: "kv" }, ...[["Name", me.name], ["Log in username", me.email], ["Role", "Teacher"], ["School", me.school_name]].flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])), ...passwordLink())];
 
 const schedule = () => [slots.length
   ? el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your week"), el("span", { class: "panel-note" }, plural(slots.length, "class period") + " a week")),

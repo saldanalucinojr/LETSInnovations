@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="css/theme.css">
 <link rel="stylesheet" href="css/school.css">
 <link rel="stylesheet" href="css/dark.css">
+<link rel="stylesheet" href="css/password.css">
 <link rel="stylesheet" href="css/look.css">
 <link rel="stylesheet" href="css/enroll.css">
 <link rel="stylesheet" href="css/announcements.css">
@@ -354,7 +355,8 @@
       <section class="panel" aria-labelledby="pf-h">
         <div class="panel-head"><h2 id="pf-h">Your account</h2></div>
         <dl class="kv" id="profile-card"></dl>
-        <p class="read-note">Forgot your password? Ask the super admin to reset it. You then choose a new one when you log in.</p>
+        <p class="pw-line"><a class="btn btn-outline" href="change-password.html">Change password</a></p>
+        <p class="read-note">Forgot your password, or want another username? Ask the super admin.</p>
       </section>
     </section>
 
@@ -397,6 +399,7 @@
     <div class="emp-grid">
       <label><span>Contact number <small class="opt">(optional)</small></span> <input id="u-contact" type="tel" autocomplete="off" maxlength="40"></label>
       <label>Email or username <input id="u-email" type="text" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+      <label id="u-pw-label"><span>Password <small class="opt" id="u-pw-opt" hidden>(optional)</small></span> <input id="u-pw" type="password" autocomplete="new-password" maxlength="256" aria-describedby="u-pw-hint"><small class="hint" id="u-pw-hint"></small></label>
       <label id="u-role-label">Role <select id="u-role" required></select></label>
     </div>
     <div id="u-employee" hidden>
