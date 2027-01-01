@@ -519,7 +519,7 @@ const academics = makeAcademics({ $, el, commit, ask, toast, teachers: () => sta
 $("add-section").addEventListener("click", () => academics.addSection());
 $("add-subject").addEventListener("click", () => academics.addSubject());
 $("add-parent").addEventListener("click", () => openUserDialog(null, "Parent"));
-$("upload-students").addEventListener("click", () => uploadStudents(async (message) => { if (await commit(async () => {}, actionFailed)) toast(message); }));
+$("upload-students").addEventListener("click", () => uploadStudents(state.school.name, async (message) => { if (await commit(async () => {}, actionFailed)) toast(message); }));
 const sectionSelect = el("select", { id: "st-section" });
 // Only the school admin may choose the section.
 const studentRecord = {

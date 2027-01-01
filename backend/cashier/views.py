@@ -2,15 +2,16 @@ from datetime import date
 
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsCashier, IsParent, IsRegistrar, IsSchoolAdmin, IsStudent, IsTeacher
+from accounts.permissions import IsCashier, IsParent, IsRegistrar, IsSchoolAdmin, IsStudent, IsSuperAdmin, IsTeacher
 
 from . import selectors, services
 from .models import Payment
 from .serializers import (
+    LrnHolderSerializer,
     SchoolStudentSerializer,
     PaymentSerializer,
     PaymentWriteSerializer,
@@ -25,6 +26,10 @@ from .serializers import (
 
 def _ctx(request, **extra):
     return {"school_id": request.user.school_id, **extra}
+
+
+def _lrn_refused():
+    return Response({"student_no": [services.LrnActiveElsewhere.MESSAGE]}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class SummaryView(APIView):
@@ -62,7 +67,10 @@ class SchoolStudentDetailView(APIView):
         student = selectors.get_student_or_404(request.user.school_id, pk)
         serializer = StaffStudentWriteSerializer(data=request.data, partial=True, context=_ctx(request, student_id=student.pk))
         serializer.is_valid(raise_exception=True)
-        services.update_student_as_admin(actor=request.user, student=student, data=serializer.validated_data)
+        try:
+            services.update_student_and_login(actor=request.user, student=student, data=serializer.validated_data)
+        except services.LrnActiveElsewhere:
+            return _lrn_refused()
         return Response(StudentSerializer(selectors.get_student_or_404(request.user.school_id, pk)).data)
 
     @extend_schema(responses={204: None})
@@ -138,7 +146,10 @@ class RegistrarStudentDetailView(APIView):
         student = selectors.get_student_or_404(request.user.school_id, pk)
         serializer = StudentWriteSerializer(data=request.data, partial=True, context=_ctx(request, student_id=student.pk))
         serializer.is_valid(raise_exception=True)
-        services.update_student(student=student, data=serializer.validated_data)
+        try:
+            services.update_student_and_login(actor=request.user, student=student, data=serializer.validated_data)
+        except services.LrnActiveElsewhere:
+            return _lrn_refused()
         return Response(TeacherStudentSerializer(student).data)
 
 
@@ -182,7 +193,10 @@ class StudentDetailView(APIView):
         student = selectors.get_student_or_404(request.user.school_id, pk)
         serializer = StudentWriteSerializer(data=request.data, partial=True, context=_ctx(request, student_id=student.pk))
         serializer.is_valid(raise_exception=True)
-        services.update_student(student=student, data=serializer.validated_data)
+        try:
+            services.update_student(student=student, data=serializer.validated_data)
+        except services.LrnActiveElsewhere:
+            return _lrn_refused()
         return Response(StudentSerializer(selectors.get_student_or_404(request.user.school_id, pk)).data)
 
 
@@ -256,3 +270,23 @@ class PaymentVoidView(APIView):
         except services.AlreadyVoided:
             return Response({"detail": "This receipt is already voided."}, status=status.HTTP_400_BAD_REQUEST)
         return Response(PaymentSerializer(selectors.get_payment_or_404(request.user.school_id, pk)).data)
+
+
+class LrnHoldersView(APIView):
+    """The super admin finds which schools have a student with this LRN. ?lrn= has 12 digits."""
+
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(parameters=[OpenApiParameter("lrn", str, description="12 digits")], responses=LrnHolderSerializer(many=True))
+    def get(self, request):
+        lrn = serializers.RegexField(r"^[0-9]{12}$", error_messages={"invalid": "The LRN has 12 digits."}).run_validation(request.query_params.get("lrn", "").strip())
+        return Response(LrnHolderSerializer(selectors.students_with_lrn(lrn), many=True).data)
+
+
+class LrnReleaseView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(request=None, responses={204: None, 404: None})
+    def post(self, request, pk):
+        services.release_lrn(actor=request.user, student=selectors.real_student_or_404(pk))
+        return Response(status=status.HTTP_204_NO_CONTENT)

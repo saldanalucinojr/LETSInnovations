@@ -60,7 +60,7 @@ $("en-form").addEventListener("submit", async (e) => {
       el("dt", {}, "Student"), el("dd", {}, [fields.inputs.first_name.value, fields.inputs.last_name.value].join(" ")), el("dt", {}, "School"), el("dd", {}, school)),
     el("p", { class: "en-copy" }, walkIn ? el("a", { class: "btn", href: home }, "Back to Enrollment") : loginLink(), copy, copied),
     walkIn ? "Write the number down for the family. The registration now waits for review under Online applications." : "Take a screenshot or write the number down. Give it to the school admin or registrar so they can find your registration.",
-    `Once ${school} approves, the student logs in as ${fields.inputs.username.value.trim().toLowerCase()} with the password you typed. Remember both.`,
+    `Once ${school} approves, the student logs in with ${fields.inputs.lrn.value.trim() ? `their LRN, ${fields.inputs.lrn.value.trim()},` : `the number ${number}`} and the password you typed. Remember both.${fields.inputs.lrn.value.trim() ? "" : " When the school adds the LRN, the LRN replaces that number."}`,
     `${school} will check the details and contact you at the numbers you gave.`, "Bring these documents when the school asks for them:", el("ul", {}, ...DOCUMENTS.map((d) => el("li", {}, d))));
 });
 

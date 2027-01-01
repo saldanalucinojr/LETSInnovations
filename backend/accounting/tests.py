@@ -616,7 +616,7 @@ class PayerTestCase(AccountingTestCase):
         self.ben = self.post(self.mine, "customers", name="Canteen", kind="Customer").json()
 
     def give(self, person, client=None, username=None, password="typed-by-office-1"):
-        return self.post(client or self.officer, f"customers/{person['id']}/login", username=username or person["code"], password=password)
+        return self.post(client or self.officer, f"customers/{person['id']}/login", username=username or f"payer-{person['code']}".lower(), password=password)
 
     def bill(self, person, price="500.00"):
         return self.post(self.mine, "invoices", customer_id=person["id"], issue_date=str(self.today), due_date=str(self.today),
@@ -630,12 +630,13 @@ class PayerTestCase(AccountingTestCase):
 class PayerLoginTests(PayerTestCase):
     def test_the_office_types_the_log_in_and_it_works_at_once(self):
         self.assertEqual([self.give(self.ana, password=p).status_code for p in ("short", "12345678901")], [400, 400])
+        self.assertEqual(self.give(self.ana, username=self.LRN).status_code, 400)  # kept for the student of a School Information System
         self.assertEqual(self.give(self.ana).status_code, 204)
         client = APIClient()
-        r = client.post("/api/v1/auth/login/", {"email": self.LRN, "password": "typed-by-office-1"}, format="json")
+        r = client.post("/api/v1/auth/login/", {"email": f"payer-{self.LRN}", "password": "typed-by-office-1"}, format="json")
         self.assertEqual((r.status_code, r.json()["role"]), (200, "Payer"))
         self.assertEqual(client.get(f"{API}my-account/").status_code, 200)
-        self.assertEqual({c["name"]: c["login"] for c in self.officer.get(f"{API}customers/").json()}, {"De la Cruz, Ana": self.LRN, "Canteen": ""})
+        self.assertEqual({c["name"]: c["login"] for c in self.officer.get(f"{API}customers/").json()}, {"De la Cruz, Ana": f"payer-{self.LRN}", "Canteen": ""})
 
     def test_asking_again_gives_a_new_password_not_a_second_log_in(self):
         self.give(self.ana)
@@ -701,7 +702,7 @@ class RemoveCustomerTests(PayerTestCase):
         self.give(self.ana)
         self.assertEqual(self.remove(self.ana).json(), {"kept": False})
         self.assertFalse(Customer.objects.filter(pk=self.ana["id"]).exists())
-        self.assertFalse(User.objects.filter(email=self.LRN).exists())
+        self.assertFalse(User.objects.filter(email=f"payer-{self.LRN}").exists())
         self.assertEqual((self.names(), self.names("?removed=1")), (["Canteen"], []))
         self.assertTrue(AuditEvent.objects.filter(school=self.shop, text__contains="removed De la Cruz, Ana").exists())
 
@@ -711,7 +712,7 @@ class RemoveCustomerTests(PayerTestCase):
         self.assertEqual(self.remove(self.ana).json(), {"kept": True})
         self.assertEqual((self.names(), self.names("?removed=1")), (["Canteen"], ["De la Cruz, Ana"]))
         self.assertIn(client.get(f"{API}my-account/").status_code, (401, 403))
-        self.assertFalse(User.objects.filter(email=self.LRN).exists())
+        self.assertFalse(User.objects.filter(email=f"payer-{self.LRN}").exists())
         paid = self.post(self.officer, "receipts", invoice_id=bill["id"], amount="100.00", method="Cash")
         self.assertEqual((paid.status_code, paid.json()["payer"]), (201, "De la Cruz, Ana"))
         for path, data in (("invoices", {"customer_id": self.ana["id"], "issue_date": str(self.today), "due_date": str(self.today),

@@ -51,7 +51,7 @@ class SchoolCreateSerializer(serializers.Serializer):
     password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True, required=False)
 
     def validate_login(self, value):
-        if accounts_selectors.email_taken(value):
+        if accounts_selectors.login_refused(value):
             raise serializers.ValidationError("That email or username is already taken. Choose another.")
         return value
 

@@ -43,10 +43,9 @@ export const GROUPS = [
     { name: "guardian_phone", label: "Guardian's phone", ...PHONE, core: true },
   ]],
 ];
-// Only on the form itself. Staff never see the password.
-const LOGIN = ["The student's log in", [
-  { name: "username", label: "Username", max: 254, required: true, hint: "At least 3 letters or numbers, such as ana.reyes. An email also works" },
-  { name: "password", label: "Password", type: "password", max: 256, required: true, hint: "At least 8 characters, not only numbers" },
+// Only on the form itself. Staff never see the password. The username is the LRN, so nobody types one.
+const LOGIN = ["The student's password", [
+  { name: "password", label: "Password", type: "password", max: 256, required: true, hint: "At least 8 characters, not only numbers. The student logs in with their LRN and this password" },
   { name: "password2", label: "Type the password again", type: "password", max: 256, required: true },
 ]];
 export const DOCUMENTS = ["PSA birth certificate", "Report card (Form 138)", "Certificate of good moral character", "ID photo"];
@@ -55,7 +54,7 @@ const NO_LRN_GRADES = ["K-1", "K-2"]; // new kindergarten pupils may not have on
 export const isSenior = (grade) => grade === "Grade 11" || grade === "Grade 12";
 
 /** Build the fields. prefix keeps ids apart when two forms share a page.
- * onRecord: the student is already in the school, so they may also be an old student. login: ask for a username and password too. */
+ * onRecord: the student is already in the school, so they may also be an old student. login: ask for a password too. */
 export function buildFields(prefix, { onRecord = false, login = false } = {}) {
   const inputs = {}, labels = {};
   const make = (f) => {
@@ -63,7 +62,7 @@ export function buildFields(prefix, { onRecord = false, login = false } = {}) {
     const id = `${prefix}-${f.name}`, required = !!f.required;
     const input = f.options
       ? el("select", { id, required }, el("option", { value: "" }, "Choose"), ...f.options.map((o) => el("option", { value: o }, o)))
-      : el("input", { id, type: f.type ?? "text", maxlength: f.max, inputmode: f.inputmode, autocomplete: f.type === "password" ? "new-password" : "off", autocapitalize: f.name === "username" ? "none" : null, required });
+      : el("input", { id, type: f.type ?? "text", maxlength: f.max, inputmode: f.inputmode, autocomplete: f.type === "password" ? "new-password" : "off", required });
     input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
     if (f.hint) input.setAttribute("aria-describedby", `${id}-hint`);
     inputs[f.name] = input;

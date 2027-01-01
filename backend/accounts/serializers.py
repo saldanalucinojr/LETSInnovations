@@ -74,7 +74,7 @@ class ChosenLoginSerializer(serializers.Serializer):
     password = NewPasswordField()
 
     def validate_username(self, value):
-        if value and selectors.email_taken(value, self.context.get("user_id"), self.context.get("registration")):
+        if value and selectors.login_refused(value, self.context.get("user_id"), self.context.get("registration")):
             raise serializers.ValidationError("That username is already taken. Choose another.")
         return value
 
@@ -88,21 +88,6 @@ class ChosenLoginSerializer(serializers.Serializer):
                 raise serializers.ValidationError({"username": e.detail})
         check_not_username(data.get("username"), data.get("password"))
         return data
-
-
-class ApprovedLoginSerializer(ChosenLoginSerializer):
-    """What staff may correct when they approve. Left out, the person keeps what they chose on the form."""
-
-    username = LoginIdField(required=False)
-    password = NewPasswordField(required=False)
-
-    def validate(self, data):
-        registration = self.context["registration"]
-        if not data.get("username") and not registration.username:
-            raise serializers.ValidationError({"username": "Type a username for their log in."})
-        if not data.get("password") and not registration.password:
-            raise serializers.ValidationError({"password": "Type a password for their log in."})
-        return super().validate(data)
 
 
 def full_name(first, middle, last):
@@ -189,7 +174,7 @@ class SignupSerializer(serializers.Serializer):
         return value.strip().lower()
 
     def validate_email(self, value):
-        if selectors.email_taken(value):
+        if selectors.login_refused(value):
             raise serializers.ValidationError("That email or username is already taken. Choose another.")
         return value
 
@@ -274,7 +259,7 @@ class SchoolUserWriteSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=[User.Status.ACTIVE, User.Status.SUSPENDED], required=False)
 
     def validate_email(self, value):
-        if selectors.email_taken(value, exclude_id=self.context.get("user_id")):
+        if selectors.login_refused(value, exclude_id=self.context.get("user_id")):
             raise serializers.ValidationError("That email or username already belongs to another user. Use a different one.")
         return value
 
@@ -366,7 +351,7 @@ class TeacherSubmitSerializer(NamePartsFields):
     consent = serializers.BooleanField()
 
     def validate_email(self, value):
-        if selectors.email_taken(value):
+        if selectors.login_refused(value):
             raise serializers.ValidationError("That email or username is already taken. Use a different one.")
         return value
 
@@ -419,7 +404,7 @@ class OwnSchoolUserWriteSerializer(NamePartsFields):
         return attrs
 
     def validate_email(self, value):
-        if selectors.email_taken(value, exclude_id=self.context.get("user_id"), registration=self.context.get("registration")):
+        if selectors.login_refused(value, exclude_id=self.context.get("user_id"), registration=self.context.get("registration")):
             raise serializers.ValidationError("That email or username already belongs to another user. Use a different one.")
         return value
 

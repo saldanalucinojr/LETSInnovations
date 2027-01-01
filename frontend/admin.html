@@ -78,7 +78,7 @@
       </div>
     </header>
 
-    <section class="view" id="view-dashboard" hidden aria-label="Dashboard">
+    <section class="view platform" id="view-dashboard" hidden aria-label="Dashboard">
       <dl class="stats" id="stats"></dl>
       <p class="notice" id="pending-note" hidden><span id="pending-text"></span> <a href="#schools">Review applications</a></p>
       <div class="panels">
@@ -167,6 +167,16 @@
           </select>
         </label>
       </form>
+      <details class="panel lrn-panel">
+        <summary>Release an LRN</summary>
+        <p>A student can be active at one school at a time. If a school does not release a student who left, find the LRN here and release it.</p>
+        <form id="lrn-form" novalidate>
+          <label>LRN <input id="lrn-q" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="12 digits"></label>
+          <button class="btn" type="submit">Find LRN</button>
+        </form>
+        <p class="form-error" id="lrn-error" role="alert"></p>
+        <div id="lrn-found" role="status"></div>
+      </details>
       <div class="table-wrap">
         <table id="users">
           <caption class="sr">Users</caption>

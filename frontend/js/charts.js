@@ -108,33 +108,42 @@ export function bars(container, rows, format = (v) => String(v)) {
 
 let ids = 0; // one page can hold many charts, and each needs its own gradients
 
-/** One ring per group with its share of the total, then a bar per row in the color of its group. groups: [{key, label, rows: [{label, value}]}]. */
+/** Whole percents that add up to 100: the largest fractions are rounded up first. */
+function percents(values, total) {
+  const exact = values.map((v) => (v / total) * 100), out = exact.map(Math.floor);
+  const byFraction = exact.map((_, i) => i).sort((a, b) => (exact[b] - out[b]) - (exact[a] - out[a]));
+  for (const i of byFraction.slice(0, Math.round(100 - out.reduce((n, v) => n + v, 0)))) out[i]++;
+  return out;
+}
+
+/** One ring per group with its share of the total, then a bar per row in the color of its group, unless list is null. groups: [{key, label, rows: [{label, value}]}]. */
 export function rings(container, groups, format = (v) => String(v), { sums = true, list = "ring-bars" } = {}) {
   const all = groups.flatMap((g) => g.rows.map((r) => r.value)), total = all.reduce((n, v) => n + v, 0), max = Math.max(...all);
   if (!total) { container.replaceChildren(h("p", "chart-empty", "Nothing to show yet.")); return; }
-  const ring = (g) => {
-    const sum = g.rows.reduce((n, r) => n + r.value, 0), share = (sum / total) * 100, end = Math.min(share, 50) * Math.PI / 50, id = `ring-${++ids}`;
+  const sumOf = (g) => g.rows.reduce((n, r) => n + r.value, 0), whole = percents(groups.map(sumOf), total);
+  const ring = (g, i) => {
+    const sum = sumOf(g), share = (sum / total) * 100, end = Math.min(share, 50) * Math.PI / 50, id = `ring-${++ids}`;
     return h("li", `lv-${g.key}`,
       h("div", "ring", svg("svg", { viewBox: "0 0 100 100", "aria-hidden": "true" },
         svg("linearGradient", { id, class: "grad", gradientUnits: "userSpaceOnUse", x1: 94, y1: 50, x2: 50 + 44 * Math.cos(end), y2: 50 + 44 * Math.sin(end) }, svg("stop"), svg("stop", { offset: 1 })),
         svg("circle", { class: "ring-track", cx: 50, cy: 50, r: 44 }),
         svg("circle", { class: "ring-fill", cx: 50, cy: 50, r: 44, pathLength: 100, "stroke-dasharray": `${share} 100`, stroke: `url(#${id})` })),
-      h("strong", "", `${Math.round(share)}%`)), h("span", "", g.label), sums ? h("small", "", format(sum)) : "");
+      h("strong", "", `${whole[i]}%`)), h("span", "", g.label), sums ? h("small", "", format(sum)) : "");
   };
-  container.replaceChildren(h("div", "ring-box", h("ul", "rings", ...groups.map(ring))), h("ul", `bars ${list}`, ...groups.flatMap((g) => g.rows.map((r) => {
+  container.replaceChildren(h("div", "ring-box", h("ul", "rings", ...groups.map(ring))), list && h("ul", `bars ${list}`, ...groups.flatMap((g) => g.rows.map((r) => {
     const fill = h("span", "bar-fill"), track = h("span", "bar-track", fill);
     fill.style.width = `${(r.value / max) * 100}%`; track.setAttribute("aria-hidden", "true");
     return h("li", `lv-${g.key}`, h("span", "bar-label", r.label), track, h("span", "bar-value", format(r.value)));
-  }))));
+  }))) || "");
 }
 
-/** Shares of one total, the largest first. Past four, the rings show the top three and "Others"; every row keeps its bar, unless fold makes the others one bar too. */
-export function shares(container, rows, format, { fold = false } = {}) {
+/** Shares of one total, the largest first. Past four, the rings show the top three and "Others"; every row keeps its bar, unless fold makes the others one bar too. Without bars, each ring shows its value under it. */
+export function shares(container, rows, format, { fold = false, bars = true } = {}) {
   const live = rows.filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
   const top = live.length > 4 ? 3 : 4, rest = live.slice(top);
   const groups = live.slice(0, top).map((r, i) => ({ key: ["junior", "elem", "senior", "kinder"][i], label: r.label, rows: [r] }));
   if (rest.length) groups.push({ key: "other", label: "Others", rows: fold ? [{ label: "Others", value: rest.reduce((n, r) => n + r.value, 0) }] : rest });
-  rings(container, groups, format, { sums: false, list: "share-bars" });
+  rings(container, groups, format, { sums: !bars, list: bars ? "share-bars" : null });
 }
 
 /** Area line chart with hover tooltip. */

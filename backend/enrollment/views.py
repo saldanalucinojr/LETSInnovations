@@ -8,8 +8,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.permissions import IsSchoolAdmin, IsStudent
-from accounts.serializers import ApprovedLoginSerializer
 from cashier.selectors import get_student_or_404, student_of_user
+from cashier.services import LrnActiveElsewhere
 
 from . import selectors, services
 from .models import EnrollmentInfo
@@ -21,6 +21,7 @@ from .serializers import (
     ApplicationSerializer,
     ApplicationSubmitSerializer,
     ApplicationUpdateSerializer,
+    ApprovedPasswordSerializer,
     DetailsUpdateSerializer,
     GivenPasswordSerializer,
     StudentUploadResultSerializer,
@@ -188,7 +189,7 @@ class ApplicationApproveView(APIView):
         if IsSchoolAdmin().has_permission(request, self):  # a registrar's section is ignored
             parts.append(SectionSerializer)
         if not application.student_id:  # an old student keeps their log in
-            parts.append(ApprovedLoginSerializer)
+            parts.append(ApprovedPasswordSerializer)
         chosen = {}
         for part in parts:
             serializer = part(data=request.data, context={"school_id": request.user.school_id, "registration": application})
@@ -202,6 +203,8 @@ class ApplicationApproveView(APIView):
             return Response({"lrn": ["Enter the LRN first."]}, status=status.HTTP_400_BAD_REQUEST)
         except services.LrnTaken:
             return Response(LRN_TAKEN, status=status.HTTP_400_BAD_REQUEST)
+        except LrnActiveElsewhere:
+            return Response({"lrn": [LrnActiveElsewhere.MESSAGE]}, status=status.HTTP_400_BAD_REQUEST)
         except services.SectionGradeMismatch:
             return Response({"section": ["Choose a section of the student's grade level."]}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"id": student.pk, "name": student.name, "student_no": student.student_no, "login": student.user.email if student.user else ""}, status=status.HTTP_201_CREATED)
@@ -238,6 +241,8 @@ class StudentDetailsView(APIView):
             details = services.save_details(student=student, data=serializer.validated_data)
         except services.LrnTaken:
             return Response(LRN_TAKEN, status=status.HTTP_400_BAD_REQUEST)
+        except LrnActiveElsewhere:
+            return Response({"lrn": [LrnActiveElsewhere.MESSAGE]}, status=status.HTTP_400_BAD_REQUEST)
         return Response({**StudentDetailsSerializer(details).data, "student_no": student.student_no})
 
 

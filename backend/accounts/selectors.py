@@ -56,6 +56,14 @@ def email_taken(email, exclude_id=None, registration=None):
     return False
 
 
+def login_refused(name, exclude_id=None, registration=None):
+    """Whether someone may not type this log in name: it is taken, or it has 12 digits like an LRN, which only the system
+    gives, to the student it belongs to. Someone who has such a name already keeps it."""
+    if email_taken(name, exclude_id, registration):
+        return True
+    return bool(re.fullmatch(r"[0-9]{12}", name.strip())) and not registration and not User.objects.filter(pk=exclude_id, email=name.strip()).exists()
+
+
 def logins_taken(names):
     """Which of these names, all in small letters, are taken: email_taken for a whole list at once."""
     taken = set(User.objects.filter(email__in=names).values_list("email", flat=True))

@@ -59,6 +59,7 @@ export async function openDetails(student, { say, record = null }) {
     for (const [name, i] of Object.entries(inputs)) if (!["kind", "last_name", "first_name"].includes(name)) i.required &&= !!i.value;
     for (const i of Object.values(inputs)) i.removeAttribute("aria-invalid");
   } else ui.view.replaceChildren(kv(pairs(d, student.grade)));
+  let warned = "";
   ui.form.onsubmit = async (e) => {
     e.preventDefault();
     if (!record) return;
@@ -69,6 +70,12 @@ export async function openDetails(student, { say, record = null }) {
     const details = { ...fields.get(), documents: docs.get() }, core = { student_no: details.lrn };
     for (const k of CORE) { core[k] = details[k]; delete details[k]; }
     if (!/^\d{12}$/.test(details.lrn)) delete details.lrn; // a school number, not an LRN
+    // The username follows the LRN. Say so once before it changes, because the student must be told.
+    const number = student.student_no, follows = student.login && (student.login === number || student.login.startsWith(`${number}-`) || student.login.startsWith(`${number}.demo-`));
+    if (follows && details.lrn && details.lrn !== number && warned !== details.lrn) {
+      warned = details.lrn;
+      return fail(`The student's username will change from ${student.login} to ${details.lrn}. The password stays the same. Tell the student, then select Save changes again.`);
+    }
     ui.save.disabled = true;
     const saved = await record.save(student, core, details, fail);
     ui.save.disabled = false;

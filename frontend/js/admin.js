@@ -134,8 +134,8 @@ function renderDashboard() {
   $("pending-note").hidden = !state.requests.length;
   $("pending-text").textContent = `${plural(state.requests.length, "client")} applied and waiting for approval.`;
   bars($("chart-main"), sc.map((s) => ({ label: s.name, value: usersOf(s.id).length })), (n) => plural(n, "user"));
-  shares($("chart-side"), ["Trial", "Standard"].map((p) => ({ label: p, value: sc.filter((s) => s.plan === p).length })), (n) => plural(n, "client"));
-  $("activity").replaceChildren(...state.log.slice(0, 6).map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, ago(e.t)))));
+  shares($("chart-side"), ["Trial", "Standard"].map((p) => ({ label: p, value: sc.filter((s) => s.plan === p).length })), (n) => plural(n, "client"), { bars: false });
+  $("activity").replaceChildren(...(state.log.length ? state.log.slice(0, 6).map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, ago(e.t)))) : [el("li", {}, "No activity yet.")]));
 }
 
 function renderRequests() {
@@ -275,6 +275,32 @@ function userRow(u, withSchool = true) {
           "aria-label": `${u.status === "Suspended" ? "Reactivate" : "Suspend"} ${u.name}`, onclick: () => toggleUser(u) }, u.status === "Suspended" ? "Reactivate" : "Suspend"),
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Remove ${u.name}`, onclick: () => removeUser(u) }, "Remove"))));
 }
+
+// Who holds an LRN, and releasing it. The server decides; releasing makes the student Inactive at that school.
+async function findLrn() {
+  const lrn = $("lrn-q").value.trim();
+  $("lrn-error").textContent = ""; $("lrn-found").replaceChildren();
+  if (!/^\d{12}$/.test(lrn)) { $("lrn-error").textContent = "Enter the 12 digits of the LRN."; $("lrn-q").focus(); return; }
+  let found;
+  try { found = await api("GET", `/student-lrns/?lrn=${lrn}`); }
+  catch (e) { $("lrn-error").textContent = e instanceof ApiError ? e.message : "Could not reach the server. Check your connection and try again."; return; }
+  if (!found.length) return $("lrn-found").replaceChildren(el("p", {}, "No school has a student with this LRN."));
+  $("lrn-found").replaceChildren(el("div", { class: "table-wrap" }, el("table", { class: "single" }, el("caption", { class: "sr" }, "Students with this LRN"),
+    el("thead", {}, el("tr", {}, ...["Student", "School", "Status"].map((h) => el("th", { scope: "col" }, h)), el("th", { scope: "col" }, el("span", { class: "sr" }, "Actions")))),
+    el("tbody", {}, ...found.map((s) => el("tr", {},
+      el("td", {}, el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, s.login || "No log in")),
+      el("td", { "data-label": "School" }, s.school_name, s.school_status === "Suspended" ? el("span", { class: "u-email" }, "Suspended school") : ""),
+      el("td", { "data-label": "Status" }, el("span", { class: `status status-${s.status === "Active" ? "Active" : "Suspended"}` }, s.status)),
+      el("td", { class: "cell-actions" }, s.status === "Active" ? el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Release the LRN of ${s.name}`, onclick: () => releaseLrn(s) }, "Release LRN") : "")))))));
+}
+async function releaseLrn(s) {
+  if (!(await ask(`Release the LRN of ${s.name}?`, `${s.name} becomes Inactive at ${s.school_name} and can no longer log in there. The school keeps the student's records. Another school can then add the student.`, "Release LRN"))) return;
+  try { await api("POST", `/student-lrns/${s.id}/release/`); }
+  catch (e) { $("lrn-error").textContent = e instanceof ApiError ? e.message : "Could not reach the server. Check your connection and try again."; return; }
+  toast(`The LRN of ${s.name} is free`);
+  await Promise.all([findLrn(), loadAll().then(render).catch(() => {})]);
+}
+$("lrn-form").addEventListener("submit", (e) => { e.preventDefault(); findLrn(); });
 
 function renderBilling() {
   const sc = state.schools;

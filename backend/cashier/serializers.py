@@ -31,6 +31,18 @@ class StudentSerializer(SectionFields):
         fields = ["id", "student_no", "name", "first_name", "middle_name", "last_name", "contact_number", "grade", "guardian_name", "guardian_phone", "status", "total_paid", "login", "user_id", "parent", "section", "section_name"]
 
 
+class LrnHolderSerializer(serializers.ModelSerializer):
+    """What the super admin sees when looking for who holds an LRN."""
+
+    school_name = serializers.CharField(source="school.name", read_only=True)
+    school_status = serializers.CharField(source="school.status", read_only=True)
+    login = serializers.CharField(source="user.email", read_only=True, default="")
+
+    class Meta:
+        model = Student
+        fields = ["id", "name", "school_name", "school_status", "status", "login"]
+
+
 class StudentPresence(PresenceFields):
     def presence_user(self, student):
         return student.user

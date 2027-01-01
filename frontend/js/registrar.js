@@ -126,7 +126,7 @@ function studentsView() {
       el("label", { class: "search" }, "Search students", q), el("label", {}, "Grade", grade), el("label", {}, "Type", type), el("label", {}, "Status", status)),
     el("div", { class: "table-wrap" }, el("table", { class: "single" }, el("caption", { class: "sr" }, "Students"),
       el("thead", {}, el("tr", {}, ...["Student", "Type", "Grade", "Guardian", "Log in", "Status", "Online status"].map((h) => el("th", { scope: "col" }, h)), el("th", { scope: "col" }, el("span", { class: "sr" }, "Actions")))), body), empty),
-    el("p", { class: "read-note" }, "Payments are handled by the cashier and are not shown to registrars. Students log in with the username and password they chose once you approve their registration. A student the school uploaded has no password until they ask: give them one here. You can also reset a lost one.")];
+    el("p", { class: "read-note" }, "Payments are handled by the cashier and are not shown to registrars. Students log in with their LRN. Those who registered use the password they chose, once you approve them. A student the school uploaded has no password until they ask: give them one here. You can also reset a lost one.")];
 }
 
 const profile = () => [el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Your account")), kv([["Name", me.name], ["Log in username", me.email], ["Role", "Registrar"], ["School", me.school_name]]), ...passwordLink())];

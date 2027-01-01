@@ -29,14 +29,15 @@ const born = (text) => {
 };
 const more = (n) => plural(n, "student");
 
-/** done(message) runs after the list is saved. */
-export function uploadStudents(done) {
+/** school: the name of the signed-in admin's school, only to show it: the server adds the students to that school whatever the file says.
+    done(message) runs after the list is saved. */
+export function uploadStudents(school, done) {
   let rows = [];
   const send = (save) => api("POST", "/school/students/import/", { students: rows.map(({ line, ...r }) => ({ ...r, birth_date: r.birth_date || null })), save, consent: agree.checked });
   const error = el("p", { class: "form-error", role: "alert" }), result = el("div", { class: "import-result", role: "status" });
   const file = el("input", { type: "file", accept: ".csv,text/csv", required: true });
   const agree = el("input", { type: "checkbox" });
-  const consent = el("label", { class: "en-agree", hidden: true }, agree, "I confirm that our school has permission from these students or their parents to keep their details in this system.");
+  const consent = el("label", { class: "en-agree", hidden: true }, agree, `I confirm that ${school} has permission from these students or their parents to keep their details in this system.`);
   const save = el("button", { type: "submit", class: "btn", disabled: true }, "Save students");
   const ready = () => { save.disabled = consent.hidden || !agree.checked; };
   const clear = () => { result.replaceChildren(); consent.hidden = true; agree.checked = false; ready(); };
@@ -58,14 +59,15 @@ export function uploadStudents(done) {
     catch (e) { error.textContent = e.message; file.value = ""; return; }
     let plan;
     try { plan = await send(false); } catch (e) { return refused(e); }
-    const known = new Set(plan.on_file);
+    const known = new Set(plan.on_file), away = new Set(plan.elsewhere);
     result.replaceChildren(
       el("p", {}, el("strong", {}, `${more(plan.added)} to add`), known.size ? `. ${more(known.size)} already in the system will be skipped.` : "."),
+      away.size ? el("p", { class: "notice" }, el("strong", {}, `${more(away.size)} still active at another school`), " will be skipped. Ask the other school to set them to Inactive, then upload them again.") : "",
       plan.new_sections.length ? el("p", {}, el("strong", {}, `${plural(plan.new_sections.length, "new section")}: `), `${plan.new_sections.join(", ")}. Check the spelling.`) : "",
       el("ul", { class: "import-rows import-list", tabindex: "0", "aria-label": "Students in this file" }, ...rows.map((r, n) => el("li", {},
         el("span", {}, el("strong", {}, `${r.last_name}, ${[r.first_name, r.middle_name, r.name_extension].filter(Boolean).join(" ")}`),
           el("small", {}, [`Line ${r.line}`, r.lrn ? `LRN ${r.lrn}` : "No LRN", [r.grade, r.section].filter(Boolean).join(" "), r.birth_date && `born ${born(r.birth_date)}`].filter(Boolean).join(", "))),
-        el("span", { class: known.has(n) ? "import-skip" : "import-new" }, known.has(n) ? "Skipped" : "New")))));
+        el("span", { class: known.has(n) || away.has(n) ? "import-skip" : "import-new" }, known.has(n) ? "Skipped" : away.has(n) ? "At another school" : "New")))));
     consent.hidden = !plan.added;
     ready();
   });
@@ -76,15 +78,15 @@ export function uploadStudents(done) {
     try {
       const saved = await send(true);
       dialog.close();
-      await done(`${more(saved.added)} added${saved.on_file.length ? `, ${saved.on_file.length} skipped` : ""}. Use Give password when a student asks for one.`);
+      await done(`${more(saved.added)} added${saved.on_file.length + saved.elsewhere.length ? `, ${saved.on_file.length + saved.elsewhere.length} skipped` : ""}. Use Give password when a student asks for one.`);
     } catch (x) { refused(x); } finally { file.disabled = false; }
   } },
-  el("h2", { id: "su-title" }, "Upload students"),
+  el("h2", { id: "su-title" }, `Upload students to ${school}`),
   el("ol", { class: "import-steps" },
     el("li", {}, el("button", { class: "import-get", type: "button", onclick: () => downloadTemplate(Object.values(COLUMNS).map(([name]) => name), "Student list") }, "Get the template"), " and fill it in, one student per line. LRN, last name, first name and grade level are required."),
     el("li", {}, "In Excel, choose File, Save As, and the type CSV UTF-8."),
     el("li", {}, "Choose that file here, check the list, then save.")),
-  el("p", { class: "cred-note" }, "Each student gets the username lastname.firstname and no password yet. Students already in the system are skipped. Only K-1 and K-2 may have no LRN."),
+  el("p", { class: "cred-note" }, `The students are added to ${school} only. No other school can see them. Each student's username is their LRN, and they have no password yet. Students already in the system are skipped. Only K-1 and K-2 may have no LRN: the system gives them a 6-digit number to log in with.`),
   el("label", {}, "Your CSV file", file), result, consent, error,
   el("div", { class: "dlg-actions" }, el("button", { type: "button", class: "btn btn-outline", "data-close": true }, "Cancel"), save)));
   lockDialog(dialog);

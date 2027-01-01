@@ -5,9 +5,9 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from academics.models import Section
-from accounts.selectors import email_taken
-from accounts.serializers import ApprovedLoginSerializer, ChosenLoginSerializer, LoginIdField, full_name, phone_field
+from accounts.serializers import NewPasswordField, PasswordSerializer, full_name, phone_field
 from cashier.models import GRADE_LEVELS
+from cashier.selectors import lrns_active_elsewhere
 
 from . import selectors
 from .models import DOCUMENTS, NO_LRN_GRADES, SHARED_FIELDS, STRAND_GRADES, Application, EnrollmentInfo, StudentDetails, kinds_for
@@ -95,8 +95,9 @@ class ApplicationFields(InfoFields):
         return data
 
 
-class ApplicationSubmitSerializer(ChosenLoginSerializer, ApplicationFields):
-    """What the public form sends. Staff fields such as documents or status are not accepted here."""
+class ApplicationSubmitSerializer(PasswordSerializer, ApplicationFields):
+    """What the public form sends. Staff fields such as documents or status are not accepted here.
+    The student chooses a password only: they log in with the LRN."""
 
     consent = serializers.BooleanField()
     consent_name = serializers.CharField(max_length=150)
@@ -142,12 +143,6 @@ class ApplicationUpdateSerializer(_Documents, ApplicationFields):
     """Staff corrections before the decision."""
 
     kind = serializers.ChoiceField(choices=EnrollmentInfo.Kind.choices)
-    username = LoginIdField(required=False)
-
-    def validate_username(self, value):
-        if email_taken(value, registration=self.instance):
-            raise serializers.ValidationError("That username is already taken. Choose another.")
-        return value
 
     def validate_kind(self, value):
         if (value == EnrollmentInfo.Kind.OLD) != bool(self.instance.student_id):
@@ -178,9 +173,14 @@ class ApplicationReviewSerializer(ApplicationSerializer):
     """One application, with what staff need to decide on it."""
 
     duplicates = serializers.SerializerMethodField()
+    active_elsewhere = serializers.SerializerMethodField(help_text="Another school has this LRN active, so it cannot be approved yet.")
 
     class Meta(ApplicationSerializer.Meta):
-        fields = [*ApplicationSerializer.Meta.fields, "duplicates"]
+        fields = [*ApplicationSerializer.Meta.fields, "duplicates", "active_elsewhere"]
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_active_elsewhere(self, obj):
+        return not obj.student_id and bool(lrns_active_elsewhere(obj.school, {obj.lrn} - {""}))
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField()))
     def get_duplicates(self, obj):
@@ -201,7 +201,18 @@ class SectionSerializer(serializers.Serializer):
         return section
 
 
-class AdminApproveSerializer(SectionSerializer, ApprovedLoginSerializer):
+class ApprovedPasswordSerializer(serializers.Serializer):
+    """Staff may type another password when they approve. Left out, the student keeps the one they chose on the form."""
+
+    password = NewPasswordField(required=False)
+
+    def validate(self, data):
+        if not data.get("password") and not self.context["registration"].password:
+            raise serializers.ValidationError({"password": "Type a password for their log in."})
+        return data
+
+
+class AdminApproveSerializer(SectionSerializer, ApprovedPasswordSerializer):
     """What the school admin may send. A registrar's section is ignored."""
 
 
@@ -257,6 +268,7 @@ class StudentUploadSerializer(serializers.Serializer):
 class StudentUploadResultSerializer(serializers.Serializer):
     added = serializers.IntegerField()
     on_file = serializers.ListField(child=serializers.IntegerField(), help_text="Positions, counted from 0, of the students already in the system. They are skipped.")
+    elsewhere = serializers.ListField(child=serializers.IntegerField(), help_text="Positions of the students whose LRN is still active at another school. They are skipped.")
     new_sections = serializers.ListField(child=serializers.CharField())
 
 

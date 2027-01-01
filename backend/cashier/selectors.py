@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
@@ -7,10 +8,12 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from academics.models import SchoolYear
+from schools.models import School
 
 from .models import Payment, PaymentLine, Student
 
-# Every function takes the school id first and filters by it. Nothing here can return another school's rows.
+# Every function takes the school id first and filters by it. Nothing here can return another school's rows,
+# except what is about an LRN, at the end.
 
 
 def students_of(school_id, q=""):
@@ -174,3 +177,29 @@ def student_export(school_id, *, details):
 
 DETAIL_FIELDS = ["kind", "name_extension", "birth_date", "sex", "birth_place", "mother_tongue", "strand", "previous_school", "address", "barangay", "city", "province", "email",
                  "father_name", "father_phone", "mother_name", "mother_phone", "guardian_relationship", "documents"]
+
+
+def lrns_of(student):
+    """The student number is the LRN, unless the school gave a number of its own. The LRN is then in the details."""
+    details = getattr(student, "details", None)
+    return {n for n in (student.student_no, details.lrn if details else "") if re.fullmatch(r"[0-9]{12}", n)}
+
+
+def lrns_active_elsewhere(school, lrns):
+    """Which of these LRNs belong to an Active student of another school. It never says which school.
+    Suspended, trashed and demo schools hold nobody back, and a demo school is not held back itself."""
+    if school.is_demo or not lrns:
+        return set()
+    rows = Student.objects.filter(Q(student_no__in=lrns) | Q(details__lrn__in=lrns), status=Student.Status.ACTIVE, school__status=School.Status.ACTIVE,
+                                  school__deleted_at=None, school__is_demo=False).exclude(school=school)
+    return {n for row in rows.values_list("student_no", "details__lrn") for n in row if n in lrns}
+
+
+def students_with_lrn(lrn):
+    """For the super admin only: every school's student with this LRN."""
+    return Student.objects.filter(Q(student_no=lrn) | Q(details__lrn=lrn), school__deleted_at=None, school__is_demo=False).select_related("school", "user").order_by("status", "id")
+
+
+def real_student_or_404(pk):
+    """For the super admin only: a student of any school that is not a demo or in the Trash."""
+    return get_object_or_404(Student.objects.select_related("school").filter(school__deleted_at=None, school__is_demo=False), pk=pk)

@@ -24,12 +24,18 @@ export function makeApplications({ say, sections = null, onApproved = () => {}, 
   const fields = buildFields("ap"), docs = documentBoxes("ap");
   const title = el("h2", { id: "ap-title" }), notes = el("div"), consent = el("p", { class: "read-note" }), error = el("p", { class: "form-error", role: "alert" });
   const number = el("input", { id: "ap-no", readonly: true }), section = el("select", { id: "ap-section" });
-  // The log in of a new student. They chose both on the form; staff may correct the username, or type another password.
-  const username = el("input", { id: "ap-username", maxlength: 254, autocomplete: "off", autocapitalize: "none", spellcheck: "false" });
+  // The log in of a new student: their LRN, and the password they chose on the form unless staff type another.
+  const username = el("input", { id: "ap-username", readonly: true, "aria-describedby": "ap-username-hint" }), usernameHint = el("small", { class: "hint", id: "ap-username-hint" });
   const password = el("input", { id: "ap-password", type: "password", maxlength: 256, autocomplete: "new-password", "aria-describedby": "ap-password-hint" });
   const passwordHint = el("small", { class: "hint", id: "ap-password-hint" });
-  const login = [el("label", { for: "ap-username" }, "Username", username), el("label", { for: "ap-password" }, el("span", {}, "Password"), password, passwordHint)];
+  const login = [el("label", { for: "ap-username" }, "Username", username, usernameHint), el("label", { for: "ap-password" }, el("span", {}, "Password"), password, passwordHint)];
   addPasswordEye(password);
+  const showUsername = () => { // open.username: chosen on the form before the LRN became the username
+    const lrn = fields.inputs.lrn.value.trim();
+    username.value = open.username || lrn || open.transaction_no;
+    usernameHint.textContent = open.username ? "They chose it on the form" : lrn ? "The student's LRN" : "The transaction number, until you add the LRN";
+  };
+  fields.inputs.lrn.addEventListener("input", showUsername);
   const reason = el("textarea", { id: "ap-reason", rows: 2, maxlength: 300 });
   const button = (label, cls, run) => el("button", { class: `btn ${cls}`, type: "button", onclick: run }, label);
   const approveBtn = withIcon("check", el("button", { class: "btn", type: "submit" }, "Approve"));
@@ -60,13 +66,13 @@ export function makeApplications({ say, sections = null, onApproved = () => {}, 
       if (message) { dialog.close(); say(message); }
     } catch (e) {
       error.textContent = failed(e);
-      if (e instanceof ApiError) { const name = Object.keys(e.body ?? {})[0]; (({ username, password })[name] ?? { focus: () => fields.point(name) }).focus(); }
+      if (e instanceof ApiError) { const name = Object.keys(e.body ?? {})[0]; (({ password })[name] ?? { focus: () => fields.point(name) }).focus(); }
     } finally { buttons.forEach((b) => { b.disabled = false; }); }
   }
   async function save() {
     const problem = fields.check();
     if (problem) throw new ApiError(400, { detail: problem });
-    await api("PATCH", `/applications/${open.id}/`, { ...fields.get(), documents: docs.get(), ...(open.kind !== OLD && username.value.trim() && { username: username.value.trim() }) });
+    await api("PATCH", `/applications/${open.id}/`, { ...fields.get(), documents: docs.get() });
   }
   async function approve() {
     await run(async () => {
@@ -84,6 +90,7 @@ export function makeApplications({ say, sections = null, onApproved = () => {}, 
     catch (e) { say(failed(e)); return reload().catch(() => {}); }
     title.textContent = open.name;
     notes.replaceChildren(...open.duplicates.map((d) => el("p", { class: "notice" }, `Possible duplicate: ${d}`)));
+    if (open.active_elsewhere) notes.append(el("p", { class: "notice" }, "This LRN is still active at another school. You can approve this student after that school sets them to Inactive. If the LRN is wrong, correct it below."));
     const old = open.kind === OLD, { kind } = fields.inputs;
     if (old) notes.prepend(el("p", { class: "notice" }, `Old student, now in ${open.current_grade || "no grade"}. When you approve, they move to ${open.grade} and keep the same log in.`));
     kind.disabled = old;
@@ -91,7 +98,7 @@ export function makeApplications({ say, sections = null, onApproved = () => {}, 
     docs.set(open.documents);
     number.value = open.transaction_no;
     login.forEach((l) => { l.hidden = old; }); // an old student keeps the log in they have
-    username.value = open.username; password.value = "";
+    showUsername(); password.value = "";
     passwordHint.textContent = open.has_password ? "They chose one on the form. Leave this blank to keep it" : "They chose none. Type at least 8 characters, not only numbers, and tell it to them";
     if (sections) setSection(fields.inputs.grade, section, all);
     consent.textContent = `Sent ${date(open.created_at)}. ${open.consent_name} (${open.consent_role.toLowerCase()}) agreed to the privacy notice.`;

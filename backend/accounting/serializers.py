@@ -6,7 +6,7 @@ from rest_framework import serializers
 from accounts.models import User
 from accounts.roles import ACCOUNTING_STAFF
 from accounts.serializers import ChosenLoginSerializer, LoginIdField, NamePartsFields, NewPasswordField, check_new_password, compose_name, full_name, phone_field
-from accounts.selectors import email_taken
+from accounts.selectors import login_refused
 from cashier.models import GRADE_LEVELS
 from enrollment.models import NO_LRN_GRADES
 
@@ -461,7 +461,7 @@ class StaffWriteSerializer(NamePartsFields):
     status = serializers.ChoiceField(choices=[User.Status.ACTIVE, User.Status.SUSPENDED], required=False)
 
     def validate_email(self, value):
-        if email_taken(value, exclude_id=self.context.get("user_id")):
+        if login_refused(value, exclude_id=self.context.get("user_id")):
             raise serializers.ValidationError("That email or username already belongs to another user. Use a different one.")
         return value
 
