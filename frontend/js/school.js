@@ -389,7 +389,7 @@ const RENDERS = {
 };
 
 /* ---------- dialogs ---------- */
-["user-dialog", "download-dialog", "confirm-dialog", "ac-dialog", "ac-sub-dialog", "ac-roster-dialog"].forEach((id) => lockDialog($(id)));
+["user-dialog", "download-dialog", "confirm-dialog", "ac-dialog", "ac-sub-dialog", "ac-roster-dialog", "school-edit-dialog"].forEach((id) => lockDialog($(id)));
 
 function ask(title, text, ok, safe = false) { // safe: it removes nothing, so the button is not red
   return new Promise((resolve) => {
@@ -418,6 +418,31 @@ async function commit(action, fail) {
     return false;
   }
 }
+
+const profileInputs = [...$("school-edit-form").querySelectorAll("input")];
+$("school-edit").addEventListener("click", () => {
+  for (const i of profileInputs) i.value = state.school[i.name] ?? "";
+  $("school-edit-error").textContent = "";
+  $("school-edit-dialog").showModal();
+});
+$("school-edit-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("school-edit-error"), save = e.submitter;
+  // Only what changed is sent, so an old entry that would not pass today's checks does not stop the rest.
+  const changed = profileInputs.filter((i) => i.value.trim() !== (state.school[i.name] ?? ""));
+  if (!changed.length) return $("school-edit-dialog").close();
+  const blank = changed.find((i) => i.required && !i.value.trim());
+  if (blank) { err.textContent = blank.name === "name" ? "Enter the school’s name." : "Enter the school’s email address."; blank.focus(); return; }
+  err.textContent = "";
+  if (save) save.disabled = true;
+  const saved = await commit(() => api("PATCH", "/school/", Object.fromEntries(changed.map((i) => [i.name, i.value.trim()]))), (m) => { err.textContent = m; });
+  if (save) save.disabled = false;
+  if (!saved) return;
+  $("school-edit-dialog").close();
+  me.school_name = state.school.name;
+  document.querySelector("#school-name > span").textContent = me.school_name;
+  toast("School profile saved");
+});
 
 const passwordAgain = addRetype($("u-pw"));
 let editingId = null;

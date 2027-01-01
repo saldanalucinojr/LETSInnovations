@@ -20,8 +20,30 @@ class SchoolSerializer(serializers.ModelSerializer):
         fields = ["id", "product", "name", "email", "phone", "tin", "address", "barangay", "city", "province", "plan", "status", "slug", "registration_open", "teacher_registration_open", "enrollment_year", "created_at", "trial_ends_on", "upgrade_requested_at", "unseen", "deleted_at", "erasable_at", "backed_up_at"]
 
 
-class OwnSchoolUpdateSerializer(serializers.Serializer):
-    """The only things a school admin may change about the school."""
+class SchoolProfileFields(serializers.Serializer):
+    """What the super admin and the school's own admin may both change. Needs the school in the context."""
+
+    name = serializers.CharField(max_length=150, required=False)
+    email = serializers.EmailField(max_length=254, required=False)
+    phone = phone_field()
+    tin = tin_field(required=False, allow_blank=True)
+    address = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    barangay = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    city = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    province = serializers.CharField(max_length=100, required=False, allow_blank=True)
+
+    def validate_name(self, value):
+        school = self.context["school"]
+        if selectors.school_name_taken(value, school.product, exclude_id=school.pk):
+            raise serializers.ValidationError("A school with this name already exists.")
+        return value
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+
+class OwnSchoolUpdateSerializer(SchoolProfileFields):
+    """The only things a school admin may change about the school: never the plan, the status or the registration link."""
 
     registration_open = serializers.BooleanField(required=False)
     teacher_registration_open = serializers.BooleanField(required=False)
@@ -34,7 +56,7 @@ class OwnSchoolUpdateSerializer(serializers.Serializer):
 
     def validate(self, data):
         if not data:
-            raise serializers.ValidationError("Send registration_open, teacher_registration_open or enrollment_year to change.")
+            raise serializers.ValidationError("Send something to change.")
         return data
 
 
@@ -76,27 +98,10 @@ class SchoolCreateSerializer(serializers.Serializer):
         return value
 
 
-class SchoolUpdateSerializer(serializers.Serializer):
+class SchoolUpdateSerializer(SchoolProfileFields):
     status = serializers.ChoiceField(choices=School.Status.choices, required=False)
     plan = serializers.ChoiceField(choices=School.Plan.choices, required=False)
     trial_ends_on = serializers.DateField(required=False)
-    name = serializers.CharField(max_length=150, required=False)
-    email = serializers.EmailField(max_length=254, required=False)
-    phone = phone_field()
-    tin = tin_field(required=False, allow_blank=True)
-    address = serializers.CharField(max_length=255, required=False, allow_blank=True)
-    barangay = serializers.CharField(max_length=100, required=False, allow_blank=True)
-    city = serializers.CharField(max_length=100, required=False, allow_blank=True)
-    province = serializers.CharField(max_length=100, required=False, allow_blank=True)
-
-    def validate_name(self, value):
-        school = self.context["school"]
-        if selectors.school_name_taken(value, school.product, exclude_id=school.pk):
-            raise serializers.ValidationError("A school with this name already exists.")
-        return value
-
-    def validate_email(self, value):
-        return value.strip().lower()
 
     def validate(self, data):
         if not data:

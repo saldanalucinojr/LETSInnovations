@@ -107,6 +107,18 @@ def update_school(*, actor, school, data):
 
 
 @transaction.atomic
+def update_own_school(*, actor, school, data):
+    """The school admin's changes."""
+    if "enrollment_year" in data:
+        set_enrollment_year(actor=actor, school=school, year=data.pop("enrollment_year"))
+    if "registration_open" in data:
+        set_registration_open(actor=actor, school=school, is_open=data.pop("registration_open"))
+    if "teacher_registration_open" in data:
+        set_teacher_registration_open(actor=actor, school=school, is_open=data.pop("teacher_registration_open"))
+    return update_school_details(actor=actor, school=school, data=data)
+
+
+@transaction.atomic
 def update_school_details(*, actor, school, data):
     changed = [field for field, value in data.items() if getattr(school, field) != value]
     if changed:

@@ -353,10 +353,22 @@ class StudentDetailsTests(EnrollmentTestCase):
 
 class SchoolLinkTests(EnrollmentTestCase):
     def test_admin_opens_and_closes_only_their_own_school(self):
-        self.assertEqual(self.adm_a.patch("/api/v1/school/", {"registration_open": False, "name": "Hacked", "slug": "x"}, format="json").json()["registration_open"], False)
+        self.assertEqual(self.adm_a.patch("/api/v1/school/", {"registration_open": False, "plan": "Standard", "status": "Suspended", "slug": "x"}, format="json").json()["registration_open"], False)
         self.school_a.refresh_from_db(), self.school_b.refresh_from_db()
         self.assertEqual((self.school_a.registration_open, self.school_a.name, self.school_a.slug, self.school_b.registration_open), (False, "School A", "school-a", True))
         self.assertEqual(self.reg_a.patch("/api/v1/school/", {"registration_open": True}, format="json").status_code, 403)
+
+    def test_admin_edits_the_profile_of_only_their_own_school(self):
+        url = "/api/v1/school/"
+        plan = self.school_a.plan
+        r = self.adm_a.patch(url, {"name": "New Name", "tin": "123-456-789", "city": "Pasig", "id": self.school_b.pk, "plan": "Trial" if plan != "Trial" else "Standard"}, format="json")
+        self.assertEqual((r.status_code, r.json()["name"], r.json()["tin"], r.json()["city"]), (200, "New Name", "123-456-789", "Pasig"))
+        self.school_a.refresh_from_db(), self.school_b.refresh_from_db()
+        self.assertEqual((self.school_a.name, self.school_a.slug, self.school_a.plan, self.school_a.status), ("New Name", "school-a", plan, "Active"))
+        self.assertEqual((self.school_b.name, self.school_b.tin), ("School B", ""))
+        for bad in ({"name": "school b"}, {"name": ""}, {"email": "x"}, {"tin": "12"}, {"phone": "abc"}, {}):
+            self.assertEqual(self.adm_a.patch(url, bad, format="json").status_code, 400, bad)
+        self.assertEqual(self.reg_a.patch(url, {"name": "Mine"}, format="json").status_code, 403)
 
     def test_links_are_unique_and_survive_a_rename(self):
         self.assertFalse(base.make_school("Niño School").registration_open)

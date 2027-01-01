@@ -206,16 +206,10 @@ class OwnSchoolView(APIView):
 
     @extend_schema(request=OwnSchoolUpdateSerializer, responses=SchoolSerializer)
     def patch(self, request):
-        serializer = OwnSchoolUpdateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
         school = school_selectors.find_school(request.user.school_id)
-        data = serializer.validated_data
-        if "enrollment_year" in data:
-            school_services.set_enrollment_year(actor=request.user, school=school, year=data["enrollment_year"])
-        if "registration_open" in data:
-            school_services.set_registration_open(actor=request.user, school=school, is_open=data["registration_open"])
-        if "teacher_registration_open" in data:
-            school_services.set_teacher_registration_open(actor=request.user, school=school, is_open=data["teacher_registration_open"])
+        serializer = OwnSchoolUpdateSerializer(data=request.data, context={"school": school})
+        serializer.is_valid(raise_exception=True)
+        school_services.update_own_school(actor=request.user, school=school, data=dict(serializer.validated_data))
         return Response(SchoolSerializer(school).data)
 
 

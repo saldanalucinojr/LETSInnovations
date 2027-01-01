@@ -329,9 +329,9 @@
     <section class="view" id="view-settings" hidden aria-label="Settings">
       <div class="panels even">
         <section class="panel" aria-labelledby="sp-h">
-          <div class="panel-head"><h2 id="sp-h">School profile</h2></div>
+          <div class="panel-head"><h2 id="sp-h">School profile</h2><button class="btn btn-outline" type="button" id="school-edit">Edit school profile</button></div>
           <dl class="kv" id="school-profile"></dl>
-          <p class="read-note">To change the school name, contact details or plan, contact LETS Innovations.</p>
+          <p class="read-note">To change the plan, contact LETS Innovations.</p>
         </section>
         <section class="panel" aria-labelledby="sa-h">
           <div class="panel-head"><h2 id="sa-h">Accounts</h2></div>
@@ -493,6 +493,34 @@
     <div class="dlg-actions">
       <button class="btn btn-outline" type="button" data-close>Cancel</button>
       <button class="btn" type="submit" id="ac-roster-submit">Add students</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="school-edit-dialog" class="student" aria-labelledby="school-edit-title">
+  <form id="school-edit-form" novalidate>
+    <h2 id="school-edit-title">Edit school profile</h2>
+    <p class="read-note">The name, address and TIN are printed on receipts.</p>
+    <div class="st-cols">
+      <fieldset>
+        <legend>School</legend>
+        <label>School name <input name="name" required autocomplete="off" maxlength="150"></label>
+        <label>School email <input name="email" type="email" required autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254"></label>
+        <label>Telephone number <input name="phone" type="tel" autocomplete="off" maxlength="40" placeholder="(02) 8123 4567"></label>
+        <label>TIN No. <input name="tin" autocomplete="off" maxlength="20" placeholder="123-456-789-000"></label>
+      </fieldset>
+      <fieldset>
+        <legend>Address</legend>
+        <label>Street <input name="address" autocomplete="off" maxlength="255"></label>
+        <label>Barangay <input name="barangay" autocomplete="off" maxlength="100"></label>
+        <label>City or municipality <input name="city" autocomplete="off" maxlength="100"></label>
+        <label>Province <input name="province" autocomplete="off" maxlength="100"></label>
+      </fieldset>
+    </div>
+    <p class="form-error" id="school-edit-error" role="alert"></p>
+    <div class="dlg-actions">
+      <button class="btn btn-outline" type="button" data-close>Cancel</button>
+      <button class="btn" type="submit">Save changes</button>
     </div>
   </form>
 </dialog>
