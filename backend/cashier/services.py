@@ -172,14 +172,15 @@ def release_lrn(*, actor, student):
 
 
 @transaction.atomic
-def post_payment(*, actor, student, items, method, note=""):
+def post_payment(*, actor, student, items, method, note="", reference=""):
     """One receipt for one or more items. Takes the next receipt number under a row lock, so two cashiers never get the same one."""
     school = School.objects.select_for_update().get(pk=actor.school_id)
     school.last_receipt_no += 1
     school.save(update_fields=["last_receipt_no"])
     payment = Payment.objects.create(
         school=school, student=student, receipt_no=school.last_receipt_no,
-        amount=sum(Decimal(str(i["amount"])) for i in items), method=method, note=note, received_by=actor,
+        amount=sum(Decimal(str(i["amount"])) for i in items), method=method, note=note,
+        reference="" if method == Payment.Method.CASH else reference, received_by=actor,
     )
     PaymentLine.objects.bulk_create(
         [PaymentLine(payment=payment, category=i["category"], description=i.get("description", ""), amount=i["amount"]) for i in items]

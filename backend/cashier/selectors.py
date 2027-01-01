@@ -95,6 +95,11 @@ def get_payment_or_404(school_id, pk):
     return get_object_or_404(Payment.objects.filter(school_id=school_id).select_related("student", "received_by").prefetch_related("lines"), pk=pk)
 
 
+def receipt_header(school):
+    """What the top of every receipt says about the school."""
+    return {"school": school.name, "address": ", ".join(filter(None, (school.address, school.barangay, school.city, school.province))), "tin": school.tin}
+
+
 def today_summary(school_id):
     start = timezone.make_aware(datetime.combine(timezone.localdate(), time.min))
     posted = Payment.objects.filter(school_id=school_id, status=Payment.Status.POSTED, created_at__gte=start)

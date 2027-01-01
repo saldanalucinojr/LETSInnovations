@@ -164,7 +164,7 @@ class PaymentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Payment
-        fields = ["id", "receipt", "student_id", "student_name", "student_no", "items", "amount", "method", "note",
+        fields = ["id", "receipt", "student_id", "student_name", "student_no", "items", "amount", "method", "note", "reference",
                   "status", "received_by", "created_at", "void_reason"]
 
 
@@ -179,6 +179,7 @@ class PaymentWriteSerializer(serializers.Serializer):
     items = PaymentItemWriteSerializer(many=True, allow_empty=False, max_length=20)
     method = serializers.ChoiceField(choices=Payment.Method.choices, default=Payment.Method.CASH)
     note = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+    reference = serializers.CharField(max_length=60, required=False, allow_blank=True, default="")
 
     def validate_student(self, value):
         student = selectors.find_active_student(self.context["school_id"], value)

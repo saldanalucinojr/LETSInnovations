@@ -195,6 +195,19 @@ class PaymentTests(CashierTestCase):
         self.assertEqual([p["items"][0]["category"] for p in self.client.get("/api/v1/cashier/payments/?category=Textbooks").json()], ["Textbooks"])
         self.assertEqual(len(self.client.get(f"/api/v1/cashier/payments/?student={self.stu_a.pk}").json()), 2)
 
+    def test_reference_is_kept_except_for_cash(self):
+        line = [{"category": "Textbooks", "amount": "5"}]
+        for method, kept in (("GCash", "9012 345 678"), ("Cash", "")):
+            r = self.client.post("/api/v1/cashier/payments/", {"student": self.stu_a.pk, "items": line, "method": method, "reference": "9012 345 678"}, format="json")
+            self.assertEqual((r.status_code, r.json()["reference"]), (201, kept), method)
+
+    def test_summary_gives_the_receipt_header_of_own_school(self):
+        school = self.stu_a.school
+        school.address, school.city, school.tin = "1 Rizal St.", "Pasig", "123-456-789"
+        school.save()
+        body = self.client.get("/api/v1/cashier/summary/").json()
+        self.assertEqual((body["school"], body["address"], body["tin"]), (school.name, "1 Rizal St., Pasig", "123-456-789"))
+
     def test_summary_by_category(self):
         self.pay(category="Textbooks", amount="20.00")
         cats = {c["category"]: c for c in self.client.get("/api/v1/cashier/summary/").json()["today"]["by_category"]}

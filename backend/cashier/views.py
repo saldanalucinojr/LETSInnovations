@@ -38,7 +38,7 @@ class SummaryView(APIView):
     @extend_schema(responses=None)
     def get(self, request):
         sid = request.user.school_id
-        return Response({"school": request.user.school.name, "today": selectors.today_summary(sid), "month": selectors.month_summary(sid)})
+        return Response({**selectors.receipt_header(request.user.school), "today": selectors.today_summary(sid), "month": selectors.month_summary(sid)})
 
 
 # The school admin only reads the school's student and money records. Cashiers are the ones who write them.

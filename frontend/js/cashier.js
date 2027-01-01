@@ -217,7 +217,15 @@ function addItem() {
 }
 $("add-item").addEventListener("click", () => { if (addItem()) $("cat-q").focus(); });
 // Enter in the item fields adds the item. It never posts the receipt by accident.
-for (const id of ["amount", "desc", "note"]) $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (id !== "note") addItem(); } });
+for (const id of ["amount", "desc", "note", "reference"]) $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (id === "amount" || id === "desc") addItem(); } });
+
+// Cash asks who paid. GCash, Maya, bank transfer and e-wallet ask for the reference number instead.
+const methodNow = () => document.querySelector("#methods input:checked").value;
+$("methods").addEventListener("change", () => {
+  const cash = methodNow() === "Cash";
+  $("note-field").hidden = !cash;
+  $("ref-field").hidden = cash;
+});
 
 function renderPicked() {
   $("stu-picked").hidden = !picked;
@@ -266,10 +274,10 @@ $("pay-form").addEventListener("submit", async (e) => {
   $("pay-submit").disabled = true;
   try {
     const payment = await api("POST", "/cashier/payments/", {
-      student: picked.id, method: document.querySelector("#methods input:checked").value, note: $("note").value.trim(),
+      student: picked.id, method: methodNow(), ...(methodNow() === "Cash" ? { note: $("note").value.trim() } : { reference: $("reference").value.trim() }),
       items: items.map((i) => ({ category: i.category, description: i.description, amount: fromCents(i.cents) })),
     });
-    picked = null; category = ""; items = []; $("amount").value = ""; $("desc").value = ""; $("note").value = "";
+    picked = null; category = ""; items = []; $("amount").value = ""; $("desc").value = ""; $("note").value = ""; $("reference").value = "";
     await loadAll();
     render();
     showLast(payment);
@@ -284,13 +292,12 @@ $("pay-form").addEventListener("submit", async (e) => {
 /* ---------- receipts ---------- */
 function buildSlip(p) {
   const row = ([k, v], cls = "") => el("div", { class: cls }, el("dt", {}, k), el("dd", {}, v));
-  const tail = [["Received by", p.received_by || "-"], ...(p.note ? [["Paid by", p.note]] : []), ["Mode of payment", p.method]];
-  const rule = () => el("hr", { class: "receipt-rule" });
+  const tail = [["Received by", p.received_by || "-"], ...(p.note ? [["Paid by", p.note]] : []), ["Mode of payment", p.method], ...(p.reference ? [["Reference no.", p.reference]] : [])];
+  const rule = () => el("hr", { class: "receipt-rule" }), { school, address, tin } = data.summary;
   return el("div", { class: "receipt thermal" },
-    el("p", { class: "receipt-school" }, data.summary.school),
-    el("p", { class: "receipt-sub" }, "Payment acknowledgment"),
-    el("p", { class: "receipt-sub receipt-fine" }, "Not a BIR invoice. Not valid for claim of input tax."),
-    el("h2", {}, `LRN ${p.receipt}`),
+    el("p", { class: "receipt-school" }, school),
+    ...[address, tin && `TIN No. ${tin}`].filter(Boolean).map((t) => el("p", { class: "receipt-sub" }, t)),
+    el("h2", {}, `Receipt No. ${p.receipt}`),
     ...(p.status === "Voided" ? [el("p", { class: "receipt-status" }, `Voided: ${p.void_reason}`)] : []),
     rule(),
     el("dl", {}, ...[["Date", when(p.created_at)], ["Student", p.student_name], ["LRN", p.student_no]].map((r) => row(r))),
@@ -300,7 +307,8 @@ function buildSlip(p) {
     el("p", { class: "receipt-total" }, el("span", {}, "TOTAL"), el("span", {}, fmt(p.amount))),
     rule(),
     el("dl", {}, ...tail.map((r) => row(r))),
-    el("p", { class: "receipt-foot" }, "Thank you.", el("br"), "Please keep this receipt."));
+    el("p", { class: "receipt-foot" }, "Thank you.", el("br"), "Please keep this receipt."),
+    el("p", { class: "receipt-sub receipt-fine" }, "Payment acknowledgment. Not a BIR invoice. Not valid for claim of input tax."));
 }
 const printSlip = (p) => printNode(buildSlip(p));
 let shown = null;
@@ -326,7 +334,7 @@ $("last-done").addEventListener("click", () => { $("last").hidden = true; lastPo
 /* ---------- payments list ---------- */
 function renderPayments() {
   const q = $("pf-q").value.trim().toLowerCase(), cat = $("pf-cat").value, st = $("pf-status").value;
-  const rows = data.payments.filter((p) => (!q || `${p.receipt} ${p.student_name} ${p.student_no} ${summary(p)}`.toLowerCase().includes(q)) && (!cat || p.items.some((i) => i.category === cat)) && (!st || p.status === st));
+  const rows = data.payments.filter((p) => (!q || `${p.receipt} ${p.student_name} ${p.student_no} ${p.reference} ${summary(p)}`.toLowerCase().includes(q)) && (!cat || p.items.some((i) => i.category === cat)) && (!st || p.status === st));
   $("pay-rows").replaceChildren(...rows.map((p) => el("tr", {},
     el("td", { "data-label": "Receipt" }, p.receipt),
     el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `LRN ${p.student_no}`)),
@@ -428,7 +436,7 @@ $("student-form").addEventListener("submit", async (e) => {
 /* ---------- receipts, daily report, profile, soon ---------- */
 function renderReceipts() {
   const q = $("rc-q").value.trim().toLowerCase(), st = $("rc-status").value;
-  const rows = data.payments.filter((p) => (!q || `${p.receipt} ${p.student_name} ${p.student_no}`.toLowerCase().includes(q)) && (!st || p.status === st));
+  const rows = data.payments.filter((p) => (!q || `${p.receipt} ${p.student_name} ${p.student_no} ${p.reference}`.toLowerCase().includes(q)) && (!st || p.status === st));
   $("rc-rows").replaceChildren(...rows.map((p) => el("tr", {},
     el("td", { "data-label": "Receipt" }, p.receipt),
     el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `LRN ${p.student_no}`)),
