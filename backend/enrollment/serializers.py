@@ -13,7 +13,6 @@ from . import selectors
 from .models import DOCUMENTS, NO_LRN_GRADES, SHARED_FIELDS, STRAND_GRADES, Application, EnrollmentInfo, StudentDetails, kinds_for
 
 
-NEW_KINDS = [c for c in EnrollmentInfo.Kind.choices if c[0] != EnrollmentInfo.Kind.OLD]
 LRN = r"^[0-9]{12}$"
 LRN_HELP = "The LRN has 12 digits. It is on the report card."
 
@@ -63,7 +62,7 @@ class _Documents(serializers.Serializer):
 
 
 class ApplicationFields(InfoFields):
-    kind = serializers.ChoiceField(choices=NEW_KINDS, error_messages={"invalid_choice": "Old students log in first, then register from their own dashboard."})
+    kind = serializers.ChoiceField(choices=EnrollmentInfo.Kind.choices)
     last_name = serializers.CharField(max_length=70)
     first_name = serializers.CharField(max_length=70)
     middle_name = serializers.CharField(max_length=70, required=False, allow_blank=True)
@@ -142,11 +141,9 @@ class ReturningSubmitSerializer(serializers.Serializer):
 class ApplicationUpdateSerializer(_Documents, ApplicationFields):
     """Staff corrections before the decision."""
 
-    kind = serializers.ChoiceField(choices=EnrollmentInfo.Kind.choices)
-
     def validate_kind(self, value):
-        if (value == EnrollmentInfo.Kind.OLD) != bool(self.instance.student_id):
-            raise serializers.ValidationError("Only a student who registered from their own dashboard is an old student.")
+        if self.instance.student_id and value != EnrollmentInfo.Kind.OLD:
+            raise serializers.ValidationError("A student who registered from their own dashboard is an old student.")
         return value
 
 
@@ -165,7 +162,7 @@ class ApplicationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Application
-        fields = ["id", "current_grade", "transaction_no", "status", "reason", "decided_by", "decided_at", "created_at", "name", "first_name", "middle_name", "last_name", "grade",
+        fields = ["id", "student", "current_grade", "transaction_no", "status", "reason", "decided_by", "decided_at", "created_at", "name", "first_name", "middle_name", "last_name", "grade",
                   "contact_number", "guardian_name", "guardian_phone", "username", "has_password", *SHARED_FIELDS]
 
 

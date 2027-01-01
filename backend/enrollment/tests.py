@@ -461,16 +461,34 @@ class OldStudentTests(EnrollmentTestCase):
         self.assertNotIn("private note", str(last))
         self.assertEqual(self.register().status_code, 201)
 
-    def test_only_a_signed_in_student_can_register_as_old(self):
-        self.assertEqual(self.send(kind="Old student").json().keys(), {"kind"})
-        self.assertEqual(self.adm_a.post(APPS, form(kind="Old student"), format="json").status_code, 400)
+    def test_the_form_takes_an_old_student_of_any_grade_as_a_new_record(self):
+        for lrn, grade in (("4" * 12, "Grade 7"), ("5" * 12, "Grade 9")):
+            a = self.apply(kind="Old student", grade=grade, lrn=lrn, previous_school="")
+            self.assertEqual((a.kind, a.student_id), ("Old student", None))
+            self.assertIsNone(self.reg_a.get(f"{APPS}{a.pk}/").json()["student"])
+            r = self.reg_a.post(f"{APPS}{a.pk}/approve/", {}, format="json")
+            self.assertEqual((r.status_code, r.json()["login"]), (201, lrn), r.content)
+            self.assertEqual(StudentDetails.objects.get(student_id=r.json()["id"]).kind, "Old student")
+        self.assertEqual(self.adm_a.post(APPS, form(kind="Old student", lrn="6" * 12), format="json").status_code, 201)  # a walk-in
+
+    def test_the_form_never_changes_a_student_already_on_record(self):
+        password = self.old.user.password
+        a = self.apply(kind="Old student", grade="Grade 4", guardian_name="Someone Else")  # the LRN of self.old
+        self.assertIsNone(a.student_id)
+        self.assertEqual(len(self.reg_a.get(f"{APPS}{a.pk}/").json()["duplicates"]), 1)  # staff are told
+        self.assertEqual(self.reg_a.post(f"{APPS}{a.pk}/approve/", {}, format="json").status_code, 400)
+        self.old.refresh_from_db()
+        self.old.user.refresh_from_db()
+        self.assertEqual((self.old.grade, self.old.guardian_name, self.old.user.password), ("Grade 3", "Rosa Reyes", password))
+
+    def test_only_a_signed_in_student_is_matched_to_their_record(self):
         self.assertEqual(APIClient().get(self.url).status_code, 401)
         for c in (self.adm_a, self.reg_a):
             self.assertEqual((c.get(self.url).status_code, self.register(c).status_code), (403, 403))
         new, _ = self.apply(lrn="8" * 12), self.register()
         old = Application.objects.exclude(student=None).get()
-        for a, kind in ((new, "Old student"), (old, "Transferee")):
-            self.assertEqual(self.reg_a.patch(f"{APPS}{a.pk}/", {"kind": kind}, format="json").status_code, 400)
+        for a, kind, answer in ((new, "Old student", 200), (new, "Transferee", 200), (old, "Transferee", 400)):
+            self.assertEqual(self.reg_a.patch(f"{APPS}{a.pk}/", {"kind": kind}, format="json").status_code, answer)
 
     def test_closed_registration_and_other_schools(self):
         self.register()

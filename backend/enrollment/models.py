@@ -16,7 +16,7 @@ class EnrollmentInfo(models.Model):
     class Kind(models.TextChoices):
         NEW = "New student"
         TRANSFEREE = "Transferee"
-        OLD = "Old student"  # already on record; only the student can choose it, signed in
+        OLD = "Old student"  # studied here before. Only one who registers signed in is matched to their record: see Application.student
 
     class Sex(models.TextChoices):
         MALE = "Male"
@@ -72,7 +72,7 @@ class Application(EnrollmentInfo, ChosenLogin):
         REJECTED = "Rejected"
 
     school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="applications")
-    # Set when an old student registers for a higher grade level. Approval then updates this record and adds no new one.
+    # Set when an old student registers signed in, for a higher grade level. Approval then updates this record and adds no new one.
     student = models.ForeignKey("cashier.Student", null=True, blank=True, on_delete=models.CASCADE, related_name="applications")
     transaction_no = models.CharField(max_length=6, editable=False)  # six random digits the family quotes to the school
     name = models.CharField(max_length=150)

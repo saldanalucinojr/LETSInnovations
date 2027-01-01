@@ -5,7 +5,7 @@ import { api, ApiError } from "./api.js";
 import { withIcon } from "./charts.js";
 import { TOO_SHORT } from "./credentials.js";
 import { lockDialog } from "./dialogs.js";
-import { buildFields, documentBoxes, OLD } from "./enroll-fields.js";
+import { buildFields, documentBoxes } from "./enroll-fields.js";
 import { addPasswordEye, addRetype, NO_MATCH } from "./password-eye.js";
 import { el, plural } from "./portal-kit.js";
 import { setSection } from "./sections.js";
@@ -78,8 +78,8 @@ export function makeApplications({ say, sections = null, onApproved = () => {}, 
   }
   async function approve() {
     await run(async () => {
-      if (open.kind !== OLD && password.value.length < 8 && (password.value || !open.has_password)) { password.focus(); throw new ApiError(400, { detail: TOO_SHORT }); }
-      if (open.kind !== OLD && password.value !== passwordAgain.value) { passwordAgain.focus(); throw new ApiError(400, { detail: NO_MATCH }); }
+      if (!open.student && password.value.length < 8 && (password.value || !open.has_password)) { password.focus(); throw new ApiError(400, { detail: TOO_SHORT }); }
+      if (!open.student && password.value !== passwordAgain.value) { passwordAgain.focus(); throw new ApiError(400, { detail: NO_MATCH }); }
       await save();
       const made = await api("POST", `/applications/${open.id}/approve/`, { ...(sections && { section: section.value ? Number(section.value) : null }), ...(password.value && { password: password.value }) });
       await Promise.all([reload(), onApproved()]).catch(() => {}); // the student exists now, whatever a refresh does
@@ -94,7 +94,7 @@ export function makeApplications({ say, sections = null, onApproved = () => {}, 
     title.textContent = open.name;
     notes.replaceChildren(...open.duplicates.map((d) => el("p", { class: "notice" }, `Possible duplicate: ${d}`)));
     if (open.active_elsewhere) notes.append(el("p", { class: "notice" }, "This LRN is still active at another school. You can approve this student after that school sets them to Inactive. If the LRN is wrong, correct it below."));
-    const old = open.kind === OLD, { kind } = fields.inputs;
+    const old = !!open.student, { kind } = fields.inputs;
     if (old) notes.prepend(el("p", { class: "notice" }, `Old student, now in ${open.current_grade || "no grade"}. When you approve, they move to ${open.grade} and keep the same log in.`));
     kind.disabled = old;
     fields.set(open);

@@ -5,11 +5,11 @@ import { el } from "./portal-kit.js";
 import { today } from "./time.js";
 
 const PHONE = { type: "tel", max: 40, autocomplete: "off" };
-export const OLD = "Old student"; // already on record: registers signed in, from the student dashboard
+const OLD = "Old student"; // studied here before. One who has a log in registers from the student dashboard instead
 // core: true = stored on the student record itself, not with the registration details.
 export const GROUPS = [
   ["Student", [
-    { name: "kind", label: "Registering as", options: ["New student", "Transferee", OLD], required: true, hint: "New student: K-1, K-2, Grade 1, Grade 7 or Grade 11. Transferee: any other grade level." },
+    { name: "kind", label: "Registering as", options: ["New student", "Transferee", OLD], required: true, hint: "New student: K-1, K-2, Grade 1, Grade 7 or Grade 11. Transferee: any other grade level. Old student: already studies at this school." },
     { name: "last_name", label: "Last name", max: 70, required: true, core: true },
     { name: "first_name", label: "First name", max: 70, required: true, core: true },
     { name: "middle_name", label: "Middle name", max: 70, core: true },
@@ -71,15 +71,17 @@ export function buildFields(prefix, { onRecord = false, login = false } = {}) {
     if (f.type === "password") addPasswordEye(input);
     return label;
   };
+  const kindHint = GROUPS[0][1][0].hint;
   const groups = (login ? [...GROUPS, LOGIN] : GROUPS).map(([title, fields]) => el("fieldset", { class: "ef-group" }, el("legend", {}, title), el("div", { class: "ef-grid" }, ...fields.map(make))));
-  let returning = false; // an old student's own registration: they stay an old student whatever the grade level
-  // Registering: only the choices that fit the grade level stay in the list, and a single one is chosen. A student on record: all three.
+  let returning = false; // sent by an old student who was signed in: they stay an old student whatever the grade level
+  // Registering: only the choices that fit the grade level stay in the list, and the first is chosen unless they picked Old student. A student on record: all three.
   const syncKind = (grade, changed) => {
-    const fresh = !grade ? ["New student", "Transferee"] : [NEW_STUDENT_GRADES.includes(grade) ? "New student" : "Transferee"];
+    const fresh = [...(!grade ? ["New student", "Transferee"] : [NEW_STUDENT_GRADES.includes(grade) ? "New student" : "Transferee"]), OLD];
     const allowed = returning ? [OLD] : onRecord ? ["New student", "Transferee", OLD] : fresh;
     for (const o of inputs.kind.options) if (o.value) o.hidden = o.disabled = !allowed.includes(o.value);
-    if (allowed.length === 1) inputs.kind.value = allowed[0];
-    else if (!allowed.includes(inputs.kind.value)) inputs.kind.value = onRecord && changed ? OLD : ""; // nothing chosen yet, or it no longer fits
+    if (!allowed.includes(inputs.kind.value)) inputs.kind.value = onRecord ? (changed ? OLD : "") : returning || grade ? allowed[0] : ""; // nothing chosen yet, or it no longer fits
+    const hint = labels.kind.querySelector(".hint");
+    if (hint) hint.textContent = inputs.kind.value === OLD && !returning ? "Already studies at this school. If the student has a log in here, log in and register from the student page instead." : kindHint;
   };
   const sync = (grade = inputs.grade?.value, changed = false) => {
     syncKind(grade, changed);
@@ -97,7 +99,7 @@ export function buildFields(prefix, { onRecord = false, login = false } = {}) {
   return {
     groups, inputs, sync,
     set(data, grade) {
-      returning = !onRecord && data?.kind === OLD;
+      returning = !onRecord && !!data?.student;
       for (const o of inputs.kind.options) o.disabled = false; // a disabled choice cannot be set
       for (const [k, i] of Object.entries(inputs)) i.value = data?.[k] ?? "";
       sync(grade);
