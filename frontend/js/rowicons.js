@@ -60,10 +60,9 @@ const RULES = [
 function paint(button) {
   const words = button.textContent.trim().replace(/\s+/g, " ");
   const rule = !button.closest(LEAVE) && RULES.find(([fits]) => fits.test(words));
-  const save = rule?.[1] === "disk", keep = rule && (save || button.matches(".btn-big") || button.closest(WORDS));
+  const keep = rule && (rule[1] === "disk" || button.matches(".btn-big") || button.closest(WORDS));
   button.classList.toggle("ico", Boolean(rule) && !keep);
   button.classList.toggle("ico-words", Boolean(keep));
-  button.classList.toggle("save-btn", Boolean(save));
   if (!rule) return;
   button.dataset.tone = rule[2];
   button.style.setProperty("--draw", iconUrl(button.dataset.draw ?? rule[1]));
