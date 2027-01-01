@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 from accounts import roles
 
 from . import selectors, services
-from .serializers import FileSerializer, LibrarySerializer, UploadSerializer
+from .serializers import FileSerializer, LibrarySerializer, MoveSerializer, UploadSerializer
 
 
 class IsSchoolStaff(BasePermission):
@@ -38,8 +38,10 @@ class FilesView(APIView):
     @extend_schema(responses=LibrarySerializer)
     def get(self, request):
         school_id = request.user.school_id
+        allowed = selectors.open_folders(request.user)
         return Response({
-            "files": FileSerializer(selectors.files_of(school_id), many=True, context=_context(request.user)).data,
+            "folders": [{"name": name, "open": name in allowed} for name in selectors.Folder.values], "year_started": selectors.year_started(school_id),
+            "files": FileSerializer(selectors.files_for(request.user), many=True, context=_context(request.user)).data,
             "used_bytes": selectors.used_bytes(school_id), "max_bytes": services.MAX_SCHOOL_BYTES, "max_file_bytes": services.MAX_FILE_BYTES,
         })
 
@@ -57,9 +59,17 @@ class FilesView(APIView):
 class FileView(APIView):
     permission_classes = [IsSchoolStaff]
 
+    @extend_schema(request=MoveSerializer, responses=FileSerializer)
+    def patch(self, request, pk):
+        file = get_object_or_404(selectors.files_for(request.user), pk=pk)
+        serializer = MoveSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        file = services.move_file(actor=request.user, file=file, category=serializer.validated_data["category"])
+        return Response(FileSerializer(file, context=_context(request.user)).data)
+
     @extend_schema(request=None, responses={204: None})
     def delete(self, request, pk):
-        services.remove_file(actor=request.user, file=get_object_or_404(selectors.files_of(request.user.school_id), pk=pk))
+        services.remove_file(actor=request.user, file=get_object_or_404(selectors.files_for(request.user), pk=pk))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -68,7 +78,7 @@ class FileDownloadView(APIView):
 
     @extend_schema(responses=OpenApiTypes.BINARY)
     def get(self, request, pk):
-        file = get_object_or_404(selectors.files_of(request.user.school_id), pk=pk)
+        file = get_object_or_404(selectors.files_for(request.user), pk=pk)
         # Always saved, never shown in the site, whatever the file claims to be.
         response = HttpResponse(bytes(file.data), content_type="application/octet-stream")
         response["Content-Disposition"] = content_disposition_header(True, file.name)

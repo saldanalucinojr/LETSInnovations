@@ -39,6 +39,8 @@ const RULES = [
   [/^change logo/i, "camera", "edit"],
   [/^change grade/i, "up", "edit"],
   [/^(change|switch)/i, "swap", "edit"],
+  [/^move/i, "folder", "edit"],
+  [/^filter/i, "filter", "go"],
   [/^(edit|enter grades)/i, "edit", "edit"],
   [/^hide /i, "fold", "plain"],
   [/^show /i, "unfold", "go"],

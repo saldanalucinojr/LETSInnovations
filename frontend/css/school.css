@@ -274,11 +274,40 @@ html[data-theme="dark"] .tt-bar input[type="date"] { background: var(--card); co
 .ft { width: 34px; height: 34px; flex: none; }
 
 /* File Management */
-.fl-upload { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: .75rem; align-items: end; margin-top: .9rem; }
-.fl-upload input[type="file"] { width: 100%; }
+.fl { display: grid; gap: 1.1rem; }
+.fl .toolbar { margin: 0; }
+.fl > .btn-big { width: 100%; min-height: 54px; font-size: 1.1rem; }
+.fl-bar.toolbar { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.fl-filters.toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; }
+.fl-filters[hidden], .fl-folders[hidden] { display: none; }
+.fl-folders { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.fl-folder { display: grid; gap: .3rem; justify-items: start; min-width: 0; padding: 1rem 1.1rem; border: 1.5px solid var(--line); border-radius: 14px; background: none; color: var(--ink); font: inherit; text-align: left; }
+button.fl-folder { cursor: pointer; transition: border-color .15s, background .15s; }
+button.fl-folder:hover { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 9%, transparent); }
+.fl-folder svg, .fl-mark { color: var(--tone); }
+.fl-folder strong { font-size: 1.1rem; font-weight: 600; overflow-wrap: anywhere; }
+.fl-folder span, .fl-what span { color: var(--ink-soft); font-size: .92rem; }
+.fl-folder.is-locked { border-style: dashed; }
+.fl-folder.is-locked :is(svg, strong) { color: var(--ink-soft); }
+.fl-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.fl-head h2:focus { outline: none; }
+.fl-head .panel-note { margin-left: auto; }
+.fl-list { list-style: none; margin: 0; padding: 0; }
+.fl-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: .4rem .9rem; align-items: center; padding: .7rem 0; border-top: 1px solid var(--line); }
+.fl-list li:first-child { border-top: 0; }
+.fl-mark { display: grid; }
+.fl-what { display: grid; gap: .05rem; }
+.fl-what strong { font-weight: 600; overflow-wrap: anywhere; }
+.fl-type { padding: .15rem .6rem; border-radius: 999px; background: color-mix(in srgb, var(--ink) 10%, transparent); font-size: .8rem; font-weight: 600; }
+.fl-none { margin: 0; color: var(--ink-soft); }
+.fl-foot { display: grid; gap: .1rem; }
+.fl-foot p { margin: 0; }
 meter[aria-labelledby="fl-space"] { width: 100%; }
-.fl-name { overflow-wrap: anywhere; }
-@media (max-width: 760px) { .fl-upload { grid-template-columns: 1fr; } }
+@media (max-width: 760px) {
+  .fl-filters.toolbar { grid-template-columns: 1fr; }
+  .fl-list li { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .fl-list .row-actions { grid-column: 2 / -1; justify-content: flex-start; }
+}
 
 /* the school's logo, beside its name */
 .school-logo input { position: absolute; width: 1px; height: 1px; opacity: 0; }

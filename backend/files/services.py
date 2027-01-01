@@ -44,8 +44,14 @@ def _check(name, data):
             raise ValidationError({"file": "Files with macros are not allowed."})
 
 
+def _check_folder(actor, category):
+    if category not in selectors.open_folders(actor):
+        raise PermissionDenied(f"You cannot open the {category} folder, so you cannot put a file in it.")
+
+
 @transaction.atomic
 def upload_file(*, actor, upload, category):
+    _check_folder(actor, category)
     name = upload.name.replace("\\", "/").rsplit("/", 1)[-1].strip()
     if len(name) > 150:
         raise ValidationError({"file": "The file name is too long. Use 150 characters or fewer."})
@@ -63,13 +69,25 @@ def upload_file(*, actor, upload, category):
                                      name=name, category=category, size=len(data), data=data)
 
 
-def can_remove(actor, file):
+def can_change(actor, file):
     return file.uploader_id == actor.pk or actor.groups.filter(name=roles.SCHOOL_ADMIN).exists()
 
 
 @transaction.atomic
+def move_file(*, actor, file, category):
+    if not can_change(actor, file):
+        raise PermissionDenied("You can move only the files you uploaded.")
+    _check_folder(actor, category)
+    if file.category != category:
+        file.category = category
+        file.save(update_fields=["category"])
+        record_event(actor, f"Moved the file {file.name} to {category}", school=actor.school)
+    return file
+
+
+@transaction.atomic
 def remove_file(*, actor, file):
-    if not can_remove(actor, file):
+    if not can_change(actor, file):
         raise PermissionDenied("You can remove only the files you uploaded.")
     record_event(actor, f"Removed the file {file.name}", school=actor.school)
     file.delete()

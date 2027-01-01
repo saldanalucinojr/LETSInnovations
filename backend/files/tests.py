@@ -29,7 +29,7 @@ class FileTests(CashierTestCase):
         client.credentials(HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value)
         return client
 
-    def upload(self, client, name="memo.pdf", data=PDF, category="Memos"):
+    def upload(self, client, name="memo.pdf", data=PDF, category="Academic"):
         return client.post(URL, {"file": SimpleUploadedFile(name, data), "category": category}, format="multipart")
 
     def test_staff_share_files_and_download_them(self):
@@ -37,7 +37,7 @@ class FileTests(CashierTestCase):
         r = self.upload(registrar)
         self.assertEqual(r.status_code, 201, r.content)
         listed = teacher.get(URL).json()
-        self.assertEqual([(f["name"], f["mine"], f["removable"]) for f in listed["files"]], [("memo.pdf", False, False)])
+        self.assertEqual([(f["name"], f["mine"], f["changeable"]) for f in listed["files"]], [("memo.pdf", False, False)])
         self.assertEqual(listed["used_bytes"], len(PDF))
         got = teacher.get(f"{URL}{r.json()['id']}/download/")
         self.assertEqual((got.status_code, got.content), (200, PDF))
@@ -51,6 +51,41 @@ class FileTests(CashierTestCase):
         self.assertEqual(registrar.delete(f"{URL}{first}/").status_code, 204)
         self.assertEqual(self.client_for("sa@a.example", "School admin").delete(f"{URL}{second}/").status_code, 204)
         self.assertFalse(SchoolFile.objects.exists())
+
+    def test_each_role_opens_only_its_folders(self):
+        admin = self.client_for("sa@a.example", "School admin")
+        folders = ["Academic", "Student Records", "HR", "Accounting"]
+        ids = {f: self.upload(admin, category=f).json()["id"] for f in folders}
+        for role, allowed in {"School admin": folders, "Registrar": folders[:3], "Cashier": ["Academic", "HR", "Accounting"], "Teacher": folders[:1]}.items():
+            client = self.client_for(f"x{role[:2]}@a.example".lower(), role)
+            seen = client.get(URL).json()
+            self.assertEqual({f["name"] for f in seen["folders"] if f["open"]}, set(allowed), role)
+            self.assertEqual({f["category"] for f in seen["files"]}, set(allowed), role)
+            for folder in folders:
+                can = folder in allowed
+                self.assertEqual(client.get(f"{URL}{ids[folder]}/download/").status_code, 200 if can else 404, (role, folder))
+                self.assertEqual(self.upload(client, category=folder).status_code, 201 if can else 403, (role, folder))
+                if not can:
+                    self.assertEqual(client.delete(f"{URL}{ids[folder]}/").status_code, 404)
+                    self.assertEqual(client.patch(f"{URL}{ids[folder]}/", {"category": "Academic"}, format="json").status_code, 404)
+
+    def test_the_uploader_or_the_admin_moves_a_file_to_a_folder_they_can_open(self):
+        registrar, cashier = self.client_for("r@a.example", "Registrar"), self.client_for("c@a.example", "Cashier")
+        url = f"{URL}{self.upload(registrar).json()['id']}/"
+        move = lambda client, folder: client.patch(url, {"category": folder}, format="json").status_code
+        self.assertEqual((move(cashier, "HR"), move(registrar, "Accounting"), move(registrar, "Secret")), (403, 403, 400))
+        self.assertEqual(move(registrar, "Student Records"), 200)
+        self.assertEqual(cashier.get(URL).json()["files"], [])
+        self.assertEqual(move(self.client_for("sa@a.example", "School admin"), "Accounting"), 200)
+        self.assertEqual((move(registrar, "Academic"), registrar.delete(url).status_code), (404, 404))  # their own file, now in a folder they cannot open
+        self.assertEqual(move(self.client_for("sa@b.example", "School admin", self.school_b), "HR"), 404)
+
+    def test_files_from_before_the_folders_are_in_academic(self):
+        teacher = self.client_for("t@a.example", "Teacher")
+        url = f"{URL}{self.upload(teacher).json()['id']}/"
+        SchoolFile.objects.update(category="Reports")
+        self.assertEqual([f["category"] for f in teacher.get(URL).json()["files"]], ["Academic"])
+        self.assertEqual(teacher.get(f"{url}download/").status_code, 200)
 
     def test_another_school_sees_and_touches_nothing(self):
         pk = self.upload(self.client_for("r@a.example", "Registrar")).json()["id"]

@@ -9,10 +9,13 @@ class SchoolFile(models.Model):
     Uploader name and role are kept so the row still reads right if the account is removed."""
 
     class Category(models.TextChoices):
-        FORMS = "Forms"
-        MEMOS = "Memos"
-        REPORTS = "Reports"
-        OTHERS = "Others"
+        """The four folders. Who can open each one: selectors.FOLDER_ROLES."""
+        ACADEMIC = "Academic"
+        STUDENT_RECORDS = "Student Records"
+        HR = "HR"
+        ACCOUNTING = "Accounting"
+
+    OLD_CATEGORIES = ("Forms", "Memos", "Reports", "Others")  # before the folders. Every staff member saw these, so they count as Academic
 
     school = models.ForeignKey(School, on_delete=models.CASCADE, related_name="+")
     uploader = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
