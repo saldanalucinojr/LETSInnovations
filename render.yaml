@@ -17,6 +17,6 @@ services:
       - key: CACHE_URL
         value: dbcache://django_cache
       - key: NUM_PROXIES
-        value: "1"
+        value: "2" # Cloudflare, then Render's own proxy
       - key: TIME_ZONE
         value: Asia/Manila

@@ -45,6 +45,14 @@ def free_login(name):
     return login
 
 
+def login_for(school, name):
+    """name as it is saved. A demo school's log ins get their own ending, so a visitor never takes the name of a real person."""
+    ending = f".demo-{school.pk}"
+    if not school.is_demo or ending in name:
+        return name
+    return free_login(re.sub(r"[^a-z0-9._-]", "", name.lower().split("@")[0])[:24] + ending)
+
+
 def signup_taken(email):
     return SignupRequest.objects.filter(email__iexact=email.strip()).exists()
 

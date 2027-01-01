@@ -1,4 +1,29 @@
-from rest_framework.throttling import SimpleRateThrottle
+from django.core.cache import cache
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import SAFE_METHODS
+from rest_framework.throttling import BaseThrottle, SimpleRateThrottle
+
+DEMO_CHANGES = 500
+
+
+class DemoChangesThrottle(BaseThrottle):
+    """A demo school takes this many changes in its life, so a script cannot fill the database real schools use. Reading stays open."""
+
+    def allow_request(self, request, view):
+        school = getattr(request.user, "school", None)
+        if request.method in SAFE_METHODS or school is None or not school.is_demo:
+            return True
+        # A list, such as an upload of students, costs as much as it holds. File uploads are not read here: their view checks the size first.
+        lists = [v for v in request.data.values() if isinstance(v, list)] if "json" in request.content_type and isinstance(request.data, dict) else []
+        cost = max(1, sum(map(len, lists)))
+        key = f"demo_changes_{school.pk}"
+        used = cache.get(key, 0)
+        if used + cost > DEMO_CHANGES:
+            raise PermissionDenied(
+                f"A demo school takes up to {DEMO_CHANGES} changes, and this one has {DEMO_CHANGES - used} left. You can still look around, or register to get your own account.")
+        # shortcut: two requests at the same moment may count as one, use an atomic counter if the limit must be exact
+        cache.set(key, used + cost, 2 * 24 * 60 * 60)
+        return True
 
 
 class LoginNameThrottle(SimpleRateThrottle):

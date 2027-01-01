@@ -745,7 +745,7 @@ function paintDemo(note) {
     } catch (err) { toast(err.status === 429 ? "Too many switches. Try again in an hour." : problem(err)); }
   };
   note.hidden = false;
-  note.replaceChildren(el("p", {}, "This is a demo school with made-up records. It is deleted after 24 hours."),
+  note.replaceChildren(el("p", {}, `This is a demo school with made-up records. It is deleted after 24 hours. Usernames you add here end in .demo-${me.school}.`),
     el("div", { class: "note-actions" }, button(`Switch to ${other.label}`, change, "btn btn-outline"), el("a", { class: "btn btn-coral", href: "index.html#register-accounting" }, "Get yours now!")));
 }
 function paintPlan() {

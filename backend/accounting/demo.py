@@ -4,9 +4,9 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import Group
-from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, OperationalError, transaction
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -23,7 +23,13 @@ from .models import Customer, Expense, Receipt
 
 DEMO_HOURS = 24
 MAX_DEMOS = 100  # the oldest go first, so strangers cannot fill the database
+SAFE_HOURS = 1  # a visitor keeps their demo at least this long
+ERASED_AT_ONCE = 5  # so nobody waits long for theirs to open
 ROLES = {"admin": roles.ACCOUNTING_ADMIN, "finance": roles.FINANCE_OFFICER}
+
+
+class DemosFull(Exception):
+    pass
 
 
 def _fresh():
@@ -43,24 +49,38 @@ def school_of(raw_refresh):
 
 
 def purge():
+    """Makes room for one more demo. Returns how many were erased."""
     # shortcut: runs only when someone starts a demo, so the last ones stay until then; add a scheduled job if that matters
-    stale = School.objects.filter(is_demo=True).exclude(pk__in=_fresh().order_by("-created_at").values("pk")[: MAX_DEMOS - 1])
-    for school in stale.select_for_update(skip_locked=True):
+    now, demos = timezone.now(), School.objects.filter(is_demo=True)
+    expired = demos.filter(created_at__lt=now - timedelta(hours=DEMO_HOURS)).count()
+    extra = demos.count() - (MAX_DEMOS - 1)
+    old = demos.filter(created_at__lt=now - timedelta(hours=SAFE_HOURS)).order_by("created_at")
+    tried, erased = [], 0
+    for _ in range(min(max(expired, extra, 0), ERASED_AT_ONCE)):
         try:
-            backup.erase(school)
-        except ValidationError:  # named on another school's records: cannot happen to a demo, and must not stop new ones
-            pass
+            with transaction.atomic():  # one each: a demo that is in use right now must not stop the visitor who is waiting
+                # skip_locked: visitors who arrive together each take a different one
+                school = old.exclude(pk__in=tried).select_for_update(skip_locked=True).first()
+                if school is None:
+                    break
+                tried.append(school.pk)
+                backup.erase(school)
+            erased += 1
+        except (ValidationError, IntegrityError, OperationalError):
+            pass  # a later start tries it again
+    return erased
 
 
-@transaction.atomic
 def start(role, school=None):
-    """The user the visitor is logged in as, in their own demo school."""
+    """The user the visitor is logged in as, in their own demo school. Raises DemosFull."""
     if school is None:
-        purge()
+        if not purge() and School.objects.filter(is_demo=True).count() >= MAX_DEMOS:
+            raise DemosFull
         school = _make_school()
     return User.objects.select_related("school").get(school=school, groups__name=ROLES[role])
 
 
+@transaction.atomic
 def _make_school():
     token = secrets.token_hex(3)
     school = School.objects.create(

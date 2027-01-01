@@ -1,17 +1,20 @@
 from datetime import timedelta
 from importlib import import_module
+from unittest.mock import patch
 
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth.models import Group
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import connection
+from django.db import IntegrityError, connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient, APITestCase
 
 from accounting.models import Customer, Invoice, Receipt, Supply
+from accounts import roles, selectors as account_selectors, services as account_services
 from accounts.models import AuditEvent, User
 from accounts.tests import make_user, sign_in_as
 from schools import services as school_services
@@ -879,6 +882,53 @@ class DemoTests(AccountingTestCase):
         self.assertEqual({s["name"] for s in client.get("/api/v1/schools/").data}, {"Corner Shop", "Far Shop"})
         self.assertFalse([u for u in client.get("/api/v1/users/").data if u["email"].startswith("demo-")])
         self.assertFalse([e for e in client.get("/api/v1/activity/").data if "Demo Academy" in e["text"]])
+
+    def age(self, hours):
+        School.objects.filter(is_demo=True).update(created_at=timezone.now() - timedelta(hours=hours))
+
+    def test_a_demo_stops_taking_changes_but_can_still_be_read(self):
+        client = APIClient()
+        self.start(client)
+        add = lambda n: client.post(API + "suppliers/", {"name": f"Supplier {n}"}, format="json")
+        with patch("accounts.throttles.DEMO_CHANGES", 3):
+            too_many = client.post(API + "customers/import/", {"students": [{}] * 4}, format="json")
+            self.assertEqual((too_many.status_code, "has 3 left" in too_many.data["detail"]), (403, True))  # a list costs as much as it holds
+            self.assertEqual([add(n).status_code for n in range(4)], [201, 201, 201, 403])
+            self.assertEqual(client.get(API + "customers/").status_code, 200)
+            self.assertEqual(self.start(client, "finance").status_code, 200)
+            self.assertEqual(client.post(API + "suppliers/", {"name": "More"}, format="json").status_code, 403)  # the other role shares the count
+            self.assertEqual([self.mine.post(API + "suppliers/", {"name": f"Real {n}"}, format="json").status_code for n in range(5)], [201] * 5)
+
+    def test_a_log_in_made_in_a_demo_never_takes_a_real_name(self):
+        client = APIClient()
+        school = self.start(client).data["school"]
+        add = lambda first: client.post(API + "customers/", {"kind": "Customer", "last_name": "Cruz", "first_name": first, "username": "Owner@RealSchool.example", "password": "Str0ng!pass"}, format="json")
+        self.assertEqual([add("Ana").status_code, add("Ben").status_code], [201, 201])
+        made = User.objects.filter(school=school, groups__name=roles.PAYER).order_by("id")
+        self.assertEqual([u.email for u in made], [f"owner.demo-{school}", f"owner.demo-{school}-2"])
+        self.assertFalse(account_selectors.email_taken("owner@realschool.example"))
+        account_services.update_school_user(actor=None, user=made[0], data={"email": made[0].email})  # saved again unchanged
+        account_services.update_school_user(actor=None, user=made[1], data={"email": "maria"})
+        self.assertEqual([u.email for u in made.all()], [f"owner.demo-{school}", f"maria.demo-{school}"])
+
+    def test_a_demo_is_safe_for_its_first_hour(self):
+        with patch("accounting.demo.MAX_DEMOS", 2):
+            self.assertEqual([self.start(APIClient()).status_code for _ in range(3)], [200, 200, 409])
+            self.assertEqual(School.objects.filter(is_demo=True).count(), 2)
+            self.age(2)
+            self.assertEqual(self.start(APIClient()).status_code, 200)
+            self.assertEqual(School.objects.filter(is_demo=True).count(), 2)
+
+    def test_a_demo_that_cannot_be_erased_does_not_stop_new_ones(self):
+        self.start(APIClient())
+        self.age(25)
+        for error in (ValidationError("named elsewhere"), IntegrityError("in use")):
+            with patch("accounting.demo.backup.erase", side_effect=error):
+                self.assertEqual(self.start(APIClient()).status_code, 200)
+
+    def test_ten_demos_an_hour_from_one_address(self):
+        codes = [self.start(APIClient()).status_code for _ in range(11)]
+        self.assertEqual(codes, [200] * 10 + [429])
 
     def test_only_the_two_demo_roles(self):
         self.assertEqual(self.start(APIClient(), "payer").status_code, 400)

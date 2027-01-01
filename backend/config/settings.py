@@ -71,6 +71,7 @@ DATABASE_EXPIRES_ON = env("DATABASE_EXPIRES_ON", default="2027-01-25")
 DATABASE_EXPIRES_ON = date.fromisoformat(DATABASE_EXPIRES_ON) if DATABASE_EXPIRES_ON else None
 # Log in throttles are counted here. Serverless hosts need a shared cache: CACHE_URL=dbcache://django_cache
 CACHES = {"default": env.cache("CACHE_URL", default="locmemcache://")}
+CACHES["default"].setdefault("OPTIONS", {})["MAX_ENTRIES"] = 10_000  # the default of 300 would drop counts while many addresses try at once
 AUTH_USER_MODEL = "accounts.User"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -125,9 +126,10 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
-    "DEFAULT_THROTTLE_RATES": {"login": "10/min", "login_ip": "300/min", "password": "10/min", "signup": "5/hour", "demo": "30/hour", "chat": "120/min", "enroll": "120/hour"},
+    "DEFAULT_THROTTLE_CLASSES": ["accounts.throttles.DemoChangesThrottle"],
+    "DEFAULT_THROTTLE_RATES": {"login": "10/min", "login_ip": "300/min", "password": "10/min", "signup": "5/hour", "demo": "10/hour", "chat": "120/min", "enroll": "120/hour"},
     # How many proxies sit in front of Django. 0 trusts only the connecting address; X-Forwarded-For is then ignored,
-    # so a caller cannot dodge the throttles by inventing it. Set 1 behind Render, Railway or a single load balancer.
+    # so a caller cannot dodge the throttles by inventing it. Set 2 on Render (Cloudflare, then Render's own proxy), 1 behind a single load balancer.
     "NUM_PROXIES": env.int("NUM_PROXIES", default=0),
 }
 

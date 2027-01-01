@@ -41,7 +41,7 @@ document.querySelectorAll("[data-demo]").forEach((b) => b.addEventListener("clic
     location.href = "accounting.html";
   } catch (err) {
     hideLoader();
-    say.textContent = err.status === 429 ? "Too many demos from here. Try again in an hour." : "The demo did not open. Try again.";
+    say.textContent = err.status === 429 ? "Too many demos from here. Try again in an hour." : err.status === 409 ? err.message : "The demo did not open. Try again.";
   }
 }));
 document.querySelectorAll("[data-open-login]").forEach((b) => b.addEventListener("click", (e) => { e.preventDefault(); setProduct(b.dataset.product ?? "SIS"); showForm(b.dataset.openLogin || "login"); dialog.showModal(); }));

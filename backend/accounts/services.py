@@ -16,7 +16,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from insights.models import DailyCount
 from insights.services import count
 
-from . import roles
+from . import roles, selectors
 from .models import AuditEvent, EmployeeDetails, SignupRequest, User
 
 
@@ -142,7 +142,7 @@ def create_school_user(*, actor, name, email, school, role, password=None, **det
     They must replace it at their first log in. Returns (user, temporary_password): the only time it is visible."""
     temporary = password or _temporary_password(role, details.get("last_name") or name)
     user = User.objects.create_user(
-        email=email, password=temporary, name=name, school=school, status=User.Status.INVITED, must_change_password=True, **details
+        email=selectors.login_for(school, email), password=temporary, name=name, school=school, status=User.Status.INVITED, must_change_password=True, **details
     )
     _set_role(user, role)
     record_event(actor, f"{name} was added to {school.name} as {role}", school)
@@ -264,7 +264,7 @@ def update_school_user(*, actor, user, data):
         if key in data:
             setattr(user, key, data[key])
     if "email" in data:
-        user.email = data["email"].strip().lower()
+        user.email = selectors.login_for(user.school, data["email"].strip().lower())
     if "school" in data:
         user.school = data["school"]
     if "status" in data:

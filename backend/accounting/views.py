@@ -479,13 +479,16 @@ class DemoView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "demo"
 
-    @extend_schema(request=DemoSerializer, responses={200: MeSerializer, 429: None})
+    @extend_schema(request=DemoSerializer, responses={200: MeSerializer, 409: None, 429: None})
     def post(self, request):
         serializer = DemoSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         old = request.COOKIES.get(settings.AUTH_COOKIE_REFRESH)
         school = demo.school_of(old)
-        user = demo.start(serializer.validated_data["role"], school)
+        try:
+            user = demo.start(serializer.validated_data["role"], school)
+        except demo.DemosFull:
+            return Response({"detail": "Every demo school is in use. Try again in an hour."}, status=409)
         if school:
             account_services.revoke_refresh_token(old)
         access, refresh = account_services.issue_tokens(user)
