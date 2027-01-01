@@ -158,8 +158,9 @@ function gradesView() {
   const status = el("p", { class: "panel-note", role: "status" });
   const dirty = new Map();
   let current = null, shown = pick.value;
-  const save = el("button", { class: "btn btn-sm", type: "button", disabled: true }, icon("check"), el("span", {}, "Save grades"));
-  function refreshSave() { save.disabled = !dirty.size; save.lastChild.textContent = dirty.size ? `Save grades (${dirty.size})` : "Save grades"; }
+  const save = el("button", { class: "btn", type: "button", disabled: true }, "Save grades");
+  const saveRow = el("div", { class: "save-row", hidden: true }, status, save);
+  function refreshSave() { save.disabled = !dirty.size; save.textContent = dirty.size ? `Save grades (${dirty.size})` : "Save grades"; }
   save.addEventListener("click", async () => {
     save.disabled = true;
     let saved = 0, failed = 0;
@@ -178,7 +179,7 @@ function gradesView() {
   async function load() {
     status.textContent = "";
     let data;
-    try { data = await api("GET", `/portal/teacher/grades/?class=${pick.value}`); } catch (e) { box.replaceChildren(el("p", { class: "demo-note" }, e.message)); return; }
+    try { data = await api("GET", `/portal/teacher/grades/?class=${pick.value}`); } catch (e) { saveRow.hidden = true; box.replaceChildren(el("p", { class: "demo-note" }, e.message)); return; }
     dirty.clear(); refreshSave();
     const rows = [...data.students].sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: "base" })).map((st) => {
       const avg = el("td", { class: "num", "data-label": "Average" }, average(st.grades));
@@ -197,7 +198,7 @@ function gradesView() {
       });
       return el("tr", {}, el("td", {}, el("span", { class: "u-name" }, st.name), el("span", { class: "u-email" }, st.student_no)), ...cells, avg);
     });
-    current = data;
+    current = data; saveRow.hidden = !rows.length;
     box.replaceChildren(rows.length
       ? el("div", { class: "table-wrap" }, el("table", { class: "single grades" }, el("caption", { class: "sr" }, `${data.subject_name} grades, ${data.section_name}`),
           el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "Student"), ...QUARTERS.map((qr) => el("th", { scope: "col" }, `Quarter ${qr}`)), el("th", { scope: "col", class: "num" }, "Average"))), el("tbody", {}, ...rows)))
@@ -208,7 +209,7 @@ function gradesView() {
     shown = pick.value; load();
   });
   load();
-  return [el("div", { class: "tt-bar" }, el("label", {}, "Select your class:", pick), save, status), box,
+  return [el("div", { class: "tt-bar" }, el("label", {}, "Select your class:", pick)), box, saveRow,
     el("p", { class: "read-note" }, "Enter a score from 0 to 100, then press Save grades. Nothing saves until you do. Clear the box to remove a grade. You can grade only the subjects the school assigned to you.")];
 }
 

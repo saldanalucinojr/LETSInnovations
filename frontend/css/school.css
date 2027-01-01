@@ -168,6 +168,10 @@ button.period:hover { box-shadow: 0 0 0 2px var(--navy) inset; }
 .no-section { color: var(--bad); font-weight: 500; }
 
 .grade-in.changed { background: color-mix(in srgb, #e2b93b 28%, transparent); outline: 2px solid #e2b93b; }
+.save-row { position: sticky; bottom: 0; z-index: 1; display: grid; justify-items: center; gap: .4rem; padding: .8rem; border-radius: 12px; background: var(--white); }
+.save-row[hidden] { display: none; }
+.save-row p { margin: 0; }
+.save-row p:empty { display: none; }
 .tt-bar .btn { display: inline-flex; align-items: center; gap: .4rem; align-self: flex-end; }
 @media (hover: hover) { .tt-bar .btn.ico { margin-bottom: 8px; } } /* level with the box beside it */
 

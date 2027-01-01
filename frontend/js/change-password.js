@@ -1,6 +1,7 @@
 import { api, ApiError } from "./api.js";
 import "./guard.js";
 import "./password-eye.js";
+import "./rowicons.js";
 import { homeFor } from "./home.js";
 
 const $ = (id) => document.getElementById(id);

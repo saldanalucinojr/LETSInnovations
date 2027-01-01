@@ -1,10 +1,10 @@
 // Every button of the signed-in pages is drawn as a coloured icon. Its words stay in the page, so a screen reader still reads them,
 // code may still change them, and they are the tooltip. On a touch screen, which has no tooltip, they show under the icon.
-// Buttons at the foot of a dialog keep their words beside the icon: there they say what is about to happen.
+// Save keeps its words everywhere. Buttons at the foot of a dialog keep their words beside the icon: there they say what is about to happen.
 import { iconUrl } from "./charts.js";
 
 const BUTTONS = ".btn, .row-actions .link, .head-actions .link, .trail .link, .acc-waiting .link";
-const WORDS = ".dlg-actions, .note-actions, .an-form, .last-actions, .reg-form, .pw-line, .school-form"; // the words stay here, and on .btn-big
+const WORDS = ".dlg-actions, .note-actions, .an-form, .last-actions, .reg-form, .pw-line"; // the words stay here, and on .btn-big
 const LEAVE = ".child-tabs, .dl-types, .rail"; // names and file types, which have their own look
 
 // [words, drawing, colour]: the first that fits. Words with no line here keep their plain button.
@@ -32,7 +32,8 @@ const RULES = [
   [/^new invoice/i, "receipt", "add"],
   [/^(take a? ?payment|take payment|record|post|pay$|collect)/i, "cash", "add"],
   [/^(add|new)\b/i, "plus", "add"],
-  [/^(approve|save|check|done|yes|open registration|finish)/i, "check", "add"],
+  [/^save/i, "disk", "add"],
+  [/^(approve|check|done|yes|open registration|finish)/i, "check", "add"],
   [/^(reactivate|make active)/i, "play", "add"],
   [/^(restore|reopen|bring back|try again|look for new)/i, "history", "go"],
   [/^change logo/i, "camera", "edit"],
@@ -59,9 +60,10 @@ const RULES = [
 function paint(button) {
   const words = button.textContent.trim().replace(/\s+/g, " ");
   const rule = !button.closest(LEAVE) && RULES.find(([fits]) => fits.test(words));
-  const keep = rule && (button.matches(".btn-big") || button.closest(WORDS));
+  const save = rule?.[1] === "disk", keep = rule && (save || button.matches(".btn-big") || button.closest(WORDS));
   button.classList.toggle("ico", Boolean(rule) && !keep);
   button.classList.toggle("ico-words", Boolean(keep));
+  button.classList.toggle("save-btn", Boolean(save));
   if (!rule) return;
   button.dataset.tone = rule[2];
   button.style.setProperty("--draw", iconUrl(button.dataset.draw ?? rule[1]));
