@@ -150,7 +150,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
     draw();
     return true;
   }
-  const addButton = el("button", { type: "button", class: "btn btn-outline", onclick: () => { if (addItem()) what.input.focus(); } }, "Add to receipt");
+  const addButton = el("button", { type: "button", class: "btn btn-big", onclick: () => { if (addItem()) what.input.focus(); } }, "Add to receipt");
   const detailsField = el("div", { class: "field" }, el("label", { for: "till-details" }, "Details (optional)"), details);
   const piecesField = el("div", { class: "field", hidden: true }, el("label", { for: "till-pieces" }, "Quantity"), pieces, piecesHint);
   // Enter adds the item. It never posts the receipt by accident.

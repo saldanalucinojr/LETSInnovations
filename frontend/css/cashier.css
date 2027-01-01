@@ -82,8 +82,7 @@ td.void-amt { text-decoration: line-through; color: var(--ink-soft); }
 
 /* several items on one receipt */
 .add-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: .8rem; align-items: start; }
-.add-row .btn { grid-column: 1 / -1; min-height: 48px; background: var(--white); }
-.add-row .btn:hover { background: var(--blue); }
+.add-row .btn { grid-column: 1 / -1; }
 .items { background: #fffdf2; border: 1px dashed #c9b65a; border-radius: 10px; padding: .25rem .9rem .6rem; }
 .items-empty { margin: 0; padding: .9rem 0 .3rem; color: var(--ink-soft); }
 .items.has-items .items-empty { display: none; }
