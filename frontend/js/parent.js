@@ -107,7 +107,6 @@ async function show() {
 
 export async function startParent(user) {
   me = user;
-  $("school-tag").textContent = "Parent Portal";
   $("signout").prepend(icon("logout", 22));
   refreshBell = startBell({ word: null, notices: [SCHOOL], every: 60000 }); // there are many parents, so it looks less often
   kids = await api("GET", "/portal/children/");

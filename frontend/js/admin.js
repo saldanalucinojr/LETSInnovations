@@ -7,7 +7,7 @@ import { homeFor } from "./home.js";
 import { lockDialog } from "./dialogs.js";
 import { resetPasswordDialog, showCredentials, TOO_SHORT } from "./credentials.js";
 import { startBell } from "./notifications.js";
-import { bars, icon, pie, statCards, withIcon } from "./charts.js";
+import { bars, icon, shares, statCards, withIcon } from "./charts.js";
 import { renderAnnouncements, startAnnouncements } from "./admin-announcements.js";
 import { databaseWarnings, renderReports, startReports } from "./admin-reports.js";
 import { strength } from "./strength.js";
@@ -134,7 +134,7 @@ function renderDashboard() {
   $("pending-note").hidden = !state.requests.length;
   $("pending-text").textContent = `${plural(state.requests.length, "client")} applied and waiting for approval.`;
   bars($("chart-main"), sc.map((s) => ({ label: s.name, value: usersOf(s.id).length })), (n) => plural(n, "user"));
-  pie($("chart-side"), ["Trial", "Standard"].map((p) => ({ label: p, value: sc.filter((s) => s.plan === p).length })));
+  shares($("chart-side"), ["Trial", "Standard"].map((p) => ({ label: p, value: sc.filter((s) => s.plan === p).length })), (n) => plural(n, "client"));
   $("activity").replaceChildren(...state.log.slice(0, 6).map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, ago(e.t)))));
 }
 

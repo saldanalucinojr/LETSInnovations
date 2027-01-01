@@ -8,7 +8,7 @@ import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
 import { resetPasswordDialog, TOO_SHORT } from "./credentials.js";
 import "./password-eye.js";
-import { area, bars, icon, statCards } from "./charts.js";
+import { area, icon, shares, statCards } from "./charts.js";
 import { makeAcademics } from "./academics.js";
 import { setSection } from "./sections.js";
 import { childPicker } from "./kids.js";
@@ -180,8 +180,8 @@ function renderDashboard() {
       caption: Number(month.last_total) > 0 ? `${money(Math.abs(diff))} ${diff >= 0 ? "more" : "less"} than last month` : "Nothing collected last month" },
   ]);
   $("year-note").textContent = String(month.year_label);
-  area($("chart-year"), MONTHS, month.year.map(Number), money);
-  bars($("chart-cat"), month.by_category.filter((c) => Number(c.total) > 0).map((c) => ({ label: c.category, value: Number(c.total) })), money);
+  area($("chart-year"), MONTHS, month.year.map(Number), money, { height: 480 });
+  shares($("chart-cat"), month.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), money, { fold: true });
   $("latest").replaceChildren(...(state.latest.length ? state.latest.map(paymentRow) : [el("li", {}, "No payments yet. They appear here when a school cashier posts one.")]));
   $("activity").replaceChildren(...state.log.slice(0, 6).map((e) => el("li", {}, el("span", {}, e.text), el("time", {}, ago(e.t)))));
 }
@@ -319,7 +319,7 @@ function renderFinance() {
     { icon: "clock", tone: 2, label: "Collected last month", value: money(month.last_total), caption: "For comparison" },
     { icon: "ban", tone: 1, label: "Voided this month", value: String(month.voided), caption: "Receipts cancelled by a school cashier" },
   ]);
-  bars($("fin-cats"), month.by_category.filter((c) => Number(c.total) > 0).map((c) => ({ label: c.category, value: Number(c.total) })), money);
+  shares($("fin-cats"), month.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), money);
   $("fin-note").textContent = "A mistake is never deleted. A school cashier voids the receipt, and the reason stays on file.";
   renderPayments();
 }

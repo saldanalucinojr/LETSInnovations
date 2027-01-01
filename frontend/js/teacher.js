@@ -1,6 +1,7 @@
 // Teacher dashboard. The API gives a teacher the school's students without money or log in details.
 import { api } from "./api.js";
-import { bars, icon, statCards } from "./charts.js";
+import { icon, rings, statCards } from "./charts.js";
+import { byLevel } from "./grades.js";
 import { DAYS, keepFresh, span, weekGrid } from "./timetable.js";
 import { inOrder } from "./names.js";
 import { staffChat } from "./chat.js";
@@ -46,11 +47,6 @@ function renderNav() {
 }
 
 const initial = (s) => inOrder(s.name).split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-const byGrade = () => {
-  const map = new Map();
-  for (const s of students.filter((x) => x.status === "Active")) map.set(s.grade || "No grade", (map.get(s.grade || "No grade") ?? 0) + 1);
-  return [...map].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }));
-};
 
 const chat = staffChat({ home: "dashboard", onRead: () => refreshBell() });
 const files = makeFiles({ say: (m) => announce(m) });
@@ -58,14 +54,14 @@ const files = makeFiles({ say: (m) => announce(m) });
 function dashboard() {
   queueMicrotask(chat.start); // after the box is on the page
   const active = students.filter((s) => s.status === "Active");
-  const grades = byGrade();
+  const levels = byLevel(students), grades = levels.reduce((n, l) => n + l.rows.length, 0);
   const stats = el("dl", { class: "stats" });
   statCards(stats, [
     { icon: "users", tone: 2, label: "Active students", value: String(active.length), caption: `${students.length - active.length} inactive` },
-    { icon: "cap", tone: 1, label: "Grade levels", value: String(grades.length), caption: grades.length ? "Among active students" : "No students yet" },
+    { icon: "cap", tone: 1, label: "Grade levels", value: String(grades), caption: grades ? "Among active students" : "No students yet" },
   ]);
   const chart = el("div");
-  bars(chart, grades.map(([label, value]) => ({ label, value })), (n) => plural(n, "student"));
+  rings(chart, levels, (n) => plural(n, "student"));
   const latest = [...students].sort((a, b) => b.id - a.id).slice(0, 5);
   const list = el("ul", { class: "mini-list" }, ...(latest.length
     ? latest.map((s) => el("li", {}, el("span", {}, s.name, el("small", {}, s.grade || "No grade")), el("span", { class: "amt" }, s.student_no)))
@@ -250,7 +246,6 @@ async function show() {
 
 export async function startTeacher(user) {
   me = user;
-  $("school-tag").textContent = "Teacher Portal";
   $("signout").prepend(icon("logout", 22));
   addEventListener("hashchange", show);
   keepFresh(() => current === "schedule", show);

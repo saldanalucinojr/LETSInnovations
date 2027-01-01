@@ -1,8 +1,8 @@
 // Registrar dashboard. Registrars keep student profiles; the API never gives them payment details.
 import { api, ApiError } from "./api.js";
 import { lockDialog } from "./dialogs.js";
-import { GRADES } from "./grades.js";
-import { bars, icon, statCards } from "./charts.js";
+import { byLevel, GRADES } from "./grades.js";
+import { icon, rings, statCards } from "./charts.js";
 import { $, el, plural, drawNav, soonCard, setHead, kv, announce, passwordLink, presence } from "./portal-kit.js";
 import { LETS, noticesPage, SCHOOL } from "./notices.js";
 import { startBell } from "./notifications.js";
@@ -42,17 +42,16 @@ const registration = registrationLink({ say: (m) => announce(m) });
 function dashboard() {
   queueMicrotask(chat.start); // after the box is on the page
   const active = students.filter((s) => s.status === "Active");
-  const map = new Map();
-  for (const s of active) map.set(gradeOf(s), (map.get(gradeOf(s)) ?? 0) + 1);
+  const levels = byLevel(students);
   const stats = el("dl", { class: "stats" });
   statCards(stats, [
     { icon: "users", tone: 2, label: "Active students", value: String(active.length), caption: "On the school's records" },
     { icon: "ban", tone: 4, label: "Inactive", value: String(students.length - active.length), caption: "Left or not enrolled now" },
-    { icon: "cap", tone: 1, label: "Grade levels", value: String(map.size), caption: "Among active students" },
+    { icon: "cap", tone: 1, label: "Grade levels", value: String(levels.reduce((n, l) => n + l.rows.length, 0)), caption: "Among active students" },
     { icon: "clipboard", tone: 3, label: "Missing details", value: String(students.filter((s) => !s.grade || !s.guardian_name).length), caption: "No grade or guardian on file" },
   ]);
   const chart = el("div");
-  bars(chart, [...map].sort((a, b) => byNumber(a[0], b[0])).map(([label, value]) => ({ label, value })), (n) => plural(n, "student"));
+  rings(chart, levels, (n) => plural(n, "student"));
   const latest = [...students].sort((a, b) => b.id - a.id).slice(0, 5);
   return [stats, el("div", { class: "panels even" },
     el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, "Students by grade")), chart),
@@ -231,7 +230,6 @@ async function show() {
 
 export async function startRegistrar(user) {
   me = user;
-  $("school-tag").textContent = "Registrar Portal";
   $("signout").prepend(icon("logout", 22));
   $("add-parent").addEventListener("click", openParentDialog);
   addEventListener("hashchange", show);

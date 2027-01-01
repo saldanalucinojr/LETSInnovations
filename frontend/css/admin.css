@@ -31,7 +31,6 @@ button, input, select { font: inherit; color: inherit; }
 .rail-top { padding: 1.5rem 1.25rem 1rem; }
 .brand { display: flex; align-items: center; gap: .6rem; font-size: 1.3rem; font-weight: 500; }
 .brand svg { width: 30px; height: 30px; }
-.super-tag { display: inline-block; margin: .9rem 0 0; padding: .15rem .7rem; border: 1px solid var(--gold); color: var(--gold); border-radius: 999px; font-size: .88rem; font-weight: 500; }
 .rail-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .rail-toggle { display: none; }
 .rail nav { flex: 1; overflow-y: auto; padding: .5rem .75rem; }
@@ -139,7 +138,6 @@ dialog p { margin: 0; }
   .shell { grid-template-columns: minmax(0, 1fr); align-content: start; }
   .rail { position: sticky; z-index: 20; height: auto; max-height: 100svh; }
   .rail-top { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .7rem 1rem; }
-  .super-tag { margin: 0 0 0 auto; }
   .rail-toggle {
     display: inline-flex; align-items: center; min-height: 40px; padding: .3rem 1rem; background: rgba(255, 255, 255, .1);
     color: #eef1ff; border: 1px solid rgba(255, 255, 255, .35); border-radius: 999px; cursor: pointer; font-weight: 500;
@@ -153,7 +151,6 @@ dialog p { margin: 0; }
   .stats div:nth-child(3) { border-left: 0; }
   .stats div:nth-child(n+3) { border-top: 1px solid var(--line); }
 }
-@media (max-width: 420px) { .super-tag { display: none; } .rail-toggle { margin-left: auto; } }
 /* phone: table rows become stacked blocks */
 @media (max-width: 760px) {
   .toolbar { grid-template-columns: 1fr 1fr; }

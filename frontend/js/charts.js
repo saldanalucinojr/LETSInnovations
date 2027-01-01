@@ -96,36 +96,6 @@ export function statCards(container, cards) {
   }));
 }
 
-export const COLORS = ["#1f8a7d", "#a9e6dc", "#35c0b2", "#7fd3c8", "#e3b04b"];
-
-/** Pie with a legend. parts: [{label, value}] */
-export function pie(container, parts, format = (v) => String(v)) {
-  const total = parts.reduce((n, p) => n + p.value, 0);
-  const wrap = h("div", "pie-wrap");
-  if (!total) { wrap.append(h("p", "chart-empty", "Nothing to show yet.")); container.replaceChildren(wrap); return; }
-  const s = svg("svg", { viewBox: "-1 -1 2 2", class: "pie", role: "img", "aria-label": parts.map((p) => `${p.label} ${format(p.value)}`).join(", ") });
-  let angle = -Math.PI / 2;
-  const live = parts.filter((p) => p.value > 0);
-  live.forEach((p, i) => {
-    const part = (p.value / total) * Math.PI * 2;
-    const color = COLORS[parts.indexOf(p) % COLORS.length];
-    if (live.length === 1) s.append(svg("circle", { r: 1, fill: color }));
-    else {
-      const [x1, y1, x2, y2] = [Math.cos(angle), Math.sin(angle), Math.cos(angle + part), Math.sin(angle + part)];
-      s.append(svg("path", { d: `M0 0L${x1} ${y1}A1 1 0 ${part > Math.PI ? 1 : 0} 1 ${x2} ${y2}Z`, fill: color, stroke: "#f6f7f6", "stroke-width": "0.025" }));
-    }
-    angle += part;
-  });
-  const legend = h("ul", "legend", ...parts.map((p, i) => {
-    const li = h("li", "");
-    li.append(h("span", "dot"), `${p.label} ${Math.round((p.value / total) * 100)}%`);
-    li.firstChild.style.background = COLORS[i % COLORS.length];
-    return li;
-  }));
-  wrap.append(s, legend);
-  container.replaceChildren(wrap);
-}
-
 /** Horizontal bars. rows: [{label, value, current}] */
 export function bars(container, rows, format = (v) => String(v)) {
   const max = Math.max(1, ...rows.map((r) => r.value));
@@ -135,15 +105,48 @@ export function bars(container, rows, format = (v) => String(v)) {
   }))] : [h("p", "chart-empty", "Nothing to show yet.")]));
 }
 
+let ids = 0; // one page can hold many charts, and each needs its own gradients
+
+/** One ring per group with its share of the total, then a bar per row in the color of its group. groups: [{key, label, rows: [{label, value}]}]. */
+export function rings(container, groups, format = (v) => String(v), { sums = true, list = "ring-bars" } = {}) {
+  const all = groups.flatMap((g) => g.rows.map((r) => r.value)), total = all.reduce((n, v) => n + v, 0), max = Math.max(...all);
+  if (!total) { container.replaceChildren(h("p", "chart-empty", "Nothing to show yet.")); return; }
+  const ring = (g) => {
+    const sum = g.rows.reduce((n, r) => n + r.value, 0), share = (sum / total) * 100, end = Math.min(share, 50) * Math.PI / 50, id = `ring-${++ids}`;
+    return h("li", `lv-${g.key}`,
+      h("div", "ring", svg("svg", { viewBox: "0 0 100 100", "aria-hidden": "true" },
+        svg("linearGradient", { id, class: "grad", gradientUnits: "userSpaceOnUse", x1: 94, y1: 50, x2: 50 + 44 * Math.cos(end), y2: 50 + 44 * Math.sin(end) }, svg("stop"), svg("stop", { offset: 1 })),
+        svg("circle", { class: "ring-track", cx: 50, cy: 50, r: 44 }),
+        svg("circle", { class: "ring-fill", cx: 50, cy: 50, r: 44, pathLength: 100, "stroke-dasharray": `${share} 100`, stroke: `url(#${id})` })),
+      h("strong", "", `${Math.round(share)}%`)), h("span", "", g.label), sums ? h("small", "", format(sum)) : "");
+  };
+  container.replaceChildren(h("div", "ring-box", h("ul", "rings", ...groups.map(ring))), h("ul", `bars ${list}`, ...groups.flatMap((g) => g.rows.map((r) => {
+    const fill = h("span", "bar-fill"), track = h("span", "bar-track", fill);
+    fill.style.width = `${(r.value / max) * 100}%`; track.setAttribute("aria-hidden", "true");
+    return h("li", `lv-${g.key}`, h("span", "bar-label", r.label), track, h("span", "bar-value", format(r.value)));
+  }))));
+}
+
+/** Shares of one total, the largest first. Past four, the rings show the top three and "Others"; every row keeps its bar, unless fold makes the others one bar too. */
+export function shares(container, rows, format, { fold = false } = {}) {
+  const live = rows.filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
+  const top = live.length > 4 ? 3 : 4, rest = live.slice(top);
+  const groups = live.slice(0, top).map((r, i) => ({ key: ["junior", "elem", "senior", "kinder"][i], label: r.label, rows: [r] }));
+  if (rest.length) groups.push({ key: "other", label: "Others", rows: fold ? [{ label: "Others", value: rest.reduce((n, r) => n + r.value, 0) }] : rest });
+  rings(container, groups, format, { sums: false, list: "share-bars" });
+}
+
 /** Area line chart with hover tooltip. */
-export function area(container, labels, values, format = (v) => String(v)) {
-  const W = 640, H = 260, L = 46, R = 12, T = 18, B = 30;
+export function area(container, labels, values, format = (v) => String(v), { height: H = 260 } = {}) {
+  const W = 640, L = 46, R = 12, T = 18, B = 30;
   const max = Math.max(1, ...values);
   const nice = (() => { const p = 10 ** Math.floor(Math.log10(max)); return Math.ceil(max / p) * p; })();
   const x = (i) => L + (i * (W - L - R)) / (values.length - 1);
   const y = (v) => T + (1 - v / nice) * (H - T - B);
-  const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "area", role: "img", "aria-label": labels.map((l, i) => `${l} ${format(values[i])}`).join(", ") });
-  const defs = svg("defs", {}, svg("linearGradient", { id: "area-fill", x1: 0, y1: 0, x2: 0, y2: 1 }, svg("stop", { offset: "0", "stop-color": "#1f8a7d", "stop-opacity": ".28" }), svg("stop", { offset: "1", "stop-color": "#1f8a7d", "stop-opacity": "0" })));
+  const id = `area-${++ids}`;
+  const s = svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "area lv-junior", role: "img", "aria-label": labels.map((l, i) => `${l} ${format(values[i])}`).join(", ") });
+  const defs = svg("defs", {}, svg("linearGradient", { id: `${id}-fill`, class: "grad", x1: 0, y1: 0, x2: 0, y2: 1 }, svg("stop", { "stop-opacity": ".34" }), svg("stop", { offset: 1, "stop-opacity": 0 })),
+    svg("linearGradient", { id, class: "grad", gradientUnits: "userSpaceOnUse", x1: L, x2: W - R, y1: 0, y2: 0 }, svg("stop"), svg("stop", { offset: 1 })));
   s.append(defs);
   for (let i = 0; i <= 4; i++) {
     const v = (nice / 4) * i, yy = y(v);
@@ -152,9 +155,9 @@ export function area(container, labels, values, format = (v) => String(v)) {
   }
   labels.forEach((l, i) => { const t = svg("text", { x: x(i), y: H - 8, "text-anchor": "middle", class: "ax" }); t.textContent = l; s.append(t); });
   const pts = values.map((v, i) => `${x(i)},${y(v)}`);
-  s.append(svg("path", { d: `M${x(0)},${y(0)} L${pts.join(" L")} L${x(values.length - 1)},${y(0)}Z`, fill: "url(#area-fill)" }));
-  s.append(svg("polyline", { points: pts.join(" "), fill: "none", stroke: "#1f8a7d", "stroke-width": "2", "stroke-linejoin": "round" }));
-  const dot = svg("circle", { r: 5, fill: "#1f8a7d", stroke: "#fff", "stroke-width": 2, visibility: "hidden" });
+  s.append(svg("path", { d: `M${x(0)},${y(0)} L${pts.join(" L")} L${x(values.length - 1)},${y(0)}Z`, fill: `url(#${id}-fill)` }));
+  s.append(svg("polyline", { points: pts.join(" "), fill: "none", stroke: `url(#${id})`, "stroke-width": 3, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  const dot = svg("circle", { class: "area-dot", r: 5, stroke: "#fff", "stroke-width": 2, visibility: "hidden" });
   s.append(dot);
   const tip = h("div", "tip"); tip.hidden = true;
   const box = h("div", "area-box", s, tip);

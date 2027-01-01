@@ -46,7 +46,6 @@ html[data-theme="dark"] .chip input:checked + span { color: #0c1b18; }
 html[data-theme="dark"] .bar-track { background: #26332f; }
 html[data-theme="dark"] .area line { stroke: var(--line); }
 html[data-theme="dark"] .area circle { stroke: var(--card); }
-html[data-theme="dark"] .pie path { stroke: var(--card); }
 
 /* cashier slip: same yellow-paper idea, dimmed */
 html[data-theme="dark"] .slip { background: #2a2918; border-color: #514b27; box-shadow: 0 1px 0 #514b27, 8px 8px 0 -2px #3a2230; }

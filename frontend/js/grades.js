@@ -1,6 +1,17 @@
 // The grade levels a student can be placed in.
 export const GRADES = ["K-1", "K-2", ...Array.from({ length: 12 }, (_, i) => `Grade ${i + 1}`)];
 
+const LEVELS = [["kinder", "Kindergarten", 0, 2], ["elem", "Elementary", 2, 8], ["junior", "Junior high", 8, 12], ["senior", "Senior high", 12, 14]];
+
+/** Active students counted by grade and grouped by school level, for the rings() chart. */
+export function byLevel(students) {
+  const count = new Map();
+  for (const s of students) if (s.status === "Active") count.set(s.grade || "No grade", (count.get(s.grade || "No grade") ?? 0) + 1);
+  const rows = (grades) => grades.filter((g) => count.has(g)).map((g) => ({ label: g, value: count.get(g) }));
+  return [...LEVELS.map(([key, label, from, to]) => ({ key, label, rows: rows(GRADES.slice(from, to)) })),
+    { key: "other", label: "Not in a grade level", rows: rows([...count.keys()].filter((g) => !GRADES.includes(g))) }].filter((l) => l.rows.length);
+}
+
 /** Fill a <select> with the grade list (once), and keep an older free-text grade selectable when editing. */
 export function setGrade(select, value = "") {
   if (!select.options.length) {

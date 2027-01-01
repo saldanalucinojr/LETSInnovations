@@ -1,7 +1,7 @@
 // The school admin's Reports section: grade results, money collected and student data, each as a Word, Excel or PDF file.
 import { ZONE, today } from "./time.js";
 import { api, ApiError } from "./api.js";
-import { bars, statCards } from "./charts.js";
+import { shares, statCards } from "./charts.js";
 import { downloadDocx, downloadPdf, downloadXlsx } from "./export.js";
 import { el } from "./portal-kit.js";
 
@@ -94,8 +94,8 @@ function renderMoney() {
     { icon: "wallet", tone: 3, label: "Collected", value: money(r.total), caption: `${r.count} ${r.count === 1 ? "receipt" : "receipts"}` },
     { icon: "ban", tone: 4, label: "Voided", value: String(r.voided), caption: "Not in the totals" },
   ]);
-  bars($("rm-cats"), r.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), money);
-  bars($("rm-methods"), r.by_method.map((m) => ({ label: m.method, value: Number(m.total) })), money);
+  shares($("rm-cats"), r.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), money);
+  shares($("rm-methods"), r.by_method.map((m) => ({ label: m.method, value: Number(m.total) })), money);
   $("rm-rows").replaceChildren(...r.payments.map((p) => el("tr", {},
     el("td", { "data-label": "Receipt" }, p.receipt),
     el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `LRN ${p.student_no}`)),

@@ -5,7 +5,7 @@ import "./guard.js";
 import "./rowicons.js";
 import { homeFor } from "./home.js";
 import { today } from "./time.js";
-import { area, icon, withIcon } from "./charts.js";
+import { area, icon, shares, withIcon } from "./charts.js";
 import { lockDialog } from "./dialogs.js";
 import { inOrder } from "./names.js";
 import { addPasswordEye } from "./password-eye.js";
@@ -467,24 +467,12 @@ const pay = payrollPages({ el, call, table, button, link, iconLink, status, mone
   business: () => business, logo: logoPicture, qrButton: () => qrButton(EMPLOYEE_LINK), route,
   staffForm, passwordForm, loginFields, nameFields, RESET, setStatus, suspendForm });
 const goCollect = () => { location.hash = "collect"; };
-const SLICES = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#64748b"]; // in this order, never cycled
-/** Where the money went: a pie with its names, amounts and shares written beside it. Past five categories, the rest are "Other". */
-function pie(categories) {
-  if (!categories.length) return el("p", { class: "chart-empty" }, "Nothing to show yet.");
-  const rows = categories.map((c) => ({ label: c.label, value: Number(c.amount) })).sort((a, b) => b.value - a.value);
-  if (rows.length > 6) rows.push({ label: "Everything else", value: rows.splice(5).reduce((t, r) => t + r.value, 0) });
-  const total = rows.reduce((t, r) => t + r.value, 0) || 1;
-  let from = 0;
-  const stops = rows.map((r, i) => `${SLICES[i]} ${from}% ${(from += (r.value / total) * 100)}%`);
-  const dot = (i) => el("i", { style: `background:${SLICES[i]}` });
-  return el("div", { class: "spent" }, el("div", { class: "spent-disc", style: `background:conic-gradient(${stops})`, "aria-hidden": "true" }),
-    el("ul", {}, rows.map((r, i) => el("li", {}, dot(i), el("span", {}, r.label), el("span", {}, money(r.value)), el("b", {}, `${Math.round((r.value / total) * 100)}%`)))));
-}
 // key: [title, icon, load, roles, not built yet, opened from another page and not in the menu]. The menu keeps this order, and the first one is the home page.
 const PAGES = {
   overview: ["Overview", "home", async () => {
     const [s, invoices] = await Promise.all([call("GET", "summary/"), call("GET", "invoices/")]);
-    const now = s.months.at(-1), name = month(now.month, "long");
+    const now = s.months.at(-1), name = month(now.month, "long"), spent = el("div");
+    shares(spent, s.categories.map((c) => ({ label: c.label, value: Number(c.amount) })), money);
     const left = (cents(now.received) - cents(now.spent)) / 100;
     const waiting = invoices.filter((i) => Number(i.balance) > 0).sort((a, b) => a.due_date.localeCompare(b.due_date)).slice(0, 5);
     return {
@@ -495,7 +483,7 @@ const PAGES = {
         el("section", { class: "acc-card w4" }, el("h2", {}, `Money out, ${name}`), mark("down"), big(money(now.spent)), note(lastMonth(s.months, "spent"))),
         el("section", { class: "acc-card w4" }, el("h2", {}, `Left over, ${name}`), mark("wallet"), big(money(left)), note(left < 0 ? "You paid out more than you received" : "Money in, less money out")),
         el("section", { class: "acc-card w7" }, el("h2", {}, "Money in and out"), columns(s.months, [{ key: "received", label: "In" }, { key: "spent", label: "Out" }]), el("p", { class: "key" }, el("span", {}, "Money in"), el("span", { class: "out" }, "Money out"))),
-        el("section", { class: "acc-card w5" }, el("h2", {}, `Where the money went, ${name}`), pie(s.categories)),
+        el("section", { class: "acc-card w5" }, el("h2", {}, `Where the money went, ${name}`), spent),
         el("section", { class: "acc-card w7" }, el("h2", {}, "Still to be collected"), big(money(s.receivable)),
           waiting.length ? el("ul", { class: "acc-todo" }, waiting.map((i) => el("li", {}, el("a", { href: "#invoices", onclick: () => { openId = i.id; Object.assign(filter, { status: "All", customer: "", months: "", text: "" }); } },
             el("strong", {}, i.customer.name), el("span", { class: "num" }, money(i.balance)), el("small", { class: i.status === "Overdue" && "late" }, `${i.number}, ${i.status === "Overdue" ? "was due" : "due"} ${day(i.due_date)}`))))) : note("No unpaid invoices.")),

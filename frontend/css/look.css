@@ -39,7 +39,6 @@ html[data-theme] .rail { background: linear-gradient(165deg, rgba(32, 122, 111, 
 html[data-theme="dark"] .rail { background: linear-gradient(165deg, rgba(36, 140, 124, .38), rgba(255, 255, 255, .05)); -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%); }
 html[data-theme] :is(.school-btn, .nav-btn)[aria-current="true"] { background: var(--gold); color: #12252b; }
 html[data-theme] :is(.school-btn, .nav-btn)[aria-current="true"] .school-sub { color: #3d3210; }
-html[data-theme] .super-tag { border-color: var(--gold); }
 html[data-theme] .avatar { background: var(--navy); color: #fff; }
 html[data-theme="dark"] .avatar { background: var(--gold); color: #12252b; }
 
@@ -83,7 +82,6 @@ html[data-theme] .pw-health[data-level="Best"] i { background: var(--level); }
   .rail-mini .brand { font-size: 0; gap: 0; }
   .rail-mini .rail-collapse { position: static; }
   .rail-mini .chev { transform: translateX(29px) scaleX(-1); }
-  .rail-mini .super-tag { display: none; }
   .rail-mini .rail-school { display: none; }
   .rail-mini :is(.rail nav, .rail-bottom) { padding-inline: .6rem; }
   .rail-mini .nav-item { grid-template-columns: 24px; justify-content: center; min-height: 46px; align-content: center; }

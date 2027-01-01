@@ -157,7 +157,6 @@ async function show() {
 
 export async function startStudent(user) {
   me = user;
-  $("school-tag").textContent = "Student Portal";
   $("nav-profile").remove();
   $("signout").prepend(icon("logout", 22));
   $("title").textContent = "Dashboard";

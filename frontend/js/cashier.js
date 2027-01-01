@@ -6,7 +6,7 @@ import { homeFor } from "./home.js";
 import { GRADES, setGrade } from "./grades.js";
 import { setSchoolName } from "./brand.js";
 import { lockDialog } from "./dialogs.js";
-import { area, bars, icon, pie, statCards } from "./charts.js";
+import { area, icon, shares, statCards } from "./charts.js";
 import { downloadDocx, downloadPdf, downloadXlsx } from "./export.js";
 import { staffChat } from "./chat.js";
 import { makeFiles } from "./files.js";
@@ -133,8 +133,8 @@ function renderDash() {
     { icon: "users", tone: 4, label: "Active students", value: String(month.active_students), caption: `${plural(data.students.length, "student")} on file` },
   ]);
   $("sr-note").textContent = String(month.year_label);
-  area($("chart-main"), MONTHS, month.year.map(Number), fmt);
-  pie($("chart-side"), month.by_category.filter((c) => Number(c.total) > 0).map((c) => ({ label: c.category, value: Number(c.total) })), fmt);
+  area($("chart-main"), MONTHS, month.year.map(Number), fmt, { height: 480 });
+  shares($("chart-side"), month.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), fmt, { fold: true });
   const rows = data.payments.slice(0, 8);
   $("dash-rows").replaceChildren(...rows.map((p) => el("tr", {},
     el("td", { "data-label": "Receipt" }, p.receipt),
@@ -474,8 +474,8 @@ function renderReport() {
     { icon: "bag", tone: 1, label: "Cash in drawer", value: fmt(r.by_method.find((m) => m.method === "Cash")?.total ?? 0), caption: "Cash receipts only" },
     { icon: "ban", tone: 4, label: "Voided", value: String(r.voided), caption: "Not in the totals" },
   ]);
-  bars($("rp-cats"), r.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), fmt);
-  bars($("rp-methods"), r.by_method.map((m) => ({ label: m.method, value: Number(m.total) })), fmt);
+  shares($("rp-cats"), r.by_category.map((c) => ({ label: c.category, value: Number(c.total) })), fmt);
+  shares($("rp-methods"), r.by_method.map((m) => ({ label: m.method, value: Number(m.total) })), fmt);
   $("rp-rows").replaceChildren(...r.payments.map((p) => el("tr", {},
     el("td", { "data-label": "Receipt" }, p.receipt),
     el("td", {}, el("span", { class: "u-name" }, p.student_name), el("span", { class: "u-email" }, `LRN ${p.student_no}`)),
