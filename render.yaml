@@ -3,7 +3,7 @@ services:
   - type: web
     name: letsinnovations
     runtime: docker
-    plan: free
+    plan: 0.5c-512mb
     region: singapore
     dockerfilePath: ./backend/Dockerfile
     dockerContext: .
