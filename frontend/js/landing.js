@@ -88,6 +88,8 @@ $("who-pick").append(...Object.entries(ROLES).map(([product, roles], p) => el("f
   ...Object.keys(roles).map((role, i) => el("label", {}, el("input", { type: "radio", name: "role", checked: !p && !i, onchange: () => openDesk(product, role) }), role)))));
 openDesk("School Information System", "School admin");
 
+$("year").textContent = new Date().getFullYear();
+
 /* the floating button: up once the visitor has scrolled down, down while they are at the top */
 const jump = $("jump");
 function aim() {

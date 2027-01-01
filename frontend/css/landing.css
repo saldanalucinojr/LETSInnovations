@@ -6,7 +6,6 @@
 html[data-theme="light"] .landing .who :focus-visible { outline-color: var(--gold); }
 .band { padding-block: clamp(3rem, 6vw, 5rem); }
 .landing main h2 { margin: 0; max-width: 17ch; font-size: clamp(2.1rem, 5vw, 3.8rem); line-height: .96; letter-spacing: -.02em; text-wrap: balance; }
-.band-name { margin: 0 0 1rem; font-weight: 700; }
 .band-head > p:last-child, .who-sub { margin: 1.25rem 0 0; max-width: 52ch; color: var(--soft); }
 
 /* facts under each demo */
@@ -142,8 +141,7 @@ html[data-theme="light"] .landing .who :focus-visible { outline-color: var(--gol
 .jump:hover { box-shadow: 0 0 0 5px rgba(139, 63, 224, .35), 0 8px 22px -6px rgba(0, 0, 0, .55); }
 .jump.up svg { transform: rotate(-180deg); }
 @media (max-width: 640px) {
-  .jump { right: auto; left: max(1.25rem, env(safe-area-inset-left)); } /* the right side holds the first "Get yours now!" */
-  footer { padding-bottom: 5.5rem; } /* the last line ends above the button */
+  .jump { position: static; margin: 0 auto 1.5rem; } /* floating, it covered text and buttons: here it ends the page */
 }
 @media (prefers-reduced-motion: no-preference) {
   .jump { transition: box-shadow .2s, scale .12s; }
