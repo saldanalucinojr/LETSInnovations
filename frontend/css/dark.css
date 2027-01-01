@@ -2,6 +2,7 @@
 .theme-toggle { display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
 .theme-toggle:hover { background: var(--card); }
 .theme-toggle + .bell, .theme-toggle + .bell-wrap { margin-left: 0; }
+.me + .theme-toggle { flex: none; margin-left: 0; } /* last in the top bar, after the account name */
 .theme-toggle .sun { display: none; }
 html[data-theme="dark"] .theme-toggle .sun { display: block; }
 html[data-theme="dark"] .theme-toggle .moon { display: none; }
