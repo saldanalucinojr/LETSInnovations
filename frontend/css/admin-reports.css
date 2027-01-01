@@ -12,7 +12,8 @@ html[data-theme="dark"] .pr-bar input { color-scheme: dark; }
 .pr-switch button[aria-pressed="true"] { background: var(--card); color: var(--ink); }
 .pr-switch button:disabled { opacity: .5; cursor: not-allowed; }
 .pr-switch button:focus-visible { outline-offset: -3px; }
-#pr-download { margin-left: auto; }
+#pr-download.ico { min-height: 46px; border-radius: 10px; } /* as tall as the switch beside it */
+@media (hover: hover) { #pr-download.ico { width: 46px; margin-left: -.5rem; } #pr-download.ico::before { width: 20px; height: 20px; } } /* touch screens show the word too, so they keep their own width */
 #pr-body[aria-busy] { opacity: .55; }
 
 .pr-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
