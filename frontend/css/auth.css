@@ -84,6 +84,9 @@ html[data-theme="light"] #login { --card: #fff; --a-ink: #12252b; --soft: #46595
 #su-review { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem 1rem; margin: 0; padding: 1rem; border: 1px solid var(--edge); border-radius: 12px; }
 #su-review dt { color: var(--soft); }
 #su-review dd { margin: 0; overflow-wrap: anywhere; }
+#su-code-box { margin-top: 1rem; }
+#su-code { font-size: 1.5rem; letter-spacing: .5em; font-variant-numeric: tabular-nums; }
+.su-again { padding: .3rem 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
 .pw-health { display: grid; grid-template-columns: 1fr 3.5rem; align-items: center; gap: .75rem; margin-top: -.5rem; --level: var(--soft); }
 .pw-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }

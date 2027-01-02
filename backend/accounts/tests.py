@@ -2,6 +2,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth.models import Group
+from django.core import mail
 from django.core.cache import cache
 from django.test import override_settings
 from django.urls import URLPattern, get_resolver
@@ -10,7 +11,7 @@ from rest_framework.settings import api_settings
 from rest_framework.test import APIClient, APITestCase
 
 from accounts import services
-from accounts.models import AuditEvent, SignupRequest, User
+from accounts.models import AuditEvent, EmailCode, SignupRequest, User
 from accounts.roles import PRODUCT_ROLES, ROLE_NAMES
 from accounts.serializers import is_ph_landline
 from schools.models import School
@@ -37,6 +38,15 @@ def sign_in_as(client, user):
     access, refresh = services.issue_tokens(user)
     client.cookies["lets_access"] = access
     client.cookies["lets_refresh"] = refresh
+
+
+def sign_up(client, body):
+    """Both steps of the form: ask for the code, then send it with the same details. Anything else answers at once."""
+    r = client.post("/api/v1/auth/signup/", body, format="json")
+    if r.status_code != 202:
+        return r
+    code = mail.outbox[-1].subject.split()[-1]
+    return client.post("/api/v1/auth/signup/", {**body, "email_code": code}, format="json")
 
 
 class ApiTestCase(APITestCase):
@@ -489,7 +499,7 @@ class SignupTests(ApiTestCase):
     body = {"first_name": "Pat", "middle_name": "cruz", "last_name": "Lim", "school_name": "Lakeside School", "school_email": "Office@Lakeside.example", "school_phone": "(02) 8123 4567", "school_tin": "123-456-789-000", "school_address": "12 Mabini St.", "school_barangay": "Lahug", "school_city": "Cebu City", "school_province": "Cebu", "email": "pat@lakeside.example", "password": "Tr1cky-Bridge-77"}
 
     def ask(self, **change):
-        return self.client.post(self.signup, {**self.body, **change}, format="json")
+        return sign_up(self.client, {**self.body, **change})
 
     def test_application_is_stored_apart_from_users_and_cannot_log_in(self):
         users = User.objects.count()
@@ -506,13 +516,56 @@ class SignupTests(ApiTestCase):
         self.assertEqual(wrong.status_code, 401)
 
     def test_many_schools_may_sign_up_from_one_connection_until_the_daily_cap(self):
-        send = lambda n: self.ask(email=f"head{n}@lakeside.example", school_name=f"Lakeside {n}")
+        send = lambda n: self.ask(email=f"head{n}@lakeside.example", school_name=f"Lakeside {n}", school_email=f"office{n}@lakeside.example")
         self.assertEqual([send(n).status_code for n in range(12)], [201] * 12)
         with patch("accounts.services.MAX_SIGNUPS_A_DAY", 12):
             self.assertEqual(send(12).status_code, 409)
             SignupRequest.objects.update(created_at=timezone.now() - timedelta(days=2))
             School.objects.update(created_at=timezone.now() - timedelta(days=2))
             self.assertEqual(send(12).status_code, 201)
+
+    def send(self, **change):
+        return self.client.post(self.signup, {**self.body, **change}, format="json")
+
+    def test_nothing_is_made_until_the_code_from_the_school_email_is_typed(self):
+        self.assertEqual(self.send().status_code, 202)
+        self.assertEqual(mail.outbox[-1].to, ["office@lakeside.example"])
+        code = mail.outbox[-1].subject.split()[-1]
+        self.assertFalse(SignupRequest.objects.exists())
+        self.assertNotEqual(EmailCode.objects.get().code, code)
+        wrong = "000000" if code != "000000" else "111111"
+        self.assertEqual(self.send(email_code=wrong).status_code, 400)
+        self.assertEqual(EmailCode.objects.get().tries, 1)
+        self.assertEqual(self.send(email_code=code, school_email="other@lakeside.example").status_code, 400)
+        self.assertEqual(self.send(email_code=code).status_code, 201)
+        self.assertFalse(EmailCode.objects.exists())
+
+    def test_a_code_stops_after_ten_minutes_or_five_wrong_guesses(self):
+        self.send()
+        code = mail.outbox[-1].subject.split()[-1]
+        EmailCode.objects.update(tries=5)
+        self.assertEqual(self.send(email_code=code).status_code, 400)
+        EmailCode.objects.update(tries=0, expires_at=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(self.send(email_code=code).status_code, 400)
+
+    def test_codes_are_not_sent_one_after_another_without_end(self):
+        self.assertEqual(self.send().status_code, 202)
+        self.assertEqual(self.send().status_code, 429)
+        EmailCode.objects.update(sent_at=timezone.now() - timedelta(seconds=61), sends=5)
+        self.assertEqual(self.send().status_code, 429)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_one_school_email_gets_one_account_in_each_product(self):
+        self.assertEqual(self.ask().status_code, 201)
+        again = self.ask(email="two@lakeside.example", school_name="Lakeside Two")
+        self.assertEqual(again.status_code, 400)
+        self.assertIn("already has an account", again.json()["detail"])
+        self.assertEqual(self.ask(product="Accounting", email="acc@lakeside.example").status_code, 201)
+
+    def test_when_the_email_cannot_be_sent_nothing_is_kept(self):
+        with patch("accounts.services.send_mail", side_effect=OSError):
+            self.assertEqual(self.send().status_code, 503)
+        self.assertFalse(EmailCode.objects.exists() or SignupRequest.objects.exists())
 
     def test_bad_applications_are_refused(self):
         r = self.ask(email="admin@a.example", password="short").json()  # already a user, too short
@@ -623,7 +676,7 @@ class ProductSeparationTests(ApiTestCase):
         self.owner = make_user("owner@shop.example", self.shop, "Accounting admin")
 
     def apply(self, **change):
-        return self.client.post(SignupTests.signup, {**SignupTests.body, **change}, format="json")
+        return sign_up(self.client, {**SignupTests.body, **change})
 
     def approve(self):
         sign_in_as(self.client, self.super_admin)
@@ -655,7 +708,7 @@ class ProductSeparationTests(ApiTestCase):
         for pattern in get_resolver().url_patterns[1:]:
             for url in getattr(pattern, "url_patterns", []):
                 route = str(url.pattern)
-                if route.startswith(("auth/", "enroll/", "accounting/", "notices/")) or "<" in route:
+                if route.startswith(("auth/", "enroll/", "accounting/", "notices/", "visits/")) or "<" in route:  # visits/ is public and only takes a POST
                     continue
                 self.assertEqual(self.client.get(f"/api/v1/{route}").status_code, 403, route)
 
@@ -684,7 +737,7 @@ class ProductSeparationTests(ApiTestCase):
 class UrlAccessTests(ApiTestCase):
     """Typing a URL by hand must never get anyone further than their log in allows."""
 
-    PUBLIC = {"/api/v1/auth/csrf/", "/api/v1/auth/login/", "/api/v1/auth/refresh/", "/api/v1/auth/logout/", "/api/v1/auth/signup/", "/api/v1/auth/demo/", "/api/v1/enroll/<slug:slug>/",
+    PUBLIC = {"/api/v1/visits/", "/api/v1/auth/csrf/", "/api/v1/auth/login/", "/api/v1/auth/refresh/", "/api/v1/auth/logout/", "/api/v1/auth/signup/", "/api/v1/auth/demo/", "/api/v1/enroll/<slug:slug>/",
               "/api/v1/register-teacher/<slug:slug>/",
               "/api/v1/accounting/register/<slug:slug>/", "/api/v1/accounting/register-employee/<slug:slug>/"}
     METHODS = ("get", "post", "patch", "delete")

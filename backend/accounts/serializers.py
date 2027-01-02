@@ -157,6 +157,7 @@ class SignupSerializer(serializers.Serializer):
     school_province = serializers.CharField(max_length=100)
     email = LoginIdField()
     password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
+    email_code = serializers.CharField(max_length=10, required=False, allow_blank=True, default="", help_text="Left out, a code is sent to the school email.")
 
     def validate(self, data):
         data["name"] = full_name(data["first_name"], data["middle_name"], data["last_name"])

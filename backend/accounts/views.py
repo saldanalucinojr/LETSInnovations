@@ -21,7 +21,7 @@ from schools.serializers import OwnSchoolUpdateSerializer, SchoolSerializer
 
 from . import roles
 from .permissions import IsSchoolAdmin, IsSuperAdmin, IsRegistrar
-from .throttles import LoginIpThrottle, LoginNameThrottle
+from .throttles import LoginIpThrottle, LoginNameThrottle, SignupCodeThrottle
 from .serializers import (
     PasswordSerializer,
     StaffPresenceSerializer,
@@ -383,9 +383,10 @@ class SignupView(APIView):
 
     authentication_classes = []
     permission_classes = [AllowAny]
-    # No limit per address: a school may sign up from a shared connection. MAX_SIGNUPS_A_DAY stops a flood.
+    # Only asking for a code is limited per address, high enough for a shared connection. MAX_SIGNUPS_A_DAY stops a flood.
+    throttle_classes = [SignupCodeThrottle]
 
-    @extend_schema(request=SignupSerializer, responses={201: None, 400: None, 409: None})
+    @extend_schema(request=SignupSerializer, responses={201: None, 202: None, 400: None, 409: None, 429: None, 503: None})
     def post(self, request):
         serializer = SignupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -395,6 +396,16 @@ class SignupView(APIView):
             return Response({"detail": "That username or school was just taken. Choose another."}, status=status.HTTP_400_BAD_REQUEST)
         except services.SignupsFull:
             return Response({"detail": "We cannot take more sign-ups today. Try again tomorrow or contact us."}, status=status.HTTP_409_CONFLICT)
+        except services.EmailUsed:
+            return Response({"detail": "This school email already has an account. Log in, or write to info@letsinnovations.com."}, status=status.HTTP_400_BAD_REQUEST)
+        except services.CodeWait as e:
+            return Response({"detail": str(e)}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+        except services.WrongCode:
+            return Response({"detail": "That code is wrong or has expired. Check the latest email, or send a new code."}, status=status.HTTP_400_BAD_REQUEST)
+        except services.MailFailed:
+            return Response({"detail": "We could not send the code. Try again later, or write to info@letsinnovations.com."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        if active is None:
+            return Response({"detail": "We sent a code to the school email.", "code_sent": True}, status=status.HTTP_202_ACCEPTED)
         return Response({"detail": "Account ready." if active else "Request sent.", "active": active}, status=status.HTTP_201_CREATED)
 
 

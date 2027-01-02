@@ -45,6 +45,17 @@ class VisitThrottle(SimpleRateThrottle):
         return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
 
 
+class SignupCodeThrottle(SimpleRateThrottle):
+    """So one address cannot make the site email code after code. Typing the code is not counted."""
+
+    scope = "signup_code"
+
+    def get_cache_key(self, request, view):
+        if hasattr(request.data, "get") and request.data.get("email_code"):
+            return None
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
+
+
 class LoginIpThrottle(SimpleRateThrottle):
     """A high ceiling per address, so one machine cannot try accounts without end."""
 

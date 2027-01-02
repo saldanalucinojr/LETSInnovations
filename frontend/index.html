@@ -312,8 +312,14 @@
         <fieldset data-step="2" tabindex="-1" hidden>
           <legend>Check and send</legend>
           <dl id="su-review"></dl>
+          <div id="su-code-box" hidden>
+            <label>6-digit code from the email
+              <input id="su-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" aria-describedby="su-code-hint">
+            </label>
+            <p class="auth-hint" id="su-code-hint">Sent to <strong id="su-code-to"></strong>. It works for 10 minutes. Look in Spam too. <button class="su-again" type="button" id="su-again">Send a new code</button></p>
+          </div>
           <p class="auth-hint">Read our <a href="terms.html#terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="terms.html#privacy" target="_blank" rel="noopener">Privacy Notice</a> before sending.</p>
-          <div class="su-actions"><button class="btn plain" type="button" data-back="1">Back</button><button class="btn" type="submit" data-acc="Create account">Send application</button></div>
+          <div class="su-actions"><button class="btn plain" type="button" data-back="1">Back</button><button class="btn" type="submit" id="su-send">Send code to school email</button></div>
         </fieldset>
         <p class="status" id="signup-status" role="status"></p>
       </form>

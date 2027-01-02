@@ -56,6 +56,17 @@ function paintCard() {
   $("mini-school").textContent = $("su-school").value.trim() || "Your school";
   $("mini-admin").textContent = adminName() || "Your name appears here";
 }
+// The school email and product a code was sent for. Changing either asks for a new code.
+let codeFor = "";
+const codeKey = () => `${product}|${$("su-school-email").value.trim().toLowerCase()}`;
+function paintCode() {
+  const sent = codeFor === codeKey();
+  $("su-code-box").hidden = !sent;
+  $("su-code").required = sent;
+  if (!sent) $("su-code").value = "";
+  $("su-code-to").textContent = $("su-school-email").value.trim();
+  $("su-send").textContent = !sent ? "Send code to school email" : accounting() ? "Create account" : "Send application";
+}
 function goStep(n) {
   step = n;
   steps.forEach((s, i) => { s.hidden = i !== n; });
@@ -65,6 +76,7 @@ function goStep(n) {
     else li.removeAttribute("aria-current");
   });
   if (n === 2) {
+    paintCode();
     $("su-review").replaceChildren(...[["Registering for", accounting() ? "Accounting System" : "School Information System"], ["School", $("su-school").value], ["TIN No.", $("su-tin").value], ["Address", ["su-address", "su-barangay", "su-city", "su-province"].map((id) => $(id).value.trim()).filter(Boolean).join(", ")], ["School email", $("su-school-email").value], ["Telephone number", $("su-phone").value], [accounting() ? "Accounting admin" : "School admin", adminName()], ["Log in with", $("su-email").value]].flatMap(([label, value]) => {
       const dt = document.createElement("dt"), dd = document.createElement("dd");
       dt.textContent = label;
@@ -96,6 +108,7 @@ $("su-phone").addEventListener("input", checkPhone);
 checkPhone();
 $("signup-form").querySelectorAll("[data-back]").forEach((b) => b.addEventListener("click", () => openStep(Number(b.dataset.back))));
 function resetSignup() {
+  codeFor = "";
   $("signup-status").textContent = "";
   $("signup-form").reset();
   goStep(0);
@@ -158,10 +171,26 @@ $("signup-form").addEventListener("submit", async (e) => {
     return;
   }
   if (step < 2) return openStep(step + 1);
+  await sendSignup(codeFor === codeKey() ? $("su-code").value.trim() : "");
+});
+$("su-again").addEventListener("click", () => sendSignup(""));
+
+/** Without a code the server emails one; with it, the account or application is made. */
+async function sendSignup(emailCode) {
+  const say = $("signup-status"), key = codeKey();
   say.className = "status ok";
-  say.textContent = accounting() ? "Creating your account…" : "Sending your application…";
+  say.textContent = !emailCode ? "Sending the code…" : accounting() ? "Creating your account…" : "Sending your application…";
+  $("su-send").disabled = $("su-again").disabled = true;
   try {
-    await api("POST", "/auth/signup/", { product, first_name: $("su-first").value.trim(), middle_name: $("su-middle").value.trim(), last_name: $("su-last").value.trim(), school_name: $("su-school").value.trim(), school_email: $("su-school-email").value.trim(), school_phone: $("su-phone").value.trim(), school_tin: $("su-tin").value.trim(), school_address: $("su-address").value.trim(), school_barangay: $("su-barangay").value.trim(), school_city: $("su-city").value.trim(), school_province: $("su-province").value.trim(), email: $("su-email").value.trim(), password: $("su-password").value });
+    const answer = await api("POST", "/auth/signup/", { email_code: emailCode, product, first_name: $("su-first").value.trim(), middle_name: $("su-middle").value.trim(), last_name: $("su-last").value.trim(), school_name: $("su-school").value.trim(), school_email: $("su-school-email").value.trim(), school_phone: $("su-phone").value.trim(), school_tin: $("su-tin").value.trim(), school_address: $("su-address").value.trim(), school_barangay: $("su-barangay").value.trim(), school_city: $("su-city").value.trim(), school_province: $("su-province").value.trim(), email: $("su-email").value.trim(), password: $("su-password").value });
+    if (answer?.code_sent) {
+      codeFor = key;
+      paintCode();
+      say.textContent = answer.detail;
+      $("su-code").value = "";
+      $("su-code").focus();
+      return;
+    }
     $("signup-form").hidden = $("signup-intro").hidden = true;
     $("signup-done").hidden = false;
     $("signup-form").reset();
@@ -170,8 +199,10 @@ $("signup-form").addEventListener("submit", async (e) => {
   } catch (err) {
     say.className = "status";
     say.textContent = err instanceof ApiError ? err.message : NO_SERVER;
+  } finally {
+    $("su-send").disabled = $("su-again").disabled = false;
   }
-});
+}
 $("back-to-login").addEventListener("click", () => { resetSignup(); showForm("login"); $("email").focus(); });
 
 // The demo's "Get yours now!" lands here.

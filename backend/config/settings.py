@@ -124,6 +124,18 @@ SIMPLE_JWT = {
     "UPDATE_LAST_LOGIN": False,
 }
 
+# Sign-up codes go out through Resend's SMTP server. With no key and DEBUG on, they print in the server window.
+# With no key in production nothing can be sent, and sign-up says to try later.
+RESEND_API_KEY = env("RESEND_API_KEY", default="")
+EMAIL_BACKEND = f"django.core.mail.backends.{'console' if DEBUG and not RESEND_API_KEY else 'smtp'}.EmailBackend"
+EMAIL_HOST = "smtp.resend.com"
+EMAIL_PORT = 587
+EMAIL_USE_TLS = True
+EMAIL_HOST_USER = "resend" if RESEND_API_KEY else ""
+EMAIL_HOST_PASSWORD = RESEND_API_KEY
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = env("EMAIL_FROM", default="LETS Innovations <no-reply@letsinnovations.com>")
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["accounts.authentication.CookieJWTAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
@@ -131,7 +143,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_THROTTLE_CLASSES": ["accounts.throttles.DemoChangesThrottle"],
-    "DEFAULT_THROTTLE_RATES": {"login": "10/min", "login_ip": "300/min", "password": "10/min", "demo": "10/hour", "chat": "120/min", "visit": "60/min"},
+    "DEFAULT_THROTTLE_RATES": {"login": "10/min", "login_ip": "300/min", "password": "10/min", "demo": "10/hour", "chat": "120/min", "visit": "60/min", "signup_code": "20/hour"},
     # How many proxies sit in front of Django. 0 trusts only the connecting address; X-Forwarded-For is then ignored,
     # so a caller cannot dodge the throttles by inventing it. Set 1 behind a single load balancer. On Render CLIENT_IP_HEADER decides instead.
     "NUM_PROXIES": env.int("NUM_PROXIES", default=0),

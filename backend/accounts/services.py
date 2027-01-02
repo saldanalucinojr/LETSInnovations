@@ -1,12 +1,16 @@
+import logging
 import secrets
 from datetime import timedelta
+from smtplib import SMTPException
 
 from django.contrib.auth import authenticate
 from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import Group
 from django.contrib.auth.password_validation import validate_password
+from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare, salted_hmac
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
@@ -17,7 +21,9 @@ from insights.services import count
 from schools.models import School
 
 from . import roles, selectors
-from .models import AuditEvent, EmployeeDetails, SignupRequest, TeacherRegistration, User
+from .models import AuditEvent, EmailCode, EmployeeDetails, SignupRequest, TeacherRegistration, User
+
+logger = logging.getLogger(__name__)
 
 
 class InvalidCredentials(Exception):
@@ -187,21 +193,94 @@ def signup_waiting(email, password):
     return bool(request) and check_password(password, request.password)
 
 
-@transaction.atomic
-def register_client(**data):
-    """An Accounting System client starts its Trial at once; a school for the School Information System waits for approval.
-    True when they can log in now."""
-    from schools.models import School
+CODE_MINUTES = 10
+CODE_TRIES = 5
+CODE_WAIT_SECONDS = 60
+CODES_A_DAY = 5  # for one school email
 
+
+class EmailUsed(Exception):
+    """This school email already has an account, or a request that waits, in this product."""
+
+
+class CodeWait(Exception):
+    pass
+
+
+class WrongCode(Exception):
+    pass
+
+
+class MailFailed(Exception):
+    pass
+
+
+def _code_hash(email, product, code):
+    return salted_hmac("accounts.emailcode", f"{email}|{product}|{code}", algorithm="sha256").hexdigest()
+
+
+@transaction.atomic
+def send_code(*, email, product, school_name):
+    """Sends a new code. Nothing is kept when the email cannot be sent."""
+    now = timezone.now()
+    EmailCode.objects.filter(sent_at__lt=now - timedelta(days=2)).delete()
+    row, new = EmailCode.objects.select_for_update().get_or_create(email=email, product=product, defaults={"expires_at": now, "sent_at": now})
+    sends = row.sends if timezone.localdate(row.sent_at) == timezone.localdate(now) else 0
+    if not new and (now - row.sent_at).total_seconds() < CODE_WAIT_SECONDS:
+        raise CodeWait("A code was just sent. Wait a minute before asking for another.")
+    if sends >= CODES_A_DAY:
+        raise CodeWait("Too many codes were sent to this email today. Try again tomorrow.")
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    row.code, row.tries, row.sends = _code_hash(email, product, code), 0, sends + 1
+    row.sent_at, row.expires_at = now, now + timedelta(minutes=CODE_MINUTES)
+    row.save()
+    try:
+        send_mail(f"Your LETS Innovations code is {code}",
+                  f"Type this code to register {school_name}: {code}\n\nIt works for {CODE_MINUTES} minutes. If you did not ask for it, ignore this email.",
+                  None, [email])
+    except (SMTPException, OSError) as e:
+        logger.warning("The sign-up code was not sent: %s", type(e).__name__)
+        raise MailFailed from e
+
+
+@transaction.atomic
+def code_is_right(*, email, product, code):
+    """A wrong guess is counted and kept, so this answers False and raises nothing."""
+    row = EmailCode.objects.select_for_update().filter(email=email, product=product).first()
+    if row is None or row.expires_at < timezone.now() or row.tries >= CODE_TRIES:
+        return False
+    if constant_time_compare(row.code, _code_hash(email, product, code)):
+        return True
+    row.tries += 1
+    row.save(update_fields=["tries"])
+    return False
+
+
+def register_client(*, email_code="", **data):
+    """Without a code, sends one to the school email and returns None. With the right code, an Accounting System client
+    starts its Trial at once and a school for the School Information System waits for approval. True when they can log in now."""
     if selectors.signups_since(timezone.now() - timedelta(days=1)) >= MAX_SIGNUPS_A_DAY:
         raise SignupsFull
-    signup = request_signup(**data)
-    if signup.product != School.Product.ACCOUNTING:
-        return False
-    school = approve_signup(actor=None, signup=signup).school
-    school.unseen = True
-    school.save(update_fields=["unseen"])
-    return True
+    email, product = data["school_email"], data["product"]
+    purge_stale_signups()
+    if selectors.school_email_used(email, product):
+        raise EmailUsed
+    if not email_code:
+        send_code(email=email, product=product, school_name=data["school_name"])
+        return None
+    if not code_is_right(email=email, product=product, code=email_code):
+        raise WrongCode
+    with transaction.atomic():
+        # Taking the code's row first means one code makes one account, however many times it is sent.
+        if not EmailCode.objects.filter(email=email, product=product).delete()[0]:
+            raise WrongCode
+        signup = request_signup(**data)
+        if signup.product != School.Product.ACCOUNTING:
+            return False
+        school = approve_signup(actor=None, signup=signup).school
+        school.unseen = True
+        school.save(update_fields=["unseen"])
+        return True
 
 
 @transaction.atomic

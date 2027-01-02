@@ -94,6 +94,12 @@ def signups_since(moment):
     return SignupRequest.objects.filter(created_at__gte=moment).count() + School.objects.filter(created_at__gte=moment, is_demo=False).count()
 
 
+def school_email_used(email, product):
+    """One school email, one account in each product. Schools in the Trash count too."""
+    return (School.objects.filter(email__iexact=email, product=product).exists()
+            or SignupRequest.objects.filter(school_email__iexact=email, product=product).exists())
+
+
 def signup_school_taken(name, product):
     return SignupRequest.objects.filter(school_name__iexact=name.strip(), product=product).exists()
 

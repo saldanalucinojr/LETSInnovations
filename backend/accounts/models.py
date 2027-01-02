@@ -197,6 +197,21 @@ class SignupRequest(models.Model):
         constraints = [models.UniqueConstraint(Lower("email"), name="unique_signup_email_ci")]
 
 
+class EmailCode(models.Model):
+    """The code sent to a school email to prove the person signing up can read it. Only a hash is kept."""
+
+    email = models.EmailField(max_length=254)  # lower-case
+    product = models.CharField(max_length=20, choices=School.Product.choices)
+    code = models.CharField(max_length=64)
+    expires_at = models.DateTimeField()
+    sent_at = models.DateTimeField()
+    tries = models.PositiveSmallIntegerField(default=0)  # wrong guesses at this code
+    sends = models.PositiveSmallIntegerField(default=0)  # codes sent on the day of sent_at
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["email", "product"], name="unique_email_code_per_product")]
+
+
 class AuditEvent(models.Model):
     actor = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name="+")
     school = models.ForeignKey(School, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
