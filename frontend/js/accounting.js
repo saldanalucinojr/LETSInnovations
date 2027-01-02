@@ -89,7 +89,7 @@ const done = async (text) => { await route(); toast(text); };
 
 async function invoiceForm() {
   const customers = await call("GET", "customers/");
-  if (!customers.length) return contactForm(null, "An invoice is billed to a student or another payer. Add the first one, then make the invoice.", invoiceForm);
+  if (!customers.length) return contactForm(null, "An invoice is billed to a student / payer. Add the first one, then make the invoice.", invoiceForm);
   const rows = el("div", { class: "lines" });
   const total = el("output", {}, money(0));
   const read = (row) => { const [d, q, p] = row.querySelectorAll("input"); return { description: d.value, quantity: q.value, unit_price: p.value }; };
@@ -235,14 +235,14 @@ function personFields(c = {}) {
     parts, whole, place,
     guardianBox, el("label", {}, phoneName, el("input", { name: "phone", maxlength: 30, type: "tel", value: c.phone }))];
 }
-/** Only when someone is added. Later, "Give log in" on the Students page does it. */
+/** Only when someone is added. Later, "Give log in" on the Student / Payer page does it. */
 const newLogin = () => [loginFields("", { label: "Username (optional)" }),
   el("p", { class: "acc-note" }, "They log in with these to see their own bills and payments. Leave both blank to give a log in later.")];
-const personForm = (start, then) => formDialog("Add student or other payer", [personFields({ name: start.name, code: start.code, kind: start.kind }), newLogin()], "Add", async (values) => then(await call("POST", "customers/", values)), { wide: true });
+const personForm = (start, then) => formDialog("Add student / payer", [personFields({ name: start.name, code: start.code, kind: start.kind }), newLogin()], "Add", async (values) => then(await call("POST", "customers/", values)), { wide: true });
 
 function contactForm(c, note, next) {
   const more = [field("Email (optional)", { name: "email", type: "email", maxlength: 254, value: c?.email }), field("TIN (optional)", { name: "tin", maxlength: 20, value: c?.tin })];
-  formDialog(`${c ? "Edit" : "Add"} student or other payer`, [
+  formDialog(`${c ? "Edit" : "Add"} student / payer`, [
     note && el("p", {}, note),
     personFields(c ?? {}), !c && newLogin(),
     el("div", { class: "two-up" }, more),
@@ -292,7 +292,7 @@ const bringBack = async (c) => {
 };
 
 /* ---------- students and employees who register themselves ---------- */
-const STUDENT_LINK = { path: "registrations/link/", page: "register.html", opened: "Students or their parents scan this code and fill in their own details. Each one then waits on the Students page until you check and add it." };
+const STUDENT_LINK = { path: "registrations/link/", page: "register.html", opened: "Students or their parents scan this code and fill in their own details. Each one then waits on the Student / Payer page until you check and add it." };
 const EMPLOYEE_LINK = { path: "employee-registrations/link/", page: "register-employee.html", title: "Employee registration",
   opened: "Employees scan this code and fill in their own details. Each one then waits on the Employees page until you check it and type the salary." };
 /** The school's QR code and link. Closing the window reloads the page behind it, to show who registered meanwhile. */
@@ -500,7 +500,7 @@ const PAGES = {
     const now = s.months.at(-1), pace = el("div"), known = s.months.filter((m) => m.days_to_pay !== null);
     if (known.length > 1) area(pace, known.map((m) => month(m.month)), known.map((m) => m.days_to_pay), (v) => count(v, "day"));
     return {
-      subtitle: "Bill students and other payers, and see who has paid.",
+      subtitle: "Bill students / payers, and see who has paid.",
       actions: [button("New invoice", invoiceForm)],
       body: [el("div", { class: "acc-cards" }, lateCard(s),
         el("section", { class: "acc-card" }, el("h2", {}, "Money received this month"), mark("chart"), big(money(now.received)), note(lastMonth(s.months, "received")), columns(s.months, [{ key: "received", label: "Received" }])),
@@ -548,7 +548,7 @@ const PAGES = {
   }, OFFICE],
   payroll: ["Payroll", "bank", pay.payroll, OFFICE],
   employees: ["Employees", "user", pay.employees, OFFICE],
-  customers: ["Students", "users", studentsPage, OFFICE],
+  customers: ["Student / Payer", "users", studentsPage, OFFICE],
   supplies: ["Supplies", "bag", suppliesPage, OFFICE],
   report: ["Reports", "clipboard", desk.reports, OFFICE],
   school: ["School details", "school", schoolPage, [ADMIN]],
@@ -576,7 +576,7 @@ async function studentsPage() {
   for (const box of [kind, grade, section]) box.addEventListener("change", show);
   find.addEventListener("input", show);
   show();
-  return { subtitle: "Your students and other payers, with what each has paid and still owes.", actions: [qrButton(), button("Upload students", () => uploadForm({ el, call, table, button, link, count, problem, done }, rows), "btn btn-outline"), button("Add student or other payer", () => contactForm())],
+  return { subtitle: "Your students / payers, with what each has paid and still owes.", actions: [qrButton(), button("Upload students", () => uploadForm({ el, call, table, button, link, count, problem, done }, rows), "btn btn-outline"), button("Add student / payer", () => contactForm())],
     body: [el("section", { class: "acc-block acc-waiting", "aria-label": "Online registrations" }, el("div", { class: "acc-waiting-head" }, el("h2", {}, waiting.length ? `${count(waiting.length, "online registration")} to check` : "No online registrations to check"), link("Look for new ones", route)),
       !!waiting.length && table([
         ["No.", (w) => el("strong", {}, w.number)], ["Name", (w) => [el("span", { class: "u-name" }, w.name), el("span", { class: "u-email" }, w.code ? `LRN ${w.code}` : "No LRN yet")]], ["Grade and section", classOf],

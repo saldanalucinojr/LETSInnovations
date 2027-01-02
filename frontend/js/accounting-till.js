@@ -68,7 +68,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
       ...found.map((c) => { const owes = owedBy(c); return { title: c.name, small: `${[idOf(c), classOf(c)].filter(Boolean).join(", ")}${owes.length ? `. Owes ${money(owes.reduce((t, i) => t + cents(i.balance), 0) / 100)}` : ""}`, pick: () => pickPerson(c) }; }),
     ];
     if (q && !people.some((c) => c.code.toLowerCase() === q)) {
-      options.push({ title: `Add "${text}" as a student or other payer`, small: "Saved, so you can find them next time", pick: () => add(text) });
+      options.push({ title: `Add "${text}" as a student / payer`, small: "Saved, so you can find them next time", pick: () => add(text) });
       if (!/\d/.test(q)) options.push({ title: `Use "${text}" on this receipt only`, small: "For a walk-in. Nothing is saved about them", pick: () => pickPerson({ name: text }) });
     }
     return { options };
@@ -216,7 +216,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
       if (err.status === 400) load().then(drawKind).catch(() => {}); // the stock or a price may have changed
     } finally { post.disabled = false; }
   } },
-  el("div", { class: "field step" }, el("label", { for: "till-who" }, "Student or other payer"), picked, search),
+  el("div", { class: "field step" }, el("label", { for: "till-who" }, "Student / Payer"), picked, search),
   el("div", { class: "field step" }, el("label", { for: "till-what" }, "What is the payment for?"), bill, purpose),
   el("div", { class: "field step" }, el("span", { class: "step-title" }, "How much?"),
     el("div", { class: "add-row" }, el("div", { class: "field" }, el("label", { for: "till-amount" }, "Amount"), amount), piecesField, detailsField, addButton)),
@@ -273,7 +273,7 @@ export async function till({ el, call, money, plain, cents, count, day, sumOf, b
   return {
     refresh: async () => { await load(); draw(); }, // everything typed on the slip stays
     subtitle: "Choose who is paying, enter what it is for, then post the payment.",
-    actions: [qrButton(), el("button", { type: "button", class: "btn btn-coral", onclick: () => add() }, icon("userplus", 20), "Add student or other payer")],
+    actions: [qrButton(), el("button", { type: "button", class: "btn btn-coral", onclick: () => add() }, icon("userplus", 20), "Add student / payer")],
     body: el("div", { class: "pay-grid" }, slip, el("div", { class: "side" }, last, todayBox, dueBox, latestBox)),
   };
 }

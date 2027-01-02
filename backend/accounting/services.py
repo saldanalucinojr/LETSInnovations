@@ -78,7 +78,7 @@ def _code_for(school_id, kind, grade, code, current=None):
 
 def _taken(code, owner):
     if owner.removed_at:
-        return f"{code} belongs to {owner.name}, who was removed. On the Students page, set Show to Removed and bring them back."
+        return f"{code} belongs to {owner.name}, who was removed. On the Student / Payer page, set Show to Removed and bring them back."
     return f"{code} already belongs to {owner.name}."
 
 
@@ -163,7 +163,7 @@ def remove_customer(user, customer):
         customer.delete()
     if login:
         login.delete()
-    record_event(user, f"{user.name} removed {name} from the students and other payers", user.school)
+    record_event(user, f"{user.name} removed {name} from the students / payers", user.school)
     return kept
 
 
@@ -172,7 +172,7 @@ def restore_customer(user, customer):
     """customer must already be known to belong to the user's client. The office gives them a new log in if they need one."""
     customer.removed_at = None
     customer.save(update_fields=["removed_at"])
-    record_event(user, f"{user.name} brought back {customer.name} to the students and other payers", user.school)
+    record_event(user, f"{user.name} brought back {customer.name} to the students / payers", user.school)
     return customer
 
 
