@@ -37,17 +37,19 @@ export function printSlip(slip) {
   window.print();
 }
 
-/** Prints a report on A4. doc: {title, lines, summary, tables, logo?, landscape?}, the same one the downloads use. */
+/** Prints a report on A4. doc: {title, lines, summary, tables, logo?, landscape?}, the same one the downloads use.
+    An array of them prints each on its own page, all the same way up as the first. */
 export async function printReport(doc, format) {
   const root = document.getElementById("print-root");
   const make = (tag, className, ...kids) => { const n = document.createElement(tag); n.className = className; n.append(...kids); return n; };
   const cell = (tag, t, v, i) => make(tag, t.right?.includes(i) ? "num" : "", typeof v === "number" ? format(v) : v);
-  root.replaceChildren(make("article", "report-print", ...(doc.logo ? [doc.logo] : []), make("h1", "", doc.title), ...doc.lines.map((l) => make("p", "", l)), make("p", "report-sum", doc.summary.map(([k, v]) => `${k}: ${v}`).join("   ")),
-    ...doc.tables.map((t) => make("table", "", make("caption", "", t.heading), make("thead", "", make("tr", "", ...t.head.map((h, i) => cell("th", t, h, i)))), make("tbody", "", ...t.rows.map((r) => make("tr", "", ...r.map((v, i) => cell("td", t, v, i)))))))));
-  await doc.logo?.decode().catch(() => {}); // a picture not loaded yet would print blank
+  const docs = [doc].flat();
+  root.replaceChildren(...docs.map((doc) => make("article", "report-print", ...(doc.logo ? [doc.logo] : []), make("h1", "", doc.title), ...doc.lines.map((l) => make("p", "", l)), make("p", "report-sum", doc.summary.map(([k, v]) => `${k}: ${v}`).join("   ")),
+    ...doc.tables.map((t) => make("table", "", make("caption", "", t.heading), make("thead", "", make("tr", "", ...t.head.map((h, i) => cell("th", t, h, i)))), make("tbody", "", ...t.rows.map((r) => make("tr", "", ...r.map((v, i) => cell("td", t, v, i))))))))));
+  await Promise.all(docs.map((d) => d.logo?.decode().catch(() => {}))); // a picture not loaded yet would print blank
   document.body.classList.add("printing-report");
   const page = document.createElement("style");
-  page.textContent = `@page { size: A4${doc.landscape ? " landscape" : ""}; margin: 12mm; }`; // the receipt's page margin is global, so override it just for this print
+  page.textContent = `@page { size: A4${docs[0].landscape ? " landscape" : ""}; margin: 12mm; }`; // the receipt's page margin is global, so override it just for this print
   document.head.append(page);
   addEventListener("afterprint", () => { page.remove(); document.body.classList.remove("printing-report"); root.replaceChildren(); }, { once: true });
   window.print();
