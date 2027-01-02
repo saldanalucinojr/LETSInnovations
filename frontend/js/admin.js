@@ -189,7 +189,8 @@ function renderSchools() {
         ...(trash ? [el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Restore ${s.name}`, onclick: () => untrash(s) }, "Restore")] : [
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Add ${ADMIN_ROLE[s.product].toLowerCase()} to ${s.name}`, onclick: () => openUserDialog(null, s.id) }, "Add admin"),
         el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Change plan for ${s.name}`, onclick: () => openPlan(s) }, "Change plan"),
-        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `${susp ? "Reactivate" : "Suspend"} ${s.name}`, onclick: () => toggleSchool(s) }, susp ? "Reactivate" : "Suspend")]))));
+        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `${susp ? "Reactivate" : "Suspend"} ${s.name}`, onclick: () => toggleSchool(s) }, susp ? "Reactivate" : "Suspend"),
+        el("button", { class: "btn btn-outline btn-sm", type: "button", "aria-label": `Move to Trash: ${s.name}`, onclick: () => trashSchool(s) }, "Move to Trash")]))));
   }));
   $("sch-empty").hidden = rows.length > 0;
   $("sch-empty-text").textContent = q || status ? "No schools match these filters." : trash ? "The Trash is empty." : arg ? "No schools use the Accounting System yet." : "No schools yet. Approve an application or select Add school.";
