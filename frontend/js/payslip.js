@@ -17,7 +17,7 @@ export function sheet(columns, rows, foot, { narrow = false } = {}) {
 }
 
 const hours = (word, n, unit) => (Number(n) ? `${word}, ${Number(n)} ${unit}` : word);
-const earnings = (s) => [["Basic pay", s.basic], [hours("Overtime", s.overtime_hours, "h"), s.overtime], [hours("Absence", s.absent_days, "d"), -s.absences]];
+const earnings = (s) => [["Basic pay", s.basic], [hours("Overtime", s.overtime_hours, "h"), s.overtime], [hours("Absence", s.absent_days, "d"), 0 - s.absences]]; // not -s.absences, which prints as -0.00
 const deductions = (s) => [["SSS", s.sss], ["PhilHealth", s.philhealth], ["Pag-IBIG", s.pagibig], [`Withholding tax${s.minimum_wage ? ", none for a minimum wage earner" : ""}`, s.tax]];
 const taken = (s) => totalOf([s], ...GOVERNMENT);
 

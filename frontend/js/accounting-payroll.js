@@ -262,8 +262,11 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
   function payslipStep(p) {
     const s = p.payslips.find((x) => x.id === slipId) ?? p.payslips[0], final = p.status === "Final";
     const who = el("select", { onchange: () => { slipId = Number(who.value); route(); } }, p.payslips.map((x) => el("option", { value: x.id, selected: x === s }, x.name)));
-    return [`Payslips, ${cutoff(p)}`, final ? "Pay released. Each employee sees only their own payslip." : p.status === "Void" ? "This payroll is void. Employees do not see these payslips." : "Not released yet. Employees see their payslip after approval.",
-      [el("label", { class: "pay-pick" }, "Employee", who), final && button("Print payslip", () => printReport({ ...payslipDoc(business(), p, s), logo: logo() }, plain), "btn btn-outline")],
+    const printOf = (slips) => printReport(slips.map((x) => ({ ...payslipDoc(business(), p, x), logo: logo() })), plain);
+    const one = button("Print payslip", () => printOf([s]), "btn btn-outline"), all = button(`Print all payslips (${p.payslips.length})`, () => printOf(p.payslips));
+    one.disabled = all.disabled = !final; // an unapproved payslip on paper would pass for a real one
+    return [`Payslips, ${cutoff(p)}`, final ? "Pay released. Each employee sees only their own payslip." : p.status === "Void" ? "This payroll is void. Employees do not see these payslips." : "Not released yet. You can print, and employees can see their payslip, after approval.",
+      [el("label", { class: "pay-pick" }, "Employee", who), p.status !== "Void" && [one, all]],
       el("article", { class: "pay-slip" }, el("div", { class: "pay-slip-head" }, el("div", {}, el("h3", {}, inOrder(s.name)), el("p", {}, `${s.position}, ${s.code}`), el("p", {}, `Monthly salary ${money(s.monthly_salary)}`)),
         el("div", {}, el("strong", {}, business().name), el("p", {}, `Cut-off ${cutoff(p)}`), el("p", {}, `${final ? "Paid" : "Pay date"} ${day(p.pay_date)}`))), payslipView(s))];
   }

@@ -201,6 +201,13 @@ html[data-theme="dark"] .postbar { background: linear-gradient(180deg, transpare
 .report-print .num { text-align: right; }
 @media print {
   body.printing-report #print-root { width: auto; }
+  .report-print + .report-print { break-before: page; }
+  /* paper is narrower than a phone breakpoint, so undo the card layout tables get there */
+  .report-print table { display: table; }
+  .report-print thead { display: table-header-group; position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  .report-print tbody { display: table-row-group; }
+  .report-print tr { display: table-row; padding: 0; border: 0; }
+  .report-print thead tr th, .report-print tbody tr td { display: table-cell; border: 1px solid #999; padding: 3px 6px; }
 }
 
 /* download choice */
