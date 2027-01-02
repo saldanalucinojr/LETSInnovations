@@ -131,7 +131,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_THROTTLE_CLASSES": ["accounts.throttles.DemoChangesThrottle"],
-    "DEFAULT_THROTTLE_RATES": {"login": "10/min", "login_ip": "300/min", "password": "10/min", "demo": "10/hour", "chat": "120/min"},
+    "DEFAULT_THROTTLE_RATES": {"login": "10/min", "login_ip": "300/min", "password": "10/min", "demo": "10/hour", "chat": "120/min", "visit": "60/min"},
     # How many proxies sit in front of Django. 0 trusts only the connecting address; X-Forwarded-For is then ignored,
     # so a caller cannot dodge the throttles by inventing it. Set 1 behind a single load balancer. On Render CLIENT_IP_HEADER decides instead.
     "NUM_PROXIES": env.int("NUM_PROXIES", default=0),

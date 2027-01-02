@@ -10,6 +10,7 @@ import { startBell } from "./notifications.js";
 import { bars, icon, shares, statCards, withIcon } from "./charts.js";
 import { renderAnnouncements, startAnnouncements } from "./admin-announcements.js";
 import { databaseWarnings, renderReports, startReports } from "./admin-reports.js";
+import { renderVisitors } from "./admin-visitors.js";
 import { strength } from "./strength.js";
 import { addRetype, NO_MATCH } from "./password-eye.js";
 
@@ -133,6 +134,7 @@ function renderDashboard() {
     { icon: "wallet", tone: 3, label: "Paid plans", value: String(sc.filter((x) => x.plan !== "Trial").length), caption: `${plural(sc.filter((x) => x.plan === "Trial").length, "client")} on Trial` },
     { icon: "clipboard", tone: 4, label: "Applications", value: String(state.requests.length), caption: state.requests.length ? "Waiting for your answer" : "Nothing waiting" },
   ]);
+  renderVisitors();
   $("pending-note").hidden = !state.requests.length;
   $("pending-text").textContent = `${plural(state.requests.length, "client")} applied and waiting for approval.`;
   bars($("chart-main"), sc.map((s) => ({ label: s.name, value: usersOf(s.id).length })), (n) => plural(n, "user"));

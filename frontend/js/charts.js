@@ -148,9 +148,9 @@ export function shares(container, rows, format, { fold = false, bars = true } = 
 }
 
 /** Area line chart with hover tooltip. */
-export function area(container, labels, values, format = (v) => String(v), { height: H = 260 } = {}) {
+export function area(container, labels, values, format = (v) => String(v), { height: H = 260, every = 1, floor = 1, peakTip = true } = {}) {
   const W = 640, L = 46, R = 12, T = 18, B = 30;
-  const max = Math.max(1, ...values);
+  const max = Math.max(floor, ...values);
   const nice = (() => { const p = 10 ** Math.floor(Math.log10(max)); return Math.ceil(max / p) * p; })();
   const x = (i) => L + (i * (W - L - R)) / (values.length - 1);
   const y = (v) => T + (1 - v / nice) * (H - T - B);
@@ -164,7 +164,7 @@ export function area(container, labels, values, format = (v) => String(v), { hei
     s.append(svg("line", { x1: L, x2: W - R, y1: yy, y2: yy, stroke: "#e4e9e6", "stroke-dasharray": i ? "3 4" : "0" }));
     const t = svg("text", { x: L - 8, y: yy + 4, "text-anchor": "end", class: "ax" }); t.textContent = v >= 1000 ? `${Math.round(v / 1000)}k` : String(Math.round(v)); s.append(t);
   }
-  labels.forEach((l, i) => { const t = svg("text", { x: x(i), y: H - 8, "text-anchor": "middle", class: "ax" }); t.textContent = l; s.append(t); });
+  labels.forEach((l, i) => { if ((values.length - 1 - i) % every) return; const t = svg("text", { x: x(i), y: H - 8, "text-anchor": "middle", class: "ax" }); t.textContent = l; s.append(t); });
   const pts = values.map((v, i) => `${x(i)},${y(v)}`);
   s.append(svg("path", { d: `M${x(0)},${y(0)} L${pts.join(" L")} L${x(values.length - 1)},${y(0)}Z`, fill: `url(#${id}-fill)` }));
   s.append(svg("polyline", { points: pts.join(" "), fill: "none", stroke: `url(#${id})`, "stroke-width": 3, "stroke-linejoin": "round", "stroke-linecap": "round" }));
@@ -183,6 +183,6 @@ export function area(container, labels, values, format = (v) => String(v), { hei
     show(Math.max(0, Math.min(values.length - 1, Math.round(((px - L) / (W - L - R)) * (values.length - 1)))));
   });
   s.addEventListener("pointerleave", () => { dot.setAttribute("visibility", "hidden"); tip.hidden = true; });
-  const peak = values.indexOf(Math.max(...values)); if (values[peak] > 0) show(peak);
+  const peak = values.indexOf(Math.max(...values)); if (peakTip && values[peak] > 0) show(peak);
   container.replaceChildren(box);
 }

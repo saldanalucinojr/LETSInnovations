@@ -5,6 +5,8 @@ from rest_framework import serializers
 
 from schools.models import School
 
+from .models import SiteVisit
+
 
 class PeriodSerializer(serializers.Serializer):
     """What the report is about. Without dates: the last 30 days."""
@@ -136,3 +138,24 @@ class DatabaseReportSerializer(DatabaseHealthSerializer):
     system = serializers.IntegerField()
     tables = TableSizeSerializer(many=True)
     schools = SchoolSpaceSerializer(many=True)
+
+
+class VisitSerializer(serializers.Serializer):
+    page = serializers.ChoiceField(choices=SiteVisit.Page.choices)
+
+
+class VisitDaySerializer(serializers.Serializer):
+    date = serializers.DateField()
+    visitors = serializers.IntegerField()
+    views = serializers.IntegerField()
+
+
+class VisitPageSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    visitors = serializers.IntegerField()
+    views = serializers.IntegerField()
+
+
+class VisitsReportSerializer(serializers.Serializer):
+    days = VisitDaySerializer(many=True)
+    pages = VisitPageSerializer(many=True)

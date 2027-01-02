@@ -1,10 +1,12 @@
 from drf_spectacular.utils import extend_schema
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.permissions import IsSuperAdmin
+from accounts.throttles import VisitThrottle
 
-from . import selectors
+from . import selectors, services
 from .serializers import (
     AnalyticsReportSerializer,
     DatabaseHealthSerializer,
@@ -12,6 +14,8 @@ from .serializers import (
     PeriodSerializer,
     SchoolsReportSerializer,
     UsersReportSerializer,
+    VisitSerializer,
+    VisitsReportSerializer,
 )
 
 
@@ -63,3 +67,26 @@ class DatabaseHealthView(APIView):
     @extend_schema(responses=DatabaseHealthSerializer)
     def get(self, request):
         return Response(DatabaseHealthSerializer(selectors.database_health()).data)
+
+
+class VisitView(APIView):
+    """A public page reports that it was opened. Open to everyone, and it answers nothing."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [VisitThrottle]
+
+    @extend_schema(request=VisitSerializer, responses={204: None})
+    def post(self, request):
+        serializer = VisitSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.visit(**serializer.validated_data, address=VisitThrottle().get_ident(request), browser=request.META.get("HTTP_USER_AGENT", ""))
+        return Response(status=204)
+
+
+class VisitsReportView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    @extend_schema(responses=VisitsReportSerializer)
+    def get(self, request):
+        return Response(VisitsReportSerializer(selectors.visits()).data)

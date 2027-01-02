@@ -36,6 +36,15 @@ class LoginNameThrottle(SimpleRateThrottle):
         return self.cache_format % {"scope": self.scope, "ident": f"{self.get_ident(request)}:{name}"}
 
 
+class VisitThrottle(SimpleRateThrottle):
+    """So one address cannot inflate the visitor count or fill its table."""
+
+    scope = "visit"
+
+    def get_cache_key(self, request, view):
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
+
+
 class LoginIpThrottle(SimpleRateThrottle):
     """A high ceiling per address, so one machine cannot try accounts without end."""
 

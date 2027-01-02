@@ -19,7 +19,7 @@ from files.models import SchoolFile
 from schools.backup import FILE_TABLES, TABLES
 from schools.models import School
 
-from .models import DailyCount
+from .models import DailyCount, SiteVisit
 
 DAILY_UP_TO = 62  # days; a longer period is drawn by month
 QUIET_DAYS = 30
@@ -203,4 +203,19 @@ def database_report(product=""):
         **health, "records": records, "files": files, "demo": demo, "system": max(health["size"] - records - files - demo, 0),
         "tables": [{"name": names.get(name, name), "size": size, "rows": max(n, 0)} for name, size, n in tables],
         "schools": sorted((r for r in rows if not product or r["product"] == product), key=lambda r: -(r["records"] + r["files"])),
+    }
+
+
+def visits(days=30):
+    """Visitors and page views of the last days, day by day and page by page. Someone who comes on two days is two visitors."""
+    today = timezone.localdate()
+    dates = [today - timedelta(days=n) for n in range(days - 1, -1, -1)]
+    rows = SiteVisit.objects.filter(date__gte=dates[0])
+    total = {"visitors": Count("visitor", distinct=True), "total": Sum("views")}
+    found = {r["date"]: r for r in rows.values("date").annotate(**total)}
+    names = dict(SiteVisit.Page.choices)
+    return {
+        "days": [{"date": d, "visitors": found[d]["visitors"] if d in found else 0, "views": found[d]["total"] if d in found else 0} for d in dates],
+        "pages": [{"name": names.get(r["page"], r["page"]), "visitors": r["visitors"], "views": r["total"]}
+                  for r in rows.values("page").annotate(**total).order_by("-visitors", "page")],
     }

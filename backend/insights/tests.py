@@ -1,6 +1,7 @@
 from datetime import UTC, date, datetime, timedelta
 from unittest import mock
 
+from django.core.cache import cache
 from django.db import DatabaseError
 from django.test import RequestFactory, override_settings
 from django.utils import timezone
@@ -14,7 +15,7 @@ from files.models import SchoolFile
 from schools.models import School
 
 from . import selectors, services
-from .models import DailyCount
+from .models import DailyCount, SiteVisit
 
 URL = "/api/v1/platform-reports/"
 
@@ -132,3 +133,27 @@ class CountTests(ApiTestCase):
         DailyCount.objects.create(date=date(2020, 1, 1), kind="demo", count=5)
         services.count("demo")
         self.assertEqual([c.count for c in DailyCount.objects.all()], [1])
+
+
+class VisitTests(ApiTestCase):
+    def open_page(self, page, browser="Mozilla", address="1.1.1.1"):
+        return APIClient().post("/api/v1/visits/", {"page": page}, format="json", HTTP_USER_AGENT=browser, REMOTE_ADDR=address)
+
+    def report(self, user):
+        sign_in_as(self.client, user)
+        return self.client.get("/api/v1/platform-reports/visits/")
+
+    def test_visitors_and_views_are_counted_without_keeping_the_address(self):
+        cache.clear()
+        for page, address in (("index", "1.1.1.1"), ("index", "1.1.1.1"), ("terms", "1.1.1.1"), ("index", "2.2.2.2")):
+            self.assertEqual(self.open_page(page, address=address).status_code, 204)
+        self.assertEqual(self.open_page("index", browser="Googlebot/2.1", address="3.3.3.3").status_code, 204)
+        self.assertEqual(self.open_page("admin").status_code, 400)
+        data = self.report(self.super_admin).json()
+        self.assertEqual(len(data["days"]), 30)
+        self.assertEqual((data["days"][-1]["visitors"], data["days"][-1]["views"]), (2, 4))
+        self.assertEqual(data["pages"], [{"name": "Home", "visitors": 2, "views": 3}, {"name": "Terms and Privacy", "visitors": 1, "views": 1}])
+        self.assertFalse(SiteVisit.objects.filter(visitor__contains="1.1.1.1").exists())
+
+    def test_only_the_super_admin_reads_it(self):
+        self.assertEqual(self.report(self.admin_a).status_code, 403)

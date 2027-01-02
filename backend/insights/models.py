@@ -27,3 +27,25 @@ class DailyCount(models.Model):
             models.UniqueConstraint(fields=["date", "kind", "school", "address", "error"], name="unique_daily_count_of_school"),
             models.UniqueConstraint(fields=["date", "kind", "address", "error"], condition=Q(school__isnull=True), name="unique_daily_count_no_school"),
         ]
+
+
+class SiteVisit(models.Model):
+    """The views of one public page by one visitor on one day. The visitor is a code that changes every day, never an address."""
+
+    class Page(models.TextChoices):  # the file name of the page, without .html
+        HOME = "index", "Home"
+        TERMS = "terms", "Terms and Privacy"
+        ENROLL = "enroll", "Online enrollment"
+        STUDENT = "register", "Student registration"
+        TEACHER = "register-teacher", "Teacher registration"
+        EMPLOYEE = "register-employee", "Employee registration"
+
+    date = models.DateField()
+    visitor = models.CharField(max_length=64)
+    page = models.CharField(max_length=20, choices=Page.choices)
+    views = models.PositiveIntegerField(default=0)
+
+    KEEP_DAYS = 365
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["date", "visitor", "page"], name="unique_site_visit")]
