@@ -24,7 +24,7 @@ const VIEWS = {
   transfer: { title: "Student Transfer", sub: "Process incoming and outgoing transfers", icon: "swap", soon: "Student Transfer is not built yet. Until then, set a leaving student to Inactive on Student Records." },
   staff: { title: "Teachers & Staff", sub: "See who is online", icon: "cap" },
   files: { title: "File Management", sub: "Upload and download school files", icon: "folder" },
-  announcements: { title: "Announcements", sub: "View school announcements", icon: "bell" },
+  announcements: { title: "Announcements", sub: "From your school and LETS Innovations", icon: "bell" },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
 
@@ -229,7 +229,7 @@ async function show() {
   if (current === "enrollment") await Promise.all([applications.reload(), api("GET", "/applications/link/").then(registration.set)]);
   if (current === "staff") staff = await api("GET", "/portal/registrar/staff/");
   if (current === "files") await files.reload();
-  const news = current === "announcements" ? await noticesPage(refreshBell) : null;
+  const news = current === "announcements" ? await noticesPage(refreshBell, true) : null;
   $("content").replaceChildren(...(v.soon ? soonCard(v) : { dashboard, students: studentsView, staff: staffView, enrollment: enrollmentView, files: () => [files.root], announcements: () => news, profile }[current]()));
 }
 

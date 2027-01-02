@@ -32,7 +32,7 @@ const VIEWS = {
   grades: { title: "Grades", sub: "Encode grades for the subjects you teach", icon: "clipboard" },
   schedule: { title: "Class Schedule", sub: "View teaching schedule", icon: "calendar" },
   files: { title: "File Management", sub: "Upload and download school files", icon: "folder" },
-  announcements: { title: "Announcements", sub: "View school announcements", icon: "bell" },
+  announcements: { title: "Announcements", sub: "From your school and LETS Innovations", icon: "bell" },
   profile: { title: "My Profile", sub: "Your account", icon: "user", own: true },
 };
 
@@ -262,7 +262,7 @@ async function show() {
   if (current === "schedule") slots = await api("GET", "/portal/teacher/timetable/");
   if (current === "classes") mine = await api("GET", "/portal/teacher/my-classes/");
   if (current === "grades") classes = await api("GET", "/portal/teacher/classes/");
-  const news = current === "announcements" ? await noticesPage(refreshBell) : null;
+  const news = current === "announcements" ? await noticesPage(refreshBell, true) : null;
   if (current !== (VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "dashboard")) return; // moved on while loading
   if (current === "files") await files.reload();
   $("content").replaceChildren(...(v.soon ? soon(v) : { dashboard, classes: classesView, students: studentsView, schedule, grades: gradesView, files: () => [files.root], announcements: () => news, profile }[current]()));

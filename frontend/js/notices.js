@@ -67,12 +67,26 @@ export function strips(onRead) {
     el("button", { class: "notice-close", type: "button", "aria-label": `Close ${a.title}`, title: "Close", onclick: () => markRead(from, a).then(onRead) }, icon("x", 20)))));
 }
 
-/** The Announcements page of staff, students and parents. It shows every message in full, so opening it reads them. */
-export async function noticesPage(onRead) {
-  const all = await api("GET", `${SCHOOL}?past`);
-  const now = all.filter((a) => a.showing), past = all.filter((a) => !a.showing), unread = now.filter((a) => !a.read);
-  if (unread.length) Promise.all(unread.map((a) => markRead(SCHOOL, a))).then(onRead);
-  const section = (title, rows, none) => el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, title), el("span", { class: "panel-note" }, plural(rows.length, "announcement"))),
-    rows.length ? el("ul", { class: "an-list" }, ...rows.map((a) => card(a, [el("p", { class: "an-dates" }, `Posted ${ago(Date.parse(a.posted_at)).toLowerCase()}`)]))) : el("p", { class: "an-none" }, none));
-  return [section("Now", now, "No announcements from your school right now."), past.length ? section("Past announcements", past) : ""];
+const section = (title, rows, none) => el("section", { class: "panel" }, el("div", { class: "panel-head" }, el("h2", {}, title), el("span", { class: "panel-note" }, plural(rows.length, "announcement"))),
+  rows.length ? el("ul", { class: "an-list" }, ...rows.map((a) => card(a, [el("p", { class: "an-dates" }, `Posted ${ago(Date.parse(a.posted_at)).toLowerCase()}`)]))) : el("p", { class: "an-none" }, none));
+
+function readAll(from, rows, onRead) {
+  const unread = rows.filter((a) => !a.read);
+  if (unread.length) Promise.all(unread.map((a) => markRead(from, a))).then(onRead);
+}
+
+/** What LETS Innovations tells the staff now, in full, so showing it reads it. Nothing when there is none. */
+export async function letsNews(onRead) {
+  const rows = (await api("GET", LETS)).map((a) => ({ ...a, showing: true })); // this address lists only what shows now
+  readAll(LETS, rows, onRead);
+  return rows.length ? section("From LETS Innovations", rows) : "";
+}
+
+/** The Announcements page of staff, students and parents. It shows every message in full, so opening it reads them.
+    staff: also what LETS Innovations announced. Students and parents do not get that. */
+export async function noticesPage(onRead, staff = false) {
+  const [all, lets] = await Promise.all([api("GET", `${SCHOOL}?past`), staff ? letsNews(onRead) : ""]);
+  const now = all.filter((a) => a.showing), past = all.filter((a) => !a.showing);
+  readAll(SCHOOL, now, onRead);
+  return [lets, section(staff ? "From your school" : "Now", now, "No announcements from your school right now."), past.length ? section("Past announcements", past) : ""];
 }

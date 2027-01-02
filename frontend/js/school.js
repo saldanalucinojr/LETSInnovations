@@ -642,6 +642,6 @@ addEventListener("hashchange", () => show(location.hash.slice(1)));
     else location.hash = "enrollment";
     if (id) applications.review(id);
   } });
-  startAnnouncements({ ask: (title, text, ok, mark) => ask(title, text, ok, mark === "pause"), toast });
+  startAnnouncements({ ask: (title, text, ok, mark) => ask(title, text, ok, mark === "pause"), toast, onRead: () => refreshBell() });
   show(location.hash.slice(1));
 })();

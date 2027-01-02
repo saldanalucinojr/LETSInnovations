@@ -69,7 +69,7 @@ function openForm(a) {
     ready = a.starts_at ? { title: READY.title, message: READY.message(a) } : ready;
     title.value = a.title; message.value = a.message; until.value = a.show_until; important.checked = a.important;
   } else important.checked = true; // it opens on Maintenance
-  kind.addEventListener("change", () => { important.checked = kind.value === "maintenance"; fill(); });
+  kind.addEventListener("change", () => { important.checked = kind.value !== "general"; fill(); });
   starts.addEventListener("change", () => {
     if (starts.value && !ends.value) ends.value = toBox(new Date(Date.parse(fromBox(starts.value)) + 2 * 3600e3).toISOString()); // two hours, to be changed
     fill();

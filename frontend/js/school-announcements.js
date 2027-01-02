@@ -1,20 +1,28 @@
 // The School admin's Announcements: a notice for the groups they choose in their own school.
 import { today } from "./time.js";
 import { check, daysLater, formWindow, input, kindSelect, makeBoard, untilInput } from "./announcement-board.js";
+import { letsNews } from "./notices.js";
 import { el } from "./portal-kit.js";
 
 const GROUPS = { for_teachers: "Teachers", for_office: "Registrar and Cashier", for_students: "Students", for_parents: "Parents" };
-let board;
+let board, refreshBell;
+const lets = el("div"); // what LETS Innovations announced, above the school's own
 
-/** kit: { ask, toast } of school.js. */
-export function startAnnouncements(kit) {
-  board = makeBoard({ ...kit, root: document.getElementById("view-announcements"), path: "/school/announcements/", readers, openForm,
+/** kit: { ask, toast } of school.js. onRead: counts the bell again. */
+export function startAnnouncements({ onRead, ...kit }) {
+  const root = document.getElementById("view-announcements");
+  refreshBell = onRead;
+  board = makeBoard({ ...kit, root, path: "/school/announcements/", readers, openForm,
     none: "Nothing is showing. Choose New announcement to tell your school something.",
     leaves: "It leaves everyone's bell now. They can still read it under Past announcements.",
     gone: "It is deleted forever, with its read counts. Nobody in your school can read it again." });
+  root.firstChild.after(lets); // under the error line
   document.getElementById("add-announcement").addEventListener("click", () => openForm());
 }
-export const renderAnnouncements = () => board.render();
+export function renderAnnouncements() {
+  letsNews(refreshBell).then((news) => lets.replaceChildren(news)).catch(() => {}); // still in the bell; the board says when the server is away
+  return board.render();
+}
 
 const readers = (a) => el("div", { class: "an-schools an-groups" }, el("p", { class: "an-dates" }, "Read by, of the people who have a log in:"),
   el("ul", {}, ...a.readers.map((g) => el("li", { class: g.people && !g.read ? "none-read" : "" },
