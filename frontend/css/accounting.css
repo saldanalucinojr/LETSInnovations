@@ -45,6 +45,9 @@ html[data-theme="dark"] {
 .acc-nav strong { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
 .acc-nav span { color: #b5d9d0; font-size: .88rem; }
 .acc-nav a.locked:not([aria-current]) { opacity: .6; }
+.acc-nav a.off { opacity: .5; cursor: not-allowed; }
+.acc-nav a.off:hover { background: none; }
+.acc-nav .soon { display: inline-block; margin-left: .3rem; padding: 0 .4rem; border: 1px solid currentColor; border-radius: 999px; font-size: .65rem; font-weight: 600; }
 .acc-nav strong svg { flex: none; }
 .acc-tools .bell[hidden] { display: none; }
 .plan-note { display: flex; justify-content: space-between; align-items: center; gap: .6rem 1rem; flex-wrap: wrap; margin-bottom: 1rem; padding: .7rem 1.1rem; border: 1px solid var(--edge); border-radius: 16px; background: var(--surface); }

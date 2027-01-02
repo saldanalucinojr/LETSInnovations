@@ -715,7 +715,9 @@ const HINTS = {
   payroll: "Salaries, deductions and payslips", employees: "Staff, positions, salaries and log ins",
   customers: "What each has paid and still owes", supplies: "Items you sell, and how many are left", school: "Address, TIN, telephone and school picture",
 };
-const allowed = () => Object.keys(PAGES).filter((key) => PAGES[key][3].includes(me.role));
+const OFF = ["payroll"]; // in the menu as "Soon" and cannot be opened. Empty this list to turn a page back on
+const ofRole = () => Object.keys(PAGES).filter((key) => PAGES[key][3].includes(me.role));
+const allowed = () => ofRole().filter((key) => !OFF.includes(key));
 /* ---------- the Trial plan ---------- */
 const locked = (key) => business.trial_over && key !== "overview"; // everything is open for the 30 days
 async function requestStandard() {
@@ -807,8 +809,11 @@ try {
     $("me-name").textContent = inOrder(me.name);
     $("me-role").textContent = me.role;
     $("signed").textContent = `${inOrder(me.name)}, ${me.role}`;
-    const listed = allowed().filter((key) => !PAGES[key][4]); // Overview, the one page left after a Trial, is already first
-    $("nav").append(...listed.map((key) => el("a", { href: `#${key}`, class: locked(key) && "locked" }, icon(PAGES[key][1], 22), el("strong", {}, PAGES[key][0], locked(key) && icon("lock", 16)), el("span", {}, locked(key) ? "Standard plan" : HINTS[key]))));
+    const listed = ofRole().filter((key) => !PAGES[key][4]); // Overview, the one page left after a Trial, is already first
+    $("nav").append(...listed.map((key) => {
+      const off = OFF.includes(key), shut = !off && locked(key);
+      return el("a", off ? { class: "off", "aria-disabled": "true" } : { href: `#${key}`, class: shut && "locked" }, icon(PAGES[key][1], 22), el("strong", {}, PAGES[key][0], off ? el("small", { class: "soon" }, "Soon") : shut && icon("lock", 16)), el("span", {}, off ? "Not available yet" : shut ? "Standard plan" : HINTS[key]));
+    }));
     addEventListener("hashchange", () => { scrollTo(0, 0); route(); });
     await route();
     refreshBell = business.trial_over ? startBell({ word: null }) : bell(); // the registrations it counts are locked after a Trial
