@@ -53,11 +53,23 @@ class PayrollTestCase(AccountingTestCase):
     def prepare(self, part="First half", month="2027-01-05", client=None, pay_date="2027-01-31"):
         return self.post(client or self.officer, "payrolls", month=month, part=part, pay_date=pay_date)
 
-    def edit(self, slip, client=None, **data):
-        return (client or self.officer).patch(f"{API}payslips/{slip['id']}/", data, format="json")
+    def hours(self, payroll, client=None, overtime="0", absent="0", slip=0):
+        rows = [{"id": payroll["payslips"][slip]["id"], "overtime_hours": overtime, "absent_days": absent}]
+        return (client or self.officer).put(f"{API}payrolls/{payroll['id']}/hours/", {"rows": rows}, format="json")
+
+    def send(self, payroll, client=None):
+        return self.post(client or self.officer, f"payrolls/{payroll['id']}/send")
 
     def finalize(self, payroll, client=None, **data):
+        """The admin approves what they see."""
         return self.post(client or self.mine, f"payrolls/{payroll['id']}/finalize", seen=payroll["updated_at"], **data)
+
+    def approve(self, payroll, **data):
+        sent = self.send(payroll)
+        self.assertEqual(sent.status_code, 200, sent.content)
+        r = self.finalize(sent.json(), **data)
+        self.assertEqual(r.status_code, 200, r.content)
+        return r.json()
 
     def give(self, employee, client=None, username=None, password="typed-by-office-1"):
         return self.post(client or self.officer, f"employees/{employee['id']}/login", username=username or employee["code"], password=password)
@@ -79,16 +91,44 @@ class PayrollTests(PayrollTestCase):
         self.assertEqual([s[k] for k in ("basic", "sss", "philhealth", "pagibig", "tax", "net")], ["30000.00", "1500.00", "750.00", "200.00", "1007.55", "26542.45"])
         self.assertEqual({g["agency"]: g["total"] for g in p["government"]}, {"SSS": "4530.00", "PhilHealth": "1500.00", "Pag-IBIG": "400.00", "BIR withholding tax": "1007.55"})
 
-    def test_what_the_office_types_changes_the_pay_and_the_tax(self):
-        self.hire()
-        [s] = self.prepare("Whole month").json()["payslips"]
-        r = self.edit(s, absences="1000", overtime="2000", allowance="500", loans="300", other_deductions="100", note="Uniform", net="999999", tax="0")
+    def test_hours_become_pesos_at_the_daily_rate_of_the_school(self):
+        self.hire("Ramos, Dennis", "23000"), self.hire("Castillo, Joy", "25000")
+        p = self.prepare().json()  # in the order Castillo, Ramos
+        self.hours(p, absent="1")
+        r = self.hours(p, overtime="8", slip=1)
         self.assertEqual(r.status_code, 200, r.content)
-        [s] = r.json()["payslips"]
-        # taxable 28,550: the allowance is not taxed; tax and net cannot be typed
-        self.assertEqual((s["gross"], s["tax"], s["net"], s["note"]), ("31500.00", "1157.55", "27492.45", "Uniform"))
-        for bad in ({"absences": "30000.01"}, {"loans": "40000"}, {"loans": "-1"}):
-            self.assertEqual(self.edit(s, **bad).status_code, 400, bad)
+        joy, dennis = r.json()["payslips"]
+        self.assertEqual([joy[k] for k in ("absences", "gross", "tax", "net")], ["1149.43", "11350.57", "0.00", "10313.07"])
+        self.assertEqual([dennis[k] for k in ("overtime", "gross", "tax", "net")], ["1321.84", "12821.84", "216.35", "11642.99"])
+        # Monday to Saturday: the admin sets it, and drafts follow
+        put = lambda client, days: client.put(f"{API}payroll-days/", {"work_days": days}, format="json").status_code
+        self.assertEqual([put(self.officer, 313), put(self.mine, 300), put(self.mine, 313)], [403, 400, 200])
+        now = self.officer.get(f"{API}payrolls/{p['id']}/").json()
+        self.assertEqual((now["work_days"], now["payslips"][0]["absences"], now["payslips"][1]["overtime"]), (313, "958.47", "1102.24"))
+        self.assertEqual(self.theirs.get(f"{API}payroll-days/").json(), {"work_days": 261})
+
+    def test_new_work_days_leave_an_approved_payroll_alone(self):
+        self.hire()
+        p = self.prepare().json()
+        done = self.approve(self.hours(p, absent="1").json())
+        self.mine.put(f"{API}payroll-days/", {"work_days": 313}, format="json")
+        now = self.mine.get(f"{API}payrolls/{p['id']}/").json()
+        self.assertEqual((now["work_days"], now["payslips"]), (261, done["payslips"]))
+
+    def test_bad_hours_save_nothing(self):
+        self.hire(), self.hire("Cruz, Ben")
+        p = self.prepare().json()
+        ids = [s["id"] for s in p["payslips"]]
+        row = lambda pk, **data: {"id": pk, "overtime_hours": "1", "absent_days": "0", **data}
+        for bad in ([row(ids[0]), row(ids[1], overtime_hours="-1")], [row(ids[0]), row(ids[1], absent_days="32")], [row(ids[0]), row(0)], []):
+            self.assertEqual(self.officer.put(f"{API}payrolls/{p['id']}/hours/", {"rows": bad}, format="json").status_code, 400, bad)
+        self.assertEqual(set(Payslip.objects.values_list("overtime_hours", flat=True)), {D("0")})
+
+    def test_absences_never_take_more_than_the_basic_pay(self):
+        self.hire()
+        r = self.hours(self.prepare().json(), absent="12")  # 10.875 days make half a month at 261
+        self.assertEqual((r.json()["payslips"][0]["absences"], r.json()["payslips"][0]["gross"]), ("15000.00", "0.00"))
+        self.assertEqual(self.send(r.json()).status_code, 400)  # the contributions are more than the pay
 
     def test_a_minimum_wage_earner_pays_no_tax(self):
         self.hire(minimum_wage=True)
@@ -110,21 +150,32 @@ class PayrollTests(PayrollTestCase):
         self.assertEqual(self.prepare("Second half").status_code, 201)
         self.hire("Late, Leo")
         self.assertEqual([s["name"] for s in self.prepare().json()["payslips"]], ["Late, Leo"])
-        self.finalize(first)
+        self.approve(first)
         self.post(self.mine, f"payrolls/{first['id']}/void")
         self.assertEqual([s["name"] for s in self.prepare().json()["payslips"]], ["Reyes, Ana"])
 
-    def test_only_the_admin_finalizes_and_only_what_they_saw(self):
+    def test_a_payroll_is_sent_returned_and_approved(self):
         self.hire()
         p = self.prepare("Whole month").json()
-        self.assertEqual(self.finalize(p, self.officer).status_code, 403)
-        self.edit(p["payslips"][0], overtime="5000")
-        self.assertEqual(self.finalize(p).status_code, 400)  # it changed after the admin opened it
-        p = self.mine.get(f"{API}payrolls/{p['id']}/").json()
-        r = self.finalize(p, paid_with="Bank")
+        self.assertEqual(self.finalize(p).status_code, 400)  # not sent yet
+        self.assertEqual(self.send(p, self.mine).status_code, 403)
+        sent = self.send(p).json()
+        self.assertEqual(sent["status"], "Waiting")
+        self.assertEqual([self.hours(p, overtime="1").status_code, self.send(p).status_code, self.officer.delete(f"{API}payrolls/{p['id']}/").status_code,
+                          self.officer.delete(f"{API}payslips/{p['payslips'][0]['id']}/").status_code, self.post(self.mine, f"payrolls/{p['id']}/void").status_code], [400] * 5)
+        back = lambda client, **data: self.post(client, f"payrolls/{p['id']}/return", **data)
+        self.assertEqual([back(self.officer, reason="x").status_code, back(self.mine, reason=" ").status_code], [403, 400])
+        r = back(self.mine, reason="Ana was absent on Monday").json()
+        self.assertEqual((r["status"], r["return_reason"]), ("Draft", "Ana was absent on Monday"))
+        self.assertEqual(back(self.mine, reason="again").status_code, 400)
+        self.hours(p, absent="1")
+        again = self.send(p).json()
+        self.assertEqual(again["return_reason"], "")
+        self.assertEqual(self.finalize(sent).status_code, 400)  # it changed after the admin opened it
+        self.assertEqual(self.finalize(again, self.officer).status_code, 403)
+        r = self.finalize(again, paid_with="Bank")
         self.assertEqual((r.status_code, r.json()["status"]), (200, "Final"), r.content)
-        self.assertEqual(self.finalize(p).status_code, 400)
-        self.assertEqual(self.edit(p["payslips"][0], overtime="1").status_code, 400)
+        self.assertEqual([self.finalize(again).status_code, self.hours(p).status_code, back(self.mine, reason="late").status_code], [400] * 3)
         self.assertEqual(self.officer.delete(f"{API}payslips/{p['payslips'][0]['id']}/").status_code, 400)
         self.assertEqual(self.officer.delete(f"{API}payrolls/{p['id']}/").status_code, 400)
         self.assertEqual(self.post(self.officer, f"payrolls/{p['id']}/void").status_code, 403)
@@ -133,16 +184,14 @@ class PayrollTests(PayrollTestCase):
         self.hire(), self.hire("Cruz, Ben")
         self.assertEqual(self.prepare(client=self.mine).status_code, 403)
         p = self.prepare().json()
-        slip = p["payslips"][0]
         self.assertEqual(self.mine.get(f"{API}payrolls/{p['id']}/").status_code, 200)
-        self.assertEqual([self.mine.delete(f"{API}payslips/{slip['id']}/").status_code, self.mine.delete(f"{API}payrolls/{p['id']}/").status_code], [403] * 2)
-        p = self.edit(slip, self.mine, overtime="1").json()  # but changes amounts, like the finance officer
-        self.assertEqual(self.finalize(p).status_code, 200)
+        self.assertEqual([self.hours(p, self.mine, overtime="1").status_code, self.mine.delete(f"{API}payslips/{p['payslips'][0]['id']}/").status_code,
+                          self.mine.delete(f"{API}payrolls/{p['id']}/").status_code], [403] * 3)
 
     def test_a_final_payroll_is_an_expense_and_voiding_it_takes_both_back(self):
         self.hire()
         p = self.prepare("Whole month").json()
-        self.finalize(p, paid_with="Cash")
+        self.approve(p, paid_with="Cash")
         government, salaries = self.mine.get(f"{API}expenses/").json()
         self.assertEqual((salaries["category"], salaries["amount"], salaries["status"]), ("Salaries", "26542.45", "Paid"))
         self.assertEqual((government["category"], government["amount"], government["due_date"], government["balance"]), ("Taxes and fees", "7437.55", "2027-02-10", "7437.55"))
@@ -156,8 +205,8 @@ class PayrollTests(PayrollTestCase):
     def test_a_new_salary_changes_drafts_but_never_a_final_payroll(self):
         ana = self.hire()
         final = self.prepare("First half").json()
-        self.finalize(final)
-        draft = self.prepare("Second half").json()
+        self.approve(final)
+        draft = self.send(self.prepare("Second half").json()).json()
         self.assertEqual(self.officer.patch(f"{API}employees/{ana['id']}/", {"monthly_salary": "40000"}, format="json").status_code, 200)
         basics = [self.mine.get(f"{API}payrolls/{p['id']}/").json()["payslips"][0]["basic"] for p in (final, draft)]
         self.assertEqual(basics, ["15000.00", "20000.00"])
@@ -176,8 +225,15 @@ class PayrollTests(PayrollTestCase):
     def test_deductions_above_the_pay_stop_the_payroll(self):
         self.hire(salary="400")
         p = self.prepare("Whole month").json()
-        self.assertEqual(self.finalize(p).status_code, 400)
+        self.assertEqual(self.send(p).status_code, 400)
         self.assertEqual(Expense.objects.count(), 0)
+
+    def test_the_newest_payroll_comes_first(self):
+        self.hire()
+        for part, month in (("First half", "2027-01-05"), ("Second half", "2027-01-05"), ("First half", "2027-02-05")):
+            last = self.prepare(part, month, pay_date="2027-02-28").json()
+        self.hours(last, overtime="1")
+        self.assertEqual([p["number"] for p in self.officer.get(f"{API}payrolls/").json()], ["PR-0003", "PR-0002", "PR-0001"])
 
     def test_bad_payrolls_are_refused(self):
         self.hire()
@@ -199,7 +255,7 @@ class EmployeeTests(PayrollTestCase):
         client = self.employee_client(ana)
         p = self.prepare().json()
         self.assertEqual(client.get(f"{API}my-payslips/").json()["payslips"], [])  # a draft is not shown
-        self.finalize(p)
+        self.approve(p)
         mine = client.get(f"{API}my-payslips/").json()
         self.assertEqual((mine["employee"]["name"], [(s["name"], s["number"]) for s in mine["payslips"]]), ("Reyes, Ana", [("Reyes, Ana", "PR-0001")]))
         self.assertEqual(client.get(f"{API}logo/").status_code, 204)  # allowed, but there is none
@@ -291,9 +347,9 @@ class EmployeeTests(PayrollTestCase):
         self.assertEqual(self.post(self.theirs, f"payrolls/{p['id']}/void").status_code, 404)
         for method, path in (("get", f"payrolls/{p['id']}"), ("delete", f"payrolls/{p['id']}"), ("patch", f"employees/{ana['id']}"),
                              ("delete", f"employees/{ana['id']}"), ("post", f"employees/{ana['id']}/login"), ("post", f"employees/{ana['id']}/restore"),
-                             ("patch", f"payslips/{slip['id']}"), ("delete", f"payslips/{slip['id']}")):
+                             ("put", f"payrolls/{p['id']}/hours"), ("post", f"payrolls/{p['id']}/send"), ("delete", f"payslips/{slip['id']}")):
             self.assertEqual(getattr(self.their_officer, method)(f"{API}{path}/", {}, format="json").status_code, 404, path)
-        self.assertEqual(self.finalize(p, self.theirs).status_code, 404)
+        self.assertEqual([self.finalize(p, self.theirs).status_code, self.post(self.theirs, f"payrolls/{p['id']}/return", reason="x").status_code], [404] * 2)
         self.assertEqual(APIClient().get(f"{API}payrolls/").status_code, 401)
 
 
@@ -408,78 +464,3 @@ class EmployeeUploadTests(PayrollTestCase):
         self.upload({}, client=self.their_officer)
         self.assertEqual(self.upload({}).json(), {"added": 1, "updated": 0})
         self.assertEqual(Employee.objects.filter(school=self.other).count(), 1)
-
-
-class DeductionTests(PayrollTestCase):
-    def add(self, employee, client=None, **data):
-        return self.post(client or self.officer, "deductions", **{"employee": employee["id"], "name": "Insurance", "amount": "1000", **data})
-
-    def slip(self, part="First half", month="2027-01-05", pay_date="2027-01-31"):
-        r = self.prepare(part, month, pay_date=pay_date)
-        self.assertEqual(r.status_code, 201, r.content)
-        return r.json(), r.json()["payslips"][0]
-
-    def read(self, payroll):
-        return self.officer.get(f"{API}payrolls/{payroll['id']}/").json()
-
-    def test_a_deduction_is_taken_on_its_half_and_changes_drafts(self):
-        ana = self.hire()
-        payroll, before = self.slip()
-        self.assertEqual(self.add(ana).status_code, 201)
-        self.assertEqual(self.add(ana, name="Second only", schedule="Second half").status_code, 201)
-        after = self.read(payroll)["payslips"][0]
-        self.assertEqual([(d["name"], d["amount"]) for d in after["deductions"]], [("Insurance", "500.00")])
-        self.assertEqual(D(before["net"]) - D(after["net"]), D("500"))
-
-    def test_a_loan_stops_when_paid_and_voiding_gives_it_back(self):
-        ana = self.hire()
-        self.assertEqual(self.add(ana, name="Loan", total="700").status_code, 201)
-        first, slip = self.slip()
-        self.assertEqual((slip["deductions"][0]["amount"], slip["deductions"][0]["balance"]), ("500.00", "200.00"))
-        self.assertEqual(self.finalize(first).status_code, 200)
-        second, slip = self.slip("Second half")
-        self.assertEqual((slip["deductions"][0]["amount"], slip["deductions"][0]["balance"]), ("200.00", "0.00"))
-        self.assertEqual(self.finalize(second).status_code, 200)
-        third, slip = self.slip(month="2027-02-05", pay_date="2027-02-15")
-        self.assertEqual(slip["deductions"], [])
-        self.assertEqual(self.post(self.mine, f"payrolls/{first['id']}/void").status_code, 200)
-        self.assertEqual(self.read(third)["payslips"][0]["deductions"][0]["amount"], "500.00")
-
-    def test_short_pay_takes_what_fits_and_keeps_the_rest_owed(self):
-        ana = self.hire(salary="5000")
-        self.assertEqual(self.add(ana, name="Big", amount="8000").status_code, 201)
-        first, slip = self.slip()
-        taken = D(slip["deductions"][0]["amount"])
-        self.assertEqual(D(slip["net"]), 0)
-        self.assertLess(taken, D("4000"))
-        self.assertEqual(self.finalize(first).status_code, 200)
-        self.assertEqual(D(self.officer.get(f"{API}deductions/").json()[0]["unpaid"]), D("4000") - taken)
-
-    def test_government_amounts_are_typed_over_on_one_payslip(self):
-        self.hire()
-        payroll, slip = self.slip()
-        changed = self.edit(slip, sss_override="100", tax_override="0").json()["payslips"][0]
-        self.assertEqual((changed["sss"], changed["tax"]), ("100.00", "0.00"))
-        back = self.edit(slip, sss_override=None).json()["payslips"][0]
-        self.assertEqual((back["sss"], back["tax"]), (slip["sss"], "0.00"))
-
-    def test_a_school_changes_its_rates_and_goes_back(self):
-        self.hire()
-        payroll, slip = self.slip()
-        official = self.officer.get(f"{API}payroll-rates/").json()["official"]
-        r = self.mine.put(f"{API}payroll-rates/", {**official, "sss_employee": "6"}, format="json")
-        self.assertEqual((r.status_code, r.json()["custom"]), (200, True), r.content)
-        self.assertGreater(D(self.read(payroll)["payslips"][0]["sss"]), D(slip["sss"]))
-        self.assertFalse(self.their_officer.get(f"{API}payroll-rates/").json()["custom"])
-        self.assertEqual(self.officer.put(f"{API}payroll-rates/", {**official, "sss_employee": "90"}, format="json").status_code, 400)
-        self.assertFalse(self.officer.delete(f"{API}payroll-rates/").json()["custom"])
-        self.assertEqual(self.read(payroll)["payslips"][0]["sss"], slip["sss"])
-
-    def test_another_school_never_reads_or_changes_a_deduction(self):
-        ana = self.hire()
-        made = self.add(ana).json()
-        self.assertEqual(self.their_officer.get(f"{API}deductions/").json(), [])
-        self.assertEqual(self.add(ana, client=self.their_officer).status_code, 404)
-        self.assertEqual(self.their_officer.patch(f"{API}deductions/{made['id']}/", {"amount": "1"}, format="json").status_code, 404)
-        self.assertEqual(self.their_officer.delete(f"{API}deductions/{made['id']}/").status_code, 404)
-        self.assertEqual(self.mine.delete(f"{API}deductions/{made['id']}/").status_code, 204)

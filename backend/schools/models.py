@@ -23,6 +23,10 @@ class School(models.Model):
         ACTIVE = "Active"
         SUSPENDED = "Suspended"
 
+    class PayrollDays(models.IntegerChoices):
+        FIVE = 261, "Monday to Friday"
+        SIX = 313, "Monday to Saturday"
+
     product = models.CharField(max_length=20, choices=Product.choices, default=Product.SIS)  # the one system its users may open; set at registration, never changed
     name = models.CharField(max_length=150)
     email = models.EmailField(max_length=254, blank=True, default="")  # the school's contact address; not a login
@@ -44,6 +48,8 @@ class School(models.Model):
     teacher_registration_open = models.BooleanField(default=False, db_default=False)  # the public teacher form of the School Information System
     # The school year registration is for, such as 2027-2028. Blank means the current school year.
     enrollment_year = models.CharField(max_length=9, blank=True, default="")
+    # Work days in a year, for the daily rate on a payroll of the Accounting System.
+    payroll_days = models.PositiveSmallIntegerField(choices=PayrollDays.choices, default=PayrollDays.FIVE, db_default=PayrollDays.FIVE)
     created_at = models.DateTimeField(auto_now_add=True)
     deleted_at = models.DateTimeField(null=True, blank=True, editable=False)  # in the super admin's Trash since then; nobody of the school can log in
     backed_up_at = models.DateTimeField(null=True, blank=True, editable=False)  # when the super admin last downloaded its data

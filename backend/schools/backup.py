@@ -67,11 +67,8 @@ TABLES = [
     ("accounting.ExpensePayment", "school", "Expense payments"),
     ("payroll.Employee", "school", "Employees"),
     ("payroll.EmployeeRegistration", "school", "Employee registrations"),
-    ("payroll.Deduction", "school", "Repeating deductions"),
-    ("payroll.PayrollRates", "school", "Payroll rates"),
     ("payroll.Payroll", "school", "Payrolls"),
     ("payroll.Payslip", "payroll__school", "Payslips"),
-    ("payroll.PayslipDeduction", "payslip__payroll__school", "Payslip deductions"),
     ("accounts.AuditEvent", "school", "Activity log"),
     ("insights.DailyCount", "school", "Log ins per day"),
 ]

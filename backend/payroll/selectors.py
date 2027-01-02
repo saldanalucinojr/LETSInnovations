@@ -1,8 +1,7 @@
-from django.db.models import Count, Exists, OuterRef, Q, Sum
+from django.db.models import Count, Exists, OuterRef, Sum
 from django.shortcuts import get_object_or_404
 
-from . import rates
-from .models import Deduction, Employee, EmployeeRegistration, Payroll, PayrollRates, Payslip
+from .models import Employee, EmployeeRegistration, Payroll, Payslip
 
 GOVERNMENT = [("SSS", "sss"), ("PhilHealth", "philhealth"), ("Pag-IBIG", "pagibig")]
 
@@ -35,29 +34,11 @@ def registrations_of(school_id):
 
 def payrolls_of(school_id):
     return Payroll.objects.filter(school_id=school_id).select_related("created_by", "finalized_by", "salaries", "government").annotate(
-        people=Count("payslips"), gross=Sum("payslips__gross"), net=Sum("payslips__net"))
+        people=Count("payslips"), gross=Sum("payslips__gross"), net=Sum("payslips__net")).order_by("-number")  # Meta.ordering does not apply to a query with totals
 
 
 def payslips_of(school_id):
-    return Payslip.objects.filter(payroll__school_id=school_id).select_related("payroll", "employee").prefetch_related("lines")
-
-
-def rates_of(school_id):
-    """The official rates with what this school changed on top."""
-    own = PayrollRates.objects.filter(school_id=school_id).values_list("data", flat=True).first()
-    return {**rates.OFFICIAL, **(own or {})}
-
-
-def own_rates(school_id):
-    return PayrollRates.objects.filter(school_id=school_id).exists()
-
-
-def deductions_of(school_id):
-    """Of those who still work there, with what each still owes after the approved payrolls."""
-    approved = Q(lines__payslip__payroll__status=Payroll.Status.FINAL)
-    return (Deduction.objects.filter(school_id=school_id, employee__removed_at=None).select_related("employee")
-            .annotate(due=Sum("lines__scheduled", filter=approved, default=0), taken=Sum("lines__amount", filter=approved, default=0))
-            .order_by("employee__name", "created_at", "id"))
+    return Payslip.objects.filter(payroll__school_id=school_id).select_related("payroll", "employee")
 
 
 def government_shares(payslips):
