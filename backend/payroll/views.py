@@ -5,7 +5,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounting.selectors import get_or_404, staff_of, school_of_link_or_404
-from accounting.views import LIST_LIMIT, AdminWritesView, OfficeView, _apply, _valid
+from accounting.serializers import ImportResultSerializer
+from accounting.views import LIST_LIMIT, AdminWritesView, OfficeView, StudentImportView, _apply, _valid
 from accounts.permissions import IsAccountingAdmin, IsAccountingUser, IsEmployee, IsFinanceOfficer
 from accounts.serializers import ChosenLoginSerializer
 from enrollment.services import new_transaction_no
@@ -15,8 +16,10 @@ from .serializers import (
     AgencySerializer,
     EmployeeCreateSerializer,
     EmployeeLinkSerializer,
+    EmployeeListUploadSerializer,
     EmployeeListSerializer,
     EmployeeRegistrationSerializer,
+    EmployeeRowSerializer,
     EmployeeSubmitSerializer,
     OwnPayslipsSerializer,
     PayrollCreateSerializer,
@@ -41,6 +44,20 @@ class EmployeeListView(OfficeView):
         staff = get_or_404(staff_of(request.user.school_id), staff_id) if staff_id else None
         employee = _apply(services.create_employee, request.user, staff=staff, warn=not data.pop("anyway", False), **data)
         return Response(PayrollEmployeeSerializer(employee).data, status=201)
+
+
+class EmployeeImportView(OfficeView):
+    @extend_schema(request=inline_serializer("EmployeeImport", {"employees": EmployeeRowSerializer(many=True)}), responses=ImportResultSerializer)
+    def post(self, request):
+        """All or nothing. When a line is wrong the answer is 400 with problems: [{row, text}], row counted from 0."""
+        rows = EmployeeRowSerializer(data=_valid(EmployeeListUploadSerializer, request.data)["employees"], many=True)
+        if not rows.is_valid():
+            return StudentImportView.refused((n, " ".join(f"{field.replace('_', ' ').capitalize()}: {m}" for field, messages in errors.items() for m in messages))
+                                             for n, errors in rows.errors.items())
+        try:
+            return Response(services.import_employees(request.user, rows.validated_data))
+        except services.ListRefused as e:
+            return StudentImportView.refused(e.problems)
 
 
 class EmployeeDetailView(OfficeView):

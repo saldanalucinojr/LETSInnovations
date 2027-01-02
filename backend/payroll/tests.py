@@ -381,3 +381,28 @@ class EmployeeRegistrationTests(PayrollTestCase):
         self.assertEqual(self.waiting(), [])
         sis = School.objects.create(name="Some School", employee_registration_open=True)
         self.assertEqual(APIClient().get(f"{API}register-employee/{sis.slug}/").status_code, 404)
+
+
+class EmployeeUploadTests(PayrollTestCase):
+    def upload(self, *rows, client=None):
+        return self.post(client or self.officer, "employees/import", employees=[{"last_name": "Cruz", "first_name": "Ben", "position": "Teacher", "monthly_salary": "20000", **r} for r in rows])
+
+    def test_it_adds_and_updates_and_keeps_what_an_empty_box_would_clear(self):
+        self.assertEqual(self.upload({"phone": "0917 111 2222", "minimum_wage": True}).json(), {"added": 1, "updated": 0})
+        self.assertEqual(self.upload({"monthly_salary": "22000", "phone": ""}, {"first_name": "Dina"}).json(), {"added": 1, "updated": 1})
+        ben = Employee.objects.get(school=self.shop, name="Cruz, Ben")
+        self.assertEqual((ben.monthly_salary, ben.phone, ben.minimum_wage), (22000, "0917 111 2222", True))
+        self.assertIsNone(ben.user)
+
+    def test_one_wrong_line_saves_nothing(self):
+        r = self.upload({}, {"first_name": "Dina", "position": "finance officer"}, {})
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertEqual([p["row"] for p in r.json()["problems"]], [1, 2])
+        r = self.upload({}, {"first_name": "Dina", "monthly_salary": "0"})
+        self.assertEqual([p["row"] for p in r.json()["problems"]], [1])
+        self.assertFalse(Employee.objects.exists())
+
+    def test_another_school_keeps_its_own_list(self):
+        self.upload({}, client=self.their_officer)
+        self.assertEqual(self.upload({}).json(), {"added": 1, "updated": 0})
+        self.assertEqual(Employee.objects.filter(school=self.other).count(), 1)

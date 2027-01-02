@@ -45,6 +45,18 @@ class PayrollEmployeeSerializer(GovernmentNumbersFields, serializers.ModelSerial
         return data
 
 
+class EmployeeRowSerializer(PayrollEmployeeSerializer):
+    """One line of an uploaded list. It makes no log in."""
+
+    last_name = serializers.CharField(max_length=70)
+    first_name = serializers.CharField(max_length=70)
+
+
+class EmployeeListUploadSerializer(serializers.Serializer):
+    employees = serializers.ListField(child=serializers.DictField(), min_length=1, max_length=500,
+                                      error_messages={"max_length": "Upload up to 500 employees at a time.", "min_length": "The list has no employees."})
+
+
 class EmployeeCreateSerializer(ChosenLoginSerializer, PayrollEmployeeSerializer):
     username = LoginIdField(required=False, allow_blank=True, write_only=True)
     password = NewPasswordField(required=False, allow_blank=True)

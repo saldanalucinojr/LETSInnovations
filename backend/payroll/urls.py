@@ -5,6 +5,7 @@ from . import views
 # Under accounting/ because the log ins of the Accounting System open no other address.
 urlpatterns = [
     path("accounting/employees/", views.EmployeeListView.as_view()),
+    path("accounting/employees/import/", views.EmployeeImportView.as_view()),
     path("accounting/employees/<int:pk>/", views.EmployeeDetailView.as_view()),
     path("accounting/employees/<int:pk>/login/", views.EmployeeLoginView.as_view()),
     path("accounting/employees/<int:pk>/restore/", views.EmployeeRestoreView.as_view()),

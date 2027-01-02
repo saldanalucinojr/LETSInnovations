@@ -1,5 +1,6 @@
 // The Payroll and Employees pages of the Accounting System.
 // The server works out every deduction and decides who may prepare or approve. This page only shows and sends what was typed.
+import { employeeUploadForm } from "./accounting-import.js";
 import { withIcon } from "./charts.js";
 import { downloadXlsx } from "./export.js";
 import { lockDialog } from "./dialogs.js";
@@ -120,7 +121,7 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
     };
     which.addEventListener("change", show); find.addEventListener("input", show);
     show();
-    return { subtitle: "Everyone who works at the school, their position, and what their log in opens.", actions: [qrButton(), button("Add employee", () => employeeForm())],
+    return { subtitle: "Everyone who works at the school, their position, and what their log in opens.", actions: [qrButton(), button("Upload employees", () => employeeUploadForm({ el, call, table, link, count, problem, done }, rows), "btn btn-outline"), button("Add employee", () => employeeForm())],
       body: [el("section", { class: "acc-block acc-waiting", "aria-label": "Employee registrations" }, el("div", { class: "acc-waiting-head" }, el("h2", {}, waiting.length ? `${count(waiting.length, "employee registration")} to check` : "No employee registrations to check"), link("Look for new ones", route)),
         !!waiting.length && table([
           ["No.", (w) => el("strong", {}, w.number)], ["Name", (w) => el("span", { class: "u-name" }, w.name)], ["Position", (w) => w.position], ["Phone", (w) => w.phone], ["Sent", (w) => when(w.created_at)],

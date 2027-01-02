@@ -1,4 +1,5 @@
 from calendar import monthrange
+from collections import defaultdict
 from datetime import date, timedelta
 
 from django.contrib.auth.hashers import make_password
@@ -7,7 +8,7 @@ from django.db.models import ProtectedError
 from django.utils import timezone
 
 from accounting.models import Expense, ExpensePayment
-from accounting.services import LIMIT, RuleBroken, name_logins, next_number, create_expense, update_contact, warn_of_namesake
+from accounting.services import LIMIT, ListRefused, RuleBroken, name_logins, next_number, create_expense, update_contact, warn_of_namesake
 from accounts import roles, services as account_services
 from accounts.models import User
 from accounts.services import record_event
@@ -90,6 +91,47 @@ def update_employee(user, employee, **data):
 
 
 @transaction.atomic
+@transaction.atomic
+def import_employees(user, rows):
+    """All or nothing. Someone already on file is found by name and updated; an empty optional box keeps what is on file.
+    Nobody is removed and no log in is made. A finance officer is added or changed one at a time, where their log in is."""
+    _lock_school(user.school_id)  # no one can add the same name meanwhile
+    on_file = defaultdict(list)
+    for e in Employee.objects.filter(school_id=user.school_id).select_related("user"):
+        on_file[" ".join(e.name.lower().split())].append(e)
+    listed, new, known, problems = set(), [], [], []
+    for n, row in enumerate(rows):
+        key = " ".join(row["name"].lower().split())
+        matches = on_file[key]
+        active = [e for e in matches if not e.removed_at]
+        officer = row["position"] == roles.FINANCE_OFFICER
+        if key in listed:
+            problem = f"{row['name']} is in the list twice."
+        elif len(active) > 1:
+            problem = f"{len(active)} employees are named {row['name']}. Edit them one by one."
+        elif matches and not active:
+            problem = f"{row['name']} is inactive. Make them active first, or take them out of the list."
+        elif officer != bool(active and _is_officer(active[0])):
+            problem = f"{row['name']}: add or change a finance officer on the Employees page, not by upload."
+        else:
+            problem = ""
+        listed.add(key)
+        if problem:
+            problems.append((n, problem))
+        elif active:
+            known.append((active[0], {k: v for k, v in row.items() if v != ""}))
+        else:
+            new.append(row)
+    if problems:
+        raise ListRefused(problems)
+    for row in new:
+        create_employee(user, **row)
+    for employee, data in known:
+        update_employee(user, employee, **data)
+    record_event(user, f"{user.name} uploaded an employee list: {len(new)} added, {len(known)} updated", user.school)
+    return {"added": len(new), "updated": len(known)}
+
+
 def _make_login(user, employee, username, password, password_hash=""):
     employee.user = account_services.create_school_user(
         actor=user, name=employee.name, email=username, password=password, password_hash=password_hash, school=user.school,
