@@ -59,11 +59,24 @@ function paintCard() {
 // The school email and product a code was sent for. Changing either asks for a new code.
 let codeFor = "";
 const codeKey = () => `${product}|${$("su-school-email").value.trim().toLowerCase()}`;
+/** Shows the typed digits in their boxes and marks the one the next digit goes in. */
+function drawCode() {
+  const typed = $("su-code").value;
+  [...$("su-code-boxes").children].forEach((box, i) => {
+    box.textContent = typed[i] ?? "";
+    box.classList.toggle("now", i === Math.min(typed.length, 5));
+  });
+}
+// "368 939" pasted from an email is taken as 368939.
+$("su-code").addEventListener("input", (e) => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6); drawCode(); });
+// Typing always adds at the end, which is the box marked.
+for (const type of ["focus", "click", "keyup"]) $("su-code").addEventListener(type, (e) => e.target.setSelectionRange(6, 6));
 function paintCode() {
   const sent = codeFor === codeKey();
   $("su-code-box").hidden = !sent;
   $("su-code").required = sent;
   if (!sent) $("su-code").value = "";
+  drawCode();
   $("su-code-to").textContent = $("su-school-email").value.trim();
   $("su-send").textContent = !sent ? "Send code to school email" : accounting() ? "Create account" : "Send application";
 }
@@ -188,6 +201,7 @@ async function sendSignup(emailCode) {
       paintCode();
       say.textContent = answer.detail;
       $("su-code").value = "";
+      drawCode();
       $("su-code").focus();
       return;
     }

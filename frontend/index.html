@@ -314,7 +314,10 @@
           <dl id="su-review"></dl>
           <div id="su-code-box" hidden>
             <label>6-digit code from the email
-              <input id="su-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" aria-describedby="su-code-hint">
+              <span class="otp">
+                <input id="su-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" title="Type all 6 digits" spellcheck="false" aria-describedby="su-code-hint">
+                <span class="otp-boxes" id="su-code-boxes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+              </span>
             </label>
             <p class="auth-hint" id="su-code-hint">Sent to <strong id="su-code-to"></strong>. It works for 10 minutes. Look in Spam too. <button class="su-again" type="button" id="su-again">Send a new code</button></p>
           </div>
