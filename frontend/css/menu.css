@@ -13,7 +13,11 @@ button.badge { cursor: pointer; }
 button.badge:hover { filter: brightness(1.07); }
 .sis button.badge { --ring: rgba(52, 195, 143, .85); background: linear-gradient(135deg, #34c38f, #b9efd8 55%, #fff); color: #06291f; }
 .acc button.badge { --ring: rgba(155, 77, 238, .85); background: linear-gradient(135deg, #3b6ff5, #9b4dee); color: #fff; } /* the Accounting sidebar's gradient */
-button.badge { width: 6.2rem; height: 6.2rem; margin-top: -3.1rem; padding: 0 .4rem; }
+button.badge { width: 7rem; height: 7rem; margin-top: -3.5rem; padding: 0 .4rem; justify-items: center; }
+/* The tag says where to tap: the circle's colours turned around. */
+.badge b { margin-top: .35rem; padding: .22rem .5rem; border-radius: 999px; font-size: .68rem; white-space: nowrap; }
+.sis .badge b { background: #06291f; color: #fff; }
+.acc .badge b { background: #fff; color: #3a1d8a; }
 .badge small { max-width: 5.4rem; margin-top: .2rem; font-size: .7rem; font-weight: 600; line-height: 1.15; }
 .badge small:empty { display: none; }
 @media (hover: hover) { button.badge:hover { scale: 1.15; } }
@@ -77,7 +81,8 @@ button.badge:active { scale: .96; }
   .strip h3 { margin: 0; font-size: 1.15rem; }
   .plate { border-width: 4px; }
   .sys .demo-try { --w: 5.8rem; }
-  button.badge { width: 5.4rem; height: 5.4rem; margin-top: -2.7rem; font-size: .95rem; }
+  button.badge { width: 6.2rem; height: 6.2rem; margin-top: -3.1rem; font-size: .9rem; }
+  .badge b { margin-top: .25rem; padding: .2rem .4rem; font-size: .62rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .photo { transition: transform .7s cubic-bezier(.3, .8, .2, 1); }
