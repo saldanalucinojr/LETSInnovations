@@ -277,7 +277,7 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
     const [title, line, actions, body] = view;
     const pick = el("select", { onchange: async () => { await go(step, Number(pick.value)); pick.value = shown.id; } }, rows.map((p) => el("option", { value: p.id, selected: p === shown }, `${cutoff(p)} (${p.number}, ${stateOf(p)})`)));
     return { subtitle: "", actions: [], body: [
-      el("nav", { class: "pay-band pay-steps", "aria-label": "Payroll steps" }, STEPS.map((name, i) => el("button", { type: "button", "aria-current": name === step && "step", disabled: i > 0 && !shown, onclick: () => go(name) }, `${i + 1} ${name}`))),
+      el("nav", { class: "pay-band pay-steps", "aria-label": "Payroll steps" }, STEPS.map((name, i) => el("button", { type: "button", "aria-current": name === step && "step", disabled: i > 0 && !shown, onclick: () => go(name) }, name))),
       el("div", { class: "pay-head" }, el("div", {}, el("h2", {}, title), el("p", {}, line)), el("div", { class: "pay-actions" }, step !== "Employees" && el("label", { class: "pay-pick" }, "Cut-off", pick), actions)),
       body] };
   }
