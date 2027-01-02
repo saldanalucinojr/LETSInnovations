@@ -106,9 +106,14 @@ class Payslip(models.Model):
     absences = money_field(default=0)
     overtime = money_field(default=0)  # and other extra pay, taxed
     allowance = money_field(default=0)  # not taxed
-    loans = money_field(default=0)
+    loans = money_field(default=0)  # a one-time amount; repeating ones are Deduction
     other_deductions = money_field(default=0)
     note = models.CharField(max_length=200, blank=True, default="")
+    # typed over what would be worked out, on this payslip only. Empty means work it out
+    sss_override = money_field(null=True, blank=True)
+    philhealth_override = money_field(null=True, blank=True)
+    pagibig_override = money_field(null=True, blank=True)
+    tax_override = money_field(null=True, blank=True)
     # computed
     gross = money_field()
     sss = money_field()
@@ -124,3 +129,46 @@ class Payslip(models.Model):
     class Meta:
         ordering = ["employee__name", "id"]
         constraints = [models.UniqueConstraint(fields=["payroll", "employee"], name="one_payslip_per_employee")]
+
+
+class Deduction(models.Model):
+    """Something taken from an employee's pay every payroll until it is deleted, or until its total is paid: insurance, a loan."""
+
+    class Schedule(models.TextChoices):
+        SPLIT = "Split"  # half on each half of the month
+        FIRST = "First half"
+        SECOND = "Second half"
+
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="+")
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name="deductions")
+    name = models.CharField(max_length=60)
+    amount = money_field()  # for one month
+    schedule = models.CharField(max_length=12, choices=Schedule.choices, default=Schedule.SPLIT)
+    total = money_field(null=True, blank=True)  # of a loan. Empty for one that never finishes
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="deduction_amount_positive")]
+
+
+class PayslipDeduction(models.Model):
+    """A Deduction as it was taken on one payslip. What is still owed is worked out from these, so voiding a payroll gives it back."""
+
+    payslip = models.ForeignKey(Payslip, on_delete=models.CASCADE, related_name="lines")
+    deduction = models.ForeignKey(Deduction, null=True, blank=True, on_delete=models.SET_NULL, related_name="lines")
+    name = models.CharField(max_length=60)
+    scheduled = money_field()  # what this payroll's share was
+    amount = money_field()  # what was taken: less when the pay was short, more when catching up
+    balance = money_field(null=True, blank=True)  # of a loan, after this payslip
+
+    class Meta:
+        ordering = ["id"]
+
+
+class PayrollRates(models.Model):
+    """The government rates a school changed. A school without a row uses the official ones in rates.py."""
+
+    school = models.OneToOneField(School, on_delete=models.PROTECT, related_name="+")
+    data = models.JSONField()
+    updated_at = models.DateTimeField(auto_now=True)

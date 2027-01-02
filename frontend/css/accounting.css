@@ -395,3 +395,18 @@ dialog .two-up:has(#position-says) { align-items: start; }
 dialog .two-up > div > label + label { margin-top: .8rem; }
 /* The icons and the phone number stay on one line. Longer texts beside them wrap instead. */
 @media (min-width: 1081px) { .cell-actions .row-actions { flex-wrap: nowrap; } td[data-label="Phone"] { white-space: nowrap; } }
+
+/* Payroll: its three tabs, and the government rates. */
+.pay-tabs { display: flex; flex-wrap: wrap; gap: .3rem; width: fit-content; max-width: 100%; margin-bottom: 1rem; padding: .3rem; border: 1px solid var(--edge); border-radius: 999px; background: var(--surface); }
+.pay-tabs button { min-height: 2.75rem; padding: 0 1.2rem; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.pay-tabs button[aria-pressed="true"] { background: var(--deep); color: #fff; }
+.rates { display: grid; gap: 1rem; }
+.rate-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1rem; }
+.rate-box { display: grid; gap: .7rem; align-content: start; margin: 0; min-width: 0; }
+.rate-box legend { float: left; width: 100%; font-weight: 700; }
+.rate-box label { display: grid; gap: .25rem; font-size: .9rem; font-weight: 500; }
+.rate-box input { min-width: 0; width: 100%; }
+.rate-was { color: var(--coral); }
+.rate-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.rate-head { font-size: .8rem; font-weight: 600; align-items: end; }
+.rate-actions { display: flex; flex-wrap: wrap; gap: .6rem; }

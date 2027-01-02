@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 from django.contrib.auth.hashers import make_password
 from django.db import transaction
-from django.db.models import ProtectedError
+from django.db.models import ProtectedError, Sum
 from django.utils import timezone
 
 from accounting.models import Expense, ExpensePayment
@@ -16,7 +16,7 @@ from enrollment.services import MAX_PENDING, new_transaction_no
 from schools.models import School
 
 from . import rates, selectors
-from .models import Employee, EmployeeRegistration, Payroll, Payslip
+from .models import Deduction, Employee, EmployeeRegistration, Payroll, PayrollRates, Payslip, PayslipDeduction
 
 
 def _lock_school(school_id):
@@ -83,10 +83,7 @@ def update_employee(user, employee, **data):
     if employee.monthly_salary != old.monthly_salary:
         record_event(user, f"{user.name} changed the salary of {employee.name}", user.school)  # no amounts: LETS sees these entries too
     if (employee.monthly_salary, employee.minimum_wage) != (old.monthly_salary, old.minimum_wage):
-        for slip in Payslip.objects.filter(employee=employee, payroll__status=Payroll.Status.DRAFT).select_related("payroll"):
-            slip.monthly_salary, slip.minimum_wage = employee.monthly_salary, employee.minimum_wage
-            _compute(slip).save()
-            slip.payroll.save(update_fields=["updated_at"])
+        _recompute_drafts(user.school_id, employee=employee, salary=True)
     return employee
 
 
@@ -239,21 +236,121 @@ def remove_registration(user, pk):
 
 
 # ---------- payroll ----------
-def _compute(slip):
-    """Fills in everything the office does not type."""
+def _owed(deductions):
+    """{deduction id: (scheduled, taken)} over approved payrolls."""
+    rows = (PayslipDeduction.objects.filter(deduction__in=deductions, payslip__payroll__status=Payroll.Status.FINAL)
+            .values("deduction").annotate(due=Sum("scheduled"), taken=Sum("amount")))
+    return {r["deduction"]: (r["due"], r["taken"]) for r in rows}
+
+
+def _lines(slip, available):
+    """The repeating deductions of this payslip. Each takes only what is left of the pay; the rest stays owed."""
+    part = slip.payroll.part
+    mine = list(Deduction.objects.filter(employee_id=slip.employee_id))
+    history, lines = _owed(mine), []
+    for d in mine:
+        due, taken = history.get(d.pk, (rates.ZERO, rates.ZERO))
+        if part == "Whole month":
+            share = d.amount
+        elif d.schedule == Deduction.Schedule.SPLIT:
+            share = rates.share(d.amount, part)
+        else:
+            share = d.amount if d.schedule == part else rates.ZERO
+        wanted = share + max(due - taken, rates.ZERO)  # with what earlier payrolls could not take
+        if d.total is not None:
+            wanted = min(wanted, max(d.total - taken, rates.ZERO))
+            share = min(share, wanted)
+        if not wanted:
+            continue
+        amount = min(wanted, max(available, rates.ZERO))
+        available -= amount
+        lines.append(PayslipDeduction(deduction=d, name=d.name, scheduled=share, amount=amount, balance=None if d.total is None else d.total - taken - amount))
+    return lines
+
+
+def _compute(slip, table=None):
+    """Fills in everything the office does not type. slip.new_lines is saved by _save."""
+    table = table or selectors.rates_of(slip.payroll.school_id)
     part = slip.payroll.part
     slip.basic = rates.share(slip.monthly_salary, part)
     if slip.absences > slip.basic:
         raise RuleBroken(f"The absences of {slip.employee.name} are more than the salary for this period.")
-    for field, amount in rates.contributions(slip.monthly_salary).items():
+    for field, amount in rates.contributions(slip.monthly_salary, table).items():
         setattr(slip, field, rates.share(amount, part))
+    for field in ("sss", "philhealth", "pagibig"):
+        if (typed := getattr(slip, f"{field}_override")) is not None:
+            setattr(slip, field, typed)
     slip.gross = slip.basic - slip.absences + slip.overtime + slip.allowance
     if slip.gross > LIMIT:
         raise RuleBroken("The pay must be below 10 billion.")
     taxable = slip.gross - slip.allowance - slip.sss - slip.philhealth - slip.pagibig
-    slip.tax = rates.ZERO if slip.minimum_wage else rates.withholding_tax(taxable, part)
-    slip.net = slip.gross - slip.sss - slip.philhealth - slip.pagibig - slip.tax - slip.loans - slip.other_deductions
+    slip.tax = rates.ZERO if slip.minimum_wage else rates.withholding_tax(taxable, part, table)
+    if slip.tax_override is not None:
+        slip.tax = slip.tax_override
+    left = slip.gross - slip.sss - slip.philhealth - slip.pagibig - slip.tax - slip.loans - slip.other_deductions
+    slip.new_lines = _lines(slip, left)
+    slip.net = left - sum(line.amount for line in slip.new_lines)
     return slip
+
+
+def _save(slip):
+    slip.save()
+    slip.lines.all().delete()
+    for line in slip.new_lines:
+        line.payslip = slip
+    PayslipDeduction.objects.bulk_create(slip.new_lines)
+
+
+def _recompute_drafts(school_id, *, employee=None, salary=False):
+    """After something a draft is made from has changed. The caller holds the school lock."""
+    slips = Payslip.objects.filter(payroll__school_id=school_id, payroll__status=Payroll.Status.DRAFT).select_related("payroll", "employee")
+    if employee:
+        slips = slips.filter(employee=employee)
+    table, touched = selectors.rates_of(school_id), {}
+    for slip in slips:
+        if salary:
+            slip.monthly_salary, slip.minimum_wage = slip.employee.monthly_salary, slip.employee.minimum_wage
+        _save(_compute(slip, table))
+        touched[slip.payroll_id] = slip.payroll
+    for payroll in touched.values():  # what the admin has open is no longer what they would approve
+        payroll.save(update_fields=["updated_at"])
+
+
+# ---------- repeating deductions and rates ----------
+@transaction.atomic
+def save_deduction(user, employee, deduction=None, **data):
+    """employee and deduction must already be known to belong to the user's school."""
+    _lock_school(user.school_id)
+    deduction = deduction or Deduction(school_id=user.school_id, employee=employee)
+    for field, value in data.items():
+        setattr(deduction, field, value)
+    deduction.save()
+    record_event(user, f"{user.name} saved the {deduction.name} deduction of {employee.name}", user.school)  # no amounts: LETS sees these entries too
+    _recompute_drafts(user.school_id, employee=employee)
+    return deduction
+
+
+@transaction.atomic
+def delete_deduction(user, deduction):
+    """Stops it. Payslips already approved keep their line."""
+    _lock_school(user.school_id)
+    employee = deduction.employee
+    record_event(user, f"{user.name} stopped the {deduction.name} deduction of {employee.name}", user.school)
+    deduction.delete()
+    _recompute_drafts(user.school_id, employee=employee)
+
+
+@transaction.atomic
+def set_rates(user, data):
+    """data=None goes back to the official rates. Only drafts and later payrolls change."""
+    _lock_school(user.school_id)
+    if data is None:
+        PayrollRates.objects.filter(school_id=user.school_id).delete()
+        record_event(user, f"{user.name} went back to the official payroll rates", user.school)
+    else:
+        PayrollRates.objects.update_or_create(school_id=user.school_id, defaults={"data": data})
+        record_event(user, f"{user.name} changed the payroll rates", user.school)
+    _recompute_drafts(user.school_id)
 
 
 def _period(month, part):
@@ -283,7 +380,9 @@ def create_payroll(user, *, month, part, pay_date):
     if not employees:
         raise RuleBroken("Every employee is already in a payroll for these dates.")
     payroll = Payroll.objects.create(school_id=user.school_id, number=number, part=part, start=start, end=end, pay_date=pay_date, created_by=user)
-    Payslip.objects.bulk_create([_compute(Payslip(payroll=payroll, employee=e, monthly_salary=e.monthly_salary, minimum_wage=e.minimum_wage)) for e in employees])
+    table = selectors.rates_of(user.school_id)
+    for e in employees:
+        _save(_compute(Payslip(payroll=payroll, employee=e, monthly_salary=e.monthly_salary, minimum_wage=e.minimum_wage), table))
     return payroll
 
 
@@ -297,7 +396,7 @@ def update_payslip(slip, **data):
         setattr(slip, field, value)
     if _compute(slip).net < 0:
         raise RuleBroken(f"The deductions are more than the pay by {-slip.net:,.2f}.")
-    slip.save()
+    _save(slip)
     payroll.save(update_fields=["updated_at"])
     return slip
 
@@ -343,6 +442,7 @@ def finalize_payroll(user, payroll, *, seen, paid_with=""):
     payroll.status, payroll.finalized_by, payroll.finalized_at = Payroll.Status.FINAL, user, timezone.now()
     payroll.save()
     record_event(user, f"Payroll PR-{payroll.number:04d} was approved by {user.name}", user.school)
+    _recompute_drafts(user.school_id)  # another draft may not take what this one just did
     return payroll
 
 
@@ -357,3 +457,4 @@ def void_payroll(user, payroll):
     payroll.status = Payroll.Status.VOID
     payroll.save()
     record_event(user, f"Payroll PR-{payroll.number:04d} was voided by {user.name}", user.school)
+    _recompute_drafts(user.school_id)  # what it took is owed again

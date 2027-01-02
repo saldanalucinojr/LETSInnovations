@@ -135,8 +135,8 @@ class PayrollTests(PayrollTestCase):
         p = self.prepare().json()
         slip = p["payslips"][0]
         self.assertEqual(self.mine.get(f"{API}payrolls/{p['id']}/").status_code, 200)
-        self.assertEqual([self.edit(slip, self.mine, overtime="1").status_code, self.mine.delete(f"{API}payslips/{slip['id']}/").status_code,
-                          self.mine.delete(f"{API}payrolls/{p['id']}/").status_code], [403] * 3)
+        self.assertEqual([self.mine.delete(f"{API}payslips/{slip['id']}/").status_code, self.mine.delete(f"{API}payrolls/{p['id']}/").status_code], [403] * 2)
+        p = self.edit(slip, self.mine, overtime="1").json()  # but changes amounts, like the finance officer
         self.assertEqual(self.finalize(p).status_code, 200)
 
     def test_a_final_payroll_is_an_expense_and_voiding_it_takes_both_back(self):
@@ -408,3 +408,78 @@ class EmployeeUploadTests(PayrollTestCase):
         self.upload({}, client=self.their_officer)
         self.assertEqual(self.upload({}).json(), {"added": 1, "updated": 0})
         self.assertEqual(Employee.objects.filter(school=self.other).count(), 1)
+
+
+class DeductionTests(PayrollTestCase):
+    def add(self, employee, client=None, **data):
+        return self.post(client or self.officer, "deductions", **{"employee": employee["id"], "name": "Insurance", "amount": "1000", **data})
+
+    def slip(self, part="First half", month="2027-01-05", pay_date="2027-01-31"):
+        r = self.prepare(part, month, pay_date=pay_date)
+        self.assertEqual(r.status_code, 201, r.content)
+        return r.json(), r.json()["payslips"][0]
+
+    def read(self, payroll):
+        return self.officer.get(f"{API}payrolls/{payroll['id']}/").json()
+
+    def test_a_deduction_is_taken_on_its_half_and_changes_drafts(self):
+        ana = self.hire()
+        payroll, before = self.slip()
+        self.assertEqual(self.add(ana).status_code, 201)
+        self.assertEqual(self.add(ana, name="Second only", schedule="Second half").status_code, 201)
+        after = self.read(payroll)["payslips"][0]
+        self.assertEqual([(d["name"], d["amount"]) for d in after["deductions"]], [("Insurance", "500.00")])
+        self.assertEqual(D(before["net"]) - D(after["net"]), D("500"))
+
+    def test_a_loan_stops_when_paid_and_voiding_gives_it_back(self):
+        ana = self.hire()
+        self.assertEqual(self.add(ana, name="Loan", total="700").status_code, 201)
+        first, slip = self.slip()
+        self.assertEqual((slip["deductions"][0]["amount"], slip["deductions"][0]["balance"]), ("500.00", "200.00"))
+        self.assertEqual(self.finalize(first).status_code, 200)
+        second, slip = self.slip("Second half")
+        self.assertEqual((slip["deductions"][0]["amount"], slip["deductions"][0]["balance"]), ("200.00", "0.00"))
+        self.assertEqual(self.finalize(second).status_code, 200)
+        third, slip = self.slip(month="2027-02-05", pay_date="2027-02-15")
+        self.assertEqual(slip["deductions"], [])
+        self.assertEqual(self.post(self.mine, f"payrolls/{first['id']}/void").status_code, 200)
+        self.assertEqual(self.read(third)["payslips"][0]["deductions"][0]["amount"], "500.00")
+
+    def test_short_pay_takes_what_fits_and_keeps_the_rest_owed(self):
+        ana = self.hire(salary="5000")
+        self.assertEqual(self.add(ana, name="Big", amount="8000").status_code, 201)
+        first, slip = self.slip()
+        taken = D(slip["deductions"][0]["amount"])
+        self.assertEqual(D(slip["net"]), 0)
+        self.assertLess(taken, D("4000"))
+        self.assertEqual(self.finalize(first).status_code, 200)
+        self.assertEqual(D(self.officer.get(f"{API}deductions/").json()[0]["unpaid"]), D("4000") - taken)
+
+    def test_government_amounts_are_typed_over_on_one_payslip(self):
+        self.hire()
+        payroll, slip = self.slip()
+        changed = self.edit(slip, sss_override="100", tax_override="0").json()["payslips"][0]
+        self.assertEqual((changed["sss"], changed["tax"]), ("100.00", "0.00"))
+        back = self.edit(slip, sss_override=None).json()["payslips"][0]
+        self.assertEqual((back["sss"], back["tax"]), (slip["sss"], "0.00"))
+
+    def test_a_school_changes_its_rates_and_goes_back(self):
+        self.hire()
+        payroll, slip = self.slip()
+        official = self.officer.get(f"{API}payroll-rates/").json()["official"]
+        r = self.mine.put(f"{API}payroll-rates/", {**official, "sss_employee": "6"}, format="json")
+        self.assertEqual((r.status_code, r.json()["custom"]), (200, True), r.content)
+        self.assertGreater(D(self.read(payroll)["payslips"][0]["sss"]), D(slip["sss"]))
+        self.assertFalse(self.their_officer.get(f"{API}payroll-rates/").json()["custom"])
+        self.assertEqual(self.officer.put(f"{API}payroll-rates/", {**official, "sss_employee": "90"}, format="json").status_code, 400)
+        self.assertFalse(self.officer.delete(f"{API}payroll-rates/").json()["custom"])
+        self.assertEqual(self.read(payroll)["payslips"][0]["sss"], slip["sss"])
+
+    def test_another_school_never_reads_or_changes_a_deduction(self):
+        ana = self.hire()
+        made = self.add(ana).json()
+        self.assertEqual(self.their_officer.get(f"{API}deductions/").json(), [])
+        self.assertEqual(self.add(ana, client=self.their_officer).status_code, 404)
+        self.assertEqual(self.their_officer.patch(f"{API}deductions/{made['id']}/", {"amount": "1"}, format="json").status_code, 404)
+        self.assertEqual(self.their_officer.delete(f"{API}deductions/{made['id']}/").status_code, 404)
+        self.assertEqual(self.mine.delete(f"{API}deductions/{made['id']}/").status_code, 204)

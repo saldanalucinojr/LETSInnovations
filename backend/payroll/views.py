@@ -11,7 +11,7 @@ from accounts.permissions import IsAccountingAdmin, IsAccountingUser, IsEmployee
 from accounts.serializers import ChosenLoginSerializer
 from enrollment.services import new_transaction_no
 
-from . import selectors, services
+from . import rates, selectors, services
 from .serializers import (
     AgencySerializer,
     EmployeeCreateSerializer,
@@ -21,7 +21,10 @@ from .serializers import (
     EmployeeRegistrationSerializer,
     EmployeeRowSerializer,
     EmployeeSubmitSerializer,
+    DeductionSerializer,
     OwnPayslipsSerializer,
+    PayrollRatesSerializer,
+    RatesSerializer,
     PayrollCreateSerializer,
     PayrollDetailSerializer,
     PayrollEmployeeSerializer,
@@ -184,8 +187,65 @@ class PayrollDetailView(PayrollView):
         return Response(status=204)
 
 
+class DeductionListView(OfficeView):
+    """The repeating deductions. Both office roles change them."""
+
+    @extend_schema(responses=DeductionSerializer(many=True))
+    def get(self, request):
+        return Response(DeductionSerializer(selectors.deductions_of(request.user.school_id), many=True).data)
+
+    @extend_schema(request=DeductionSerializer, responses={201: DeductionSerializer})
+    def post(self, request):
+        data = _valid(DeductionSerializer, request.data)
+        employee = get_or_404(selectors.employees_of(request.user.school_id), data.pop("employee_id"))
+        return Response(DeductionSerializer(_apply(services.save_deduction, request.user, employee, **data)).data, status=201)
+
+
+class DeductionDetailView(OfficeView):
+    def deduction(self, pk):
+        return get_or_404(selectors.deductions_of(self.request.user.school_id), pk)
+
+    @extend_schema(request=DeductionSerializer, responses=DeductionSerializer)
+    def patch(self, request, pk):
+        deduction = self.deduction(pk)
+        data = _valid(DeductionSerializer, request.data, partial=True)
+        data.pop("employee_id", None)  # it stays with the same employee
+        _apply(services.save_deduction, request.user, deduction.employee, deduction, **data)
+        return Response(DeductionSerializer(self.deduction(pk)).data)
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, pk):
+        _apply(services.delete_deduction, request.user, self.deduction(pk))
+        return Response(status=204)
+
+
+class PayrollRatesView(OfficeView):
+    """The government rates of this school. PUT changes them, DELETE goes back to the official ones."""
+
+    def answer(self):
+        school_id = self.request.user.school_id
+        return Response({"custom": selectors.own_rates(school_id), "rates": selectors.rates_of(school_id), "official": rates.OFFICIAL})
+
+    @extend_schema(responses=PayrollRatesSerializer)
+    def get(self, request):
+        return self.answer()
+
+    @extend_schema(request=RatesSerializer, responses=PayrollRatesSerializer)
+    def put(self, request):
+        _apply(services.set_rates, request.user, _valid(RatesSerializer, request.data))
+        return self.answer()
+
+    @extend_schema(responses=PayrollRatesSerializer)
+    def delete(self, request):
+        _apply(services.set_rates, request.user, None)
+        return self.answer()
+
+
 class PayslipView(PayrollView):
-    """Only while the payroll is a draft."""
+    """Only while the payroll is a draft. Both office roles change the amounts; only the finance officer takes someone out."""
+
+    def get_permissions(self):
+        return [IsAccountingUser()] if self.request.method == "PATCH" else super().get_permissions()
 
     def slip(self, pk):
         return get_or_404(selectors.payslips_of(self.request.user.school_id), pk)

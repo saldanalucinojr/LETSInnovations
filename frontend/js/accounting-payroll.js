@@ -5,7 +5,7 @@ import { withIcon } from "./charts.js";
 import { downloadXlsx } from "./export.js";
 import { lockDialog } from "./dialogs.js";
 import { inOrder } from "./names.js";
-import { GOVERNMENT, payrollDoc, payslipDoc, payslipView, payStrip, period, totalOf } from "./payslip.js";
+import { GOVERNMENT, payrollDoc, payslipDoc, payslipView, payStrip, period, restOf, totalOf } from "./payslip.js";
 import { printReport } from "./slip.js";
 import { today } from "./time.js";
 
@@ -133,6 +133,7 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
 
   /* ---------- payroll ---------- */
   let openId = null; // the payroll being looked at, or null for the list
+  let tab = "Payrolls"; // or "Deductions" or "Rates"
   const state = (p) => status(p.status === "Final" ? "Approved" : p.status);
   const show = async (id) => { openId = id; scrollTo(0, 0); await route(); };
 
@@ -153,7 +154,7 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
 
   async function payrollList() {
     const rows = await call("GET", "payrolls/");
-    return { subtitle: "Salaries, with SSS, PhilHealth, Pag-IBIG and tax taken out for you.", actions: isAdmin() ? [] : [button("New payroll", () => newPayroll(rows[0]))],
+    return { actions: isAdmin() ? [] : [button("New payroll", () => newPayroll(rows[0]))],
       body: el("section", { class: "acc-block" }, table([
         ["Payroll", (p) => el("span", { class: "u-name" }, p.number)], ["For", period], ["Pay date", (p) => day(p.pay_date)], ["Employees", (p) => String(p.people), true], ["Total pay", (p) => money(p.gross), true], ["Take-home pay", (p) => money(p.net), true],
         ["Status", state], ["", (p) => el("div", { class: "row-actions" }, link("Open", () => show(p.id), p.number))],
@@ -161,12 +162,21 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
   }
 
   const amount = (label, name, s) => field(label, { name, type: "number", step: "0.01", min: "0", required: true, inputmode: "decimal", value: Number(s[name]) ? s[name] : "0" });
+  const OVERRIDES = [["SSS", "sss"], ["PhilHealth", "philhealth"], ["Pag-IBIG", "pagibig"], ["Withholding tax", "tax"]];
+  const override = ([label, key], s) => field(label, { name: `${key}_override`, type: "number", step: "0.01", min: "0", inputmode: "decimal", value: s[`${key}_override`] ?? "", placeholder: `Worked out: ${plain(s[key])}` });
   const editSlip = (s) => formDialog(`Pay of ${inOrder(s.name)}`, [
-    el("p", {}, `Basic pay for these days is ${money(s.basic)}. SSS, PhilHealth, Pag-IBIG and tax are worked out when you save.`),
+    el("p", {}, `Basic pay for these days is ${money(s.basic)}.`),
     el("div", { class: "two-up" }, amount("Overtime and extra pay", "overtime", s), amount("Allowance, not taxed", "allowance", s)),
-    el("div", { class: "two-up" }, amount("Absences and late", "absences", s), amount("Loans and cash advances", "loans", s)),
-    amount("Other deductions", "other_deductions", s), field("Note on the payslip (optional)", { name: "note", maxlength: 200, value: s.note }),
-  ], "Save", async (values) => { await call("PATCH", `payslips/${s.id}/`, values); await done(`Pay of ${inOrder(s.name)} saved`); });
+    el("div", { class: "two-up" }, amount("Absences and late", "absences", s), amount("One-time loan or cash advance", "loans", s)),
+    amount("Other one-time deduction", "other_deductions", s),
+    el("h3", {}, "Government amounts, this payroll only"), note("Leave a box empty to have it worked out. Type 0 to take nothing."),
+    el("div", { class: "two-up" }, OVERRIDES.slice(0, 2).map((o) => override(o, s))), el("div", { class: "two-up" }, OVERRIDES.slice(2).map((o) => override(o, s))),
+    s.deductions.length ? note(`Repeating: ${s.deductions.map((d) => `${d.name} ${plain(d.amount)}`).join(", ")}. Change these on the Deductions tab.`) : "",
+    field("Note on the payslip (optional)", { name: "note", maxlength: 200, value: s.note }),
+  ], "Save", async (values) => {
+    for (const [, key] of OVERRIDES) if (values[`${key}_override`] === "") values[`${key}_override`] = null;
+    await call("PATCH", `payslips/${s.id}/`, values); await done(`Pay of ${inOrder(s.name)} saved`);
+  }, { wide: true });
   const takeOut = (p, s) => formDialog(`Take ${inOrder(s.name)} out of ${p.number}?`, [el("p", {}, "They get no pay from this payroll. What you typed for them here is lost. They stay on your list of employees.")], "Take out", async () => {
     await call("DELETE", `payslips/${s.id}/`); await done(`${inOrder(s.name)} is out of ${p.number}`);
   }, { danger: true });
@@ -194,7 +204,7 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
   }, { danger: true });
 
   async function payrollDetail(id) {
-    const p = await call("GET", `payrolls/${id}/`), draft = p.status === "Draft", editable = draft && !isAdmin(), extra = (s) => totalOf([s], "overtime", "allowance"), file = `Payroll ${p.number} ${p.start} to ${p.end}`;
+    const p = await call("GET", `payrolls/${id}/`), draft = p.status === "Draft", editable = draft && !isAdmin(), /* both roles change amounts */ extra = (s) => totalOf([s], "overtime", "allowance"), file = `Payroll ${p.number} ${p.start} to ${p.end}`;
     return { subtitle: `${p.number}, for ${period(p)}`, actions: [button("All payrolls", () => show(null), "btn btn-outline"), draft && isAdmin() && withIcon("check", button("Approve payroll", () => finalizeForm(p)))].filter(Boolean),
       body: [
         el("section", { class: "acc-block pay-top" }, el("div", { class: "det-top" }, el("h2", { class: "no" }, `${money(p.net)} take-home pay`, state(p)),
@@ -204,17 +214,87 @@ export function payrollPages({ el, call, table, button, link, iconLink, status, 
         payStrip(p.payslips), draft && el("p", { class: "acc-warn" }, isAdmin() ? "This payroll waits for your approval. If something is wrong, ask your finance officer to correct it." : "This is a draft. Your accounting admin checks and approves it.")),
         el("section", { class: "acc-block pay-people" }, el("h2", {}, "Employees"), table([
           ["Name", (s) => [el("span", { class: "u-name" }, s.name), el("span", { class: "u-email" }, `${s.code}, ${s.position}`)]], ["Basic pay", (s) => plain(s.basic), true], ["Extra pay", (s) => plain(extra(s)), true], ["Absences", (s) => plain(s.absences), true],
-          ["Government", (s) => plain(totalOf([s], ...GOVERNMENT)), true], ["Loans, other", (s) => plain(totalOf([s], "loans", "other_deductions")), true], ["Take-home", (s) => el("strong", { class: Number(s.net) < 0 && "late" }, plain(s.net)), true],
-          ["", (s) => el("div", { class: "row-actions" }, iconLink("receipt", "See payslip", () => openSlip(p, s), `of ${s.name}`), editable && [iconLink("edit", "Edit pay", () => editSlip(s), `of ${s.name}`), p.payslips.length > 1 && iconLink("trash", "Take out", () => takeOut(p, s), s.name, true)])],
+          ["Government", (s) => plain(totalOf([s], ...GOVERNMENT)), true], ["Loans, other", (s) => plain(restOf([s])), true], ["Take-home", (s) => el("strong", { class: Number(s.net) < 0 && "late" }, plain(s.net)), true],
+          ["", (s) => el("div", { class: "row-actions" }, iconLink("receipt", "See payslip", () => openSlip(p, s), `of ${s.name}`), draft && iconLink("edit", "Edit pay", () => editSlip(s), `of ${s.name}`), editable && [p.payslips.length > 1 && iconLink("trash", "Take out", () => takeOut(p, s), s.name, true)])],
         ], p.payslips, "")),
         el("section", { class: "acc-block" }, el("h2", {}, "To send to the government"), note("Pay each agency before its own deadline. SSS includes the Employees' Compensation that only the school pays."), table([
           ["Agency", (g) => el("span", { class: "u-name" }, g.agency)], ["From employees", (g) => plain(g.employees), true], ["From the school", (g) => plain(g.school), true], ["Total", (g) => el("strong", {}, plain(g.total)), true],
         ], p.government, ""), el("p", { class: "acc-sumline" }, "Total to send: ", el("strong", {}, money(sent(p))))),
       ] };
   }
+  /* ---------- repeating deductions ---------- */
+  const NAMES = ["Insurance", "SSS loan", "Pag-IBIG loan", "Company loan", "Cash advance"];
+  const WHEN = [["Split", "Half on each payroll"], ["First half", "1st to 15th only"], ["Second half", "16th to end only"]];
+  function deductionForm(d, people) {
+    const choose = (label, name, options, now) => el("label", {}, label, el("select", { name, required: true }, options.map(([v, t]) => el("option", { value: v, selected: v === now }, t))));
+    formDialog(d ? `${d.name} of ${inOrder(d.employee_name)}` : "Add deduction", [
+      !d && choose("Employee", "employee", [["", "Choose an employee"], ...people.map((e) => [e.id, `${e.name}, ${e.code}`])]),
+      field("Deduction", { name: "name", required: true, maxlength: 60, value: d?.name, list: "ded-names", autocomplete: "off" }), el("datalist", { id: "ded-names" }, NAMES.map((n) => el("option", { value: n }))),
+      el("div", { class: "two-up" }, field("Amount for one month", { name: "amount", type: "number", step: "0.01", min: "0.01", required: true, inputmode: "decimal", value: d?.amount }), choose("Taken", "schedule", WHEN, d?.schedule ?? "Split")),
+      field("Total of the loan (optional)", { name: "total", type: "number", step: "0.01", min: "0.01", inputmode: "decimal", value: d?.total }),
+      note("With a total, it stops once that much has been taken. Without one, it repeats until you stop it. A payroll of the whole month takes the full monthly amount."),
+    ], d ? "Save" : "Add deduction", async (values) => {
+      await call(d ? "PATCH" : "POST", d ? `deductions/${d.id}/` : "deductions/", { ...values, total: values.total || null });
+      await done(`${values.name} saved`);
+    });
+  }
+  const stopDeduction = (d) => formDialog(`Stop ${d.name} for ${inOrder(d.employee_name)}?`, [el("p", {}, "It is not taken from now on, and is removed from drafts. Approved payslips keep it.")], "Stop deduction",
+    async () => { await call("DELETE", `deductions/${d.id}/`); await done(`${d.name} stopped`); }, { danger: true, mark: "trash" });
+
+  async function deductionList() {
+    const [rows, people] = await Promise.all([call("GET", "deductions/"), call("GET", "employees/")]), list = el("div");
+    const find = el("input", { type: "search", placeholder: "Employee or deduction" });
+    const show = () => list.replaceChildren(table([
+      ["Employee", (d) => el("span", { class: "u-name" }, d.employee_name)],
+      ["Deduction", (d) => [el("span", { class: "u-name" }, d.name), Number(d.unpaid) > 0 && el("span", { class: "u-email" }, `${plain(d.unpaid)} waiting from short pay`)]],
+      ["A month", (d) => plain(d.amount), true], ["Taken", (d) => WHEN.find(([v]) => v === d.schedule)[1]],
+      ["Still owed", (d) => (d.total === null ? "No total" : Number(d.balance) ? [plain(d.balance), el("span", { class: "u-email" }, `of ${plain(d.total)}`)] : status("Paid")), true],
+      ["", (d) => el("div", { class: "row-actions" }, iconLink("edit", "Edit", () => deductionForm(d, people), `${d.name} of ${d.employee_name}`), iconLink("trash", "Remove", () => stopDeduction(d), `${d.name} of ${d.employee_name}`, true))],
+    ], rows.filter((d) => has(find.value, d.employee_name, d.name)), rows.length ? "Nothing matches your search." : "No repeating deductions yet. Add insurance or a loan once, and every payroll takes it."));
+    find.addEventListener("input", show);
+    show();
+    return { actions: people.length ? [button("Add deduction", () => deductionForm(null, people))] : [],
+      body: [el("div", { class: "acc-filters" }, el("label", { class: "search" }, "Search", find)), el("section", { class: "acc-block" }, list)] };
+  }
+
+  /* ---------- government rates ---------- */
+  const AGENCY_RATES = [
+    ["SSS", [["sss_employee", "Employee, %"], ["sss_employer", "School, %"], ["sss_min_credit", "Lowest salary credit"], ["sss_max_credit", "Highest salary credit"]]],
+    ["PhilHealth", [["philhealth", "Total, %, half each"], ["philhealth_floor", "Lowest salary used"], ["philhealth_ceiling", "Highest salary used"]]],
+    ["Pag-IBIG", [["pagibig_employee", "Employee, %"], ["pagibig_employer", "School, %"], ["pagibig_ceiling", "Highest salary used"]]],
+  ];
+  const TAX_TABLES = [["tax_monthly", "Withholding tax, whole month"], ["tax_semi_monthly", "Withholding tax, half a month"]];
+  async function rateForm() {
+    const { custom, rates, official } = await call("GET", "payroll-rates/");
+    const box = (name, value, label) => el("input", { name, type: "number", step: "0.01", min: "0", required: true, inputmode: "decimal", value: Number(value), "aria-label": label });
+    const agency = ([title, boxes]) => el("fieldset", { class: "acc-block rate-box" }, el("legend", {}, title), boxes.map(([key, label]) => el("label", {}, label, box(key, rates[key]),
+      Number(rates[key]) !== Number(official[key]) && el("small", { class: "rate-was" }, `Official: ${Number(official[key]).toLocaleString("en-US")}`))));
+    const taxes = ([key, title]) => el("fieldset", { class: "acc-block rate-box rate-tax" }, el("legend", {}, title),
+      el("div", { class: "rate-row rate-head", "aria-hidden": "true" }, el("span", {}, "Taxable pay from"), el("span", {}, "Tax on that much"), el("span", {}, "% of the rest")),
+      rates[key].map((row, i) => el("div", { class: "rate-row" }, row.map((v, j) => box(`${key}.${i}.${j}`, v, `${title}, bracket ${i + 1}, ${["from", "fixed tax", "percent"][j]}`)))));
+    const error = el("p", { class: "form-error", role: "alert" });
+    const form = el("form", { class: "rates" }, el("div", { class: "rate-grid" }, AGENCY_RATES.map(agency)), el("div", { class: "rate-grid" }, TAX_TABLES.map(taxes)), error,
+      el("div", { class: "rate-actions" }, el("button", { type: "submit", class: "btn" }, "Save rates"),
+        custom && button("Use official rates", async () => { try { await call("DELETE", "payroll-rates/"); await done("Official rates are back"); } catch (err) { error.textContent = problem(err); } }, "btn btn-outline")));
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const values = Object.fromEntries(new FormData(form)), sent = {};
+      for (const [, boxes] of AGENCY_RATES) for (const [key] of boxes) sent[key] = values[key];
+      for (const [key] of TAX_TABLES) sent[key] = rates[key].map((row, i) => row.map((_, j) => values[`${key}.${i}.${j}`]));
+      try { await call("PUT", "payroll-rates/", sent); await done("Rates saved. Drafts are worked out again."); } catch (err) { error.textContent = problem(err); }
+    });
+    return { actions: [], body: [note(`${custom ? "Your school uses its own rates." : "These are the official rates."} Saving changes drafts and later payrolls, never approved ones. Your school answers for any rate it changes.`), form] };
+  }
+
+  const TABS = [["Payrolls", payrollList, "Salaries, with SSS, PhilHealth, Pag-IBIG and tax taken out for you."], ["Deductions", deductionList, "Insurance, loans and anything else taken every payroll."], ["Rates", rateForm, "What SSS, PhilHealth, Pag-IBIG and tax take."]];
+  async function tabbed() {
+    const [, load, subtitle] = TABS.find(([name]) => name === tab), page = await load();
+    const bar = el("div", { class: "pay-tabs", role: "group", "aria-label": "Payroll" }, TABS.map(([name]) => el("button", { type: "button", "aria-pressed": String(name === tab), onclick: () => { tab = name; route(); } }, name)));
+    return { ...page, subtitle, body: [bar, ...[page.body].flat()] };
+  }
   async function payroll() {
-    if (!openId) return payrollList();
-    try { return await payrollDetail(openId); } catch (err) { if (err.status !== 404) throw err; openId = null; return payrollList(); } // someone else deleted the draft
+    if (!openId) return tabbed();
+    try { return await payrollDetail(openId); } catch (err) { if (err.status !== 404) throw err; openId = null; return tabbed(); } // someone else deleted the draft
   }
 
   return { employees, payroll, checkEmployee };

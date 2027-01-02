@@ -19,5 +19,8 @@ urlpatterns = [
     path("accounting/payrolls/<int:pk>/finalize/", views.PayrollFinalizeView.as_view()),
     path("accounting/payrolls/<int:pk>/void/", views.PayrollVoidView.as_view()),
     path("accounting/payslips/<int:pk>/", views.PayslipView.as_view()),
+    path("accounting/deductions/", views.DeductionListView.as_view()),
+    path("accounting/deductions/<int:pk>/", views.DeductionDetailView.as_view()),
+    path("accounting/payroll-rates/", views.PayrollRatesView.as_view()),
     path("accounting/my-payslips/", views.OwnPayslipsView.as_view()),
 ]
