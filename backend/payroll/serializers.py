@@ -6,8 +6,9 @@ from accounting.models import Method
 from accounting.serializers import BusinessSerializer
 from accounts import roles
 from accounts.serializers import ChosenLoginSerializer, LoginIdField, NewPasswordField, compose_name, full_name, government_number, phone_field
+from schools.models import School
 
-from .models import Deduction, Employee, EmployeeRegistration, Payroll, Payslip, PayslipDeduction
+from .models import Employee, EmployeeRegistration, Payroll, Payslip
 
 
 def _money(**kwargs):
@@ -119,79 +120,30 @@ class EmployeeLinkSerializer(serializers.Serializer):
     open = serializers.BooleanField(source="accounting_forms_open")
 
 
-class PayslipDeductionSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = PayslipDeduction
-        fields = ["name", "amount", "scheduled", "balance"]
+class WorkDaysSerializer(serializers.Serializer):
+    work_days = serializers.ChoiceField(School.PayrollDays.choices, source="payroll_days", help_text="In a year. The daily rate is the monthly salary x 12 / this.")
 
 
-class DeductionSerializer(serializers.ModelSerializer):
-    employee = serializers.IntegerField(source="employee_id")
-    employee_name = serializers.CharField(source="employee.name", read_only=True)
-    name = serializers.CharField(max_length=60)
-    amount = _money(min_value=Decimal("0.01"), help_text="For one month.")
-    total = _money(min_value=Decimal("0.01"), required=False, allow_null=True, help_text="Of a loan. Empty when it never finishes.")
-    balance = serializers.SerializerMethodField()
-    unpaid = serializers.SerializerMethodField()
-
-    class Meta:
-        model = Deduction
-        fields = ["id", "employee", "employee_name", "name", "amount", "schedule", "total", "balance", "unpaid"]
-
-    def get_balance(self, d) -> str | None:
-        return None if d.total is None else f"{max(d.total - getattr(d, 'taken', 0), 0):.2f}"
-
-    def get_unpaid(self, d) -> str:
-        """What short pay left for the next payroll."""
-        return f"{max(getattr(d, 'due', 0) - getattr(d, 'taken', 0), 0):.2f}"
+class HoursRowSerializer(serializers.Serializer):
+    id = serializers.IntegerField(help_text="Of the payslip.")
+    overtime_hours = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("300"))
+    absent_days = serializers.DecimalField(max_digits=4, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("31"))
 
 
-class TaxRowField(serializers.ListField):
-    child = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0"))
-
-    def __init__(self, **kwargs):
-        super().__init__(min_length=3, max_length=3, **kwargs)
-
-
-class RatesSerializer(serializers.Serializer):
-    sss_employee, sss_employer, philhealth, pagibig_employee, pagibig_employer = (
-        serializers.DecimalField(max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("50")) for _ in range(5))
-    sss_min_credit, sss_max_credit, philhealth_floor, philhealth_ceiling, pagibig_ceiling = (_money(min_value=Decimal("0")) for _ in range(5))
-    tax_monthly = serializers.ListField(child=TaxRowField(), min_length=1, max_length=10, help_text="[from, tax on that much, percent on the rest]")
-    tax_semi_monthly = serializers.ListField(child=TaxRowField(), min_length=1, max_length=10)
-
-    def validate(self, data):
-        for low, high, field in (("sss_min_credit", "sss_max_credit", "SSS"), ("philhealth_floor", "philhealth_ceiling", "PhilHealth")):
-            if data[low] > data[high]:
-                raise serializers.ValidationError({low: f"The lowest {field} salary is above the highest."})
-        for key in ("tax_monthly", "tax_semi_monthly"):
-            if any(percent > 100 for _, _, percent in data[key]):
-                raise serializers.ValidationError({key: "A tax percent cannot be above 100."})
-        return {k: [[str(v) for v in row] for row in value] if k.startswith("tax_") else str(value) for k, value in data.items()}
-
-
-class PayrollRatesSerializer(serializers.Serializer):
-    custom = serializers.BooleanField(help_text="The school changed them.")
-    rates = RatesSerializer()
-    official = RatesSerializer()
+class HoursSerializer(serializers.Serializer):
+    rows = HoursRowSerializer(many=True, allow_empty=False)
 
 
 class PayslipSerializer(serializers.ModelSerializer):
-    """The office may change only the fields below that are not read-only."""
-
     name = serializers.CharField(source="employee.name", read_only=True)
     code = serializers.CharField(source="employee.code", read_only=True)
     position = serializers.CharField(source="employee.position", read_only=True)
-    absences, overtime, allowance, loans, other_deductions = (_money(min_value=Decimal("0"), required=False) for _ in range(5))
-    sss_override, philhealth_override, pagibig_override, tax_override = (_money(min_value=Decimal("0"), required=False, allow_null=True) for _ in range(4))
-    deductions = PayslipDeductionSerializer(source="lines", many=True, read_only=True)
 
     class Meta:
         model = Payslip
-        fields = ["id", "name", "code", "position", "monthly_salary", "minimum_wage", "basic", "absences", "overtime", "allowance", "loans", "other_deductions", "note",
-                  "sss_override", "philhealth_override", "pagibig_override", "tax_override", "deductions",
+        fields = ["id", "name", "code", "position", "monthly_salary", "minimum_wage", "basic", "overtime_hours", "absent_days", "overtime", "absences", "note",
                   "gross", "sss", "philhealth", "pagibig", "tax", "net", "sss_employer", "philhealth_employer", "pagibig_employer"]
-        read_only_fields = ["monthly_salary", "minimum_wage", "basic", "gross", "sss", "philhealth", "pagibig", "tax", "net", "sss_employer", "philhealth_employer", "pagibig_employer"]
+        read_only_fields = fields
 
 
 class PayrollSerializer(serializers.ModelSerializer):
@@ -204,7 +156,7 @@ class PayrollSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Payroll
-        fields = ["id", "number", "part", "start", "end", "pay_date", "status", "people", "gross", "net", "prepared_by", "finalized_by", "finalized_at", "updated_at"]
+        fields = ["id", "number", "part", "start", "end", "pay_date", "status", "people", "gross", "net", "prepared_by", "finalized_by", "finalized_at", "updated_at", "work_days", "return_reason"]
 
     def get_number(self, p) -> str:
         return f"PR-{p.number:04d}"
@@ -236,6 +188,10 @@ class PayrollCreateSerializer(serializers.Serializer):
         if data["pay_date"] < data["month"].replace(day=1):
             raise serializers.ValidationError({"pay_date": "The pay date is before the month of this payroll."})
         return data
+
+
+class PayrollReturnSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=200, help_text="What the finance officer must correct.")
 
 
 class PayrollFinalizeSerializer(serializers.Serializer):

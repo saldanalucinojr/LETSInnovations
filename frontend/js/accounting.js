@@ -625,7 +625,9 @@ async function suppliesPage() {
 }
 
 async function schoolPage() {
-  const b = business = await call("GET", "business/"), error = el("p", { class: "form-error", role: "alert" }), logoError = el("p", { class: "form-error", role: "alert" });
+  const [b, { work_days: workDays }] = await Promise.all([call("GET", "business/"), call("GET", "payroll-days/")]);
+  business = b;
+  const error = el("p", { class: "form-error", role: "alert" }), logoError = el("p", { class: "form-error", role: "alert" }), daysError = el("p", { class: "form-error", role: "alert" });
   const box = (label, name, value, attrs) => field(label, { name, value, required: true, ...attrs });
   const picture = el("div", { class: "logo-now" }, logoPicture() ?? note("No picture yet."));
   return { subtitle: "Printed at the top of your invoices, receipts and reports.", actions: [], body: el("div", { class: "acc-cards" },
@@ -638,7 +640,13 @@ async function schoolPage() {
     box("Email", "email", b.email, { type: "email", maxlength: 254 }), box("Street address", "address", b.street, { maxlength: 255 }),
     el("div", { class: "two-up" }, box("Barangay", "barangay", b.barangay, { maxlength: 100 }), box("City or municipality", "city", b.city, { maxlength: 100 })),
     box("Province", "province", b.province, { maxlength: 100 }), error, el("button", { type: "submit", class: "btn" }, "Save school details")),
-    el("section", { class: "acc-card w5 school-form" }, el("h2", {}, "School picture or logo"), picture, el("label", {}, "Choose a PNG or JPG, up to 1 MB", logoInput((text) => { logoError.textContent = text; })), logoError, note("It shows beside the school name and on printed invoices and reports, not on the small receipt."))) };
+    el("section", { class: "acc-card w5 school-form" }, el("h2", {}, "School picture or logo"), picture, el("label", {}, "Choose a PNG or JPG, up to 1 MB", logoInput((text) => { logoError.textContent = text; })), logoError, note("It shows beside the school name and on printed invoices and reports, not on the small receipt.")),
+    el("form", { class: "acc-card w7 school-form", onsubmit: async (e) => {
+      e.preventDefault();
+      daysError.textContent = "";
+      try { await call("PUT", "payroll-days/", Object.fromEntries(new FormData(e.target))); toast("Work days saved"); } catch (err) { daysError.textContent = problem(err); }
+    } }, el("h2", {}, "Work days for payroll"), el("label", {}, "Your employees work", el("select", { name: "work_days" }, [[261, "Monday to Friday, 261 days a year"], [313, "Monday to Saturday, 313 days a year"]].map(([v, t]) => el("option", { value: v, selected: v === workDays }, t)))),
+    note("The daily rate is the monthly salary × 12 ÷ these days. It sets what an absent day takes and what overtime adds. Approved payrolls do not change."), daysError, el("button", { type: "submit", class: "btn" }, "Save work days"))) };
 }
 
 function expensePayments(x) {
@@ -712,10 +720,10 @@ function invoiceDetail(i) {
 const HINTS = {
   collect: "Record tuition and other payments", report: "View, download or print by date",
   overview: "Money in, money out and what is left", invoices: "Bill students and see who has paid", payments: "Find, print or void a receipt", expenses: "Bills to pay and money spent",
-  payroll: "Salaries, deductions and payslips", employees: "Staff, positions, salaries and log ins",
+  payroll: "Hours, pay, approval and payslips", employees: "Staff, positions, salaries and log ins",
   customers: "What each has paid and still owes", supplies: "Items you sell, and how many are left", school: "Address, TIN, telephone and school picture",
 };
-const OFF = ["payroll"]; // in the menu as "Soon" and cannot be opened. Empty this list to turn a page back on
+const OFF = []; // in the menu as "Soon" and cannot be opened. Empty this list to turn a page back on
 const ofRole = () => Object.keys(PAGES).filter((key) => PAGES[key][3].includes(me.role));
 const allowed = () => ofRole().filter((key) => !OFF.includes(key));
 /* ---------- the Trial plan ---------- */

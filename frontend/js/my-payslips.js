@@ -23,15 +23,15 @@ function draw() {
   } }, el("strong", {}, period(p)), el("span", { class: "num" }, money(p.net)), el("small", {}, `Paid ${day(p.pay_date)}`), el("small", { class: "num" }, p.number)));
   $("main").replaceChildren(
     el("header", { class: "own-head" }, el("p", { class: "own-who" }, el("strong", {}, inOrder(e.name)), [e.code, e.position].map((t) => el("span", {}, t))),
-      el("h1", {}, s ? `${money(s.net)} take-home pay` : "No payslips yet"),
+      el("h1", {}, s ? `${money(s.net)} net pay` : "No payslips yet"),
       el("p", {}, s ? `For ${period(s)}. Pay date ${day(s.pay_date)}.` : "Your payslip shows here as soon as the school approves a payroll.")),
     el("div", { class: "own-cols" },
       s && el("section", { class: "acc-block pay-top", "aria-labelledby": "own-slip" }, el("div", { class: "det-top" }, el("h2", { id: "own-slip", tabindex: "-1" }, `Payslip ${s.number}`),
         el("div", { class: "head-actions" }, el("button", { type: "button", class: "btn btn-outline", onclick: () => downloadPdf(doc, `Payslip ${s.number} ${s.start} to ${s.end}`) }, "PDF file"), el("button", { type: "button", class: "btn btn-outline", onclick: () => printReport(doc, plain) }, "Print"))), payslipView(s)),
       el("div", { class: "own-side" },
         slips.length > 0 && el("section", { class: "acc-block", "aria-labelledby": "own-all" }, el("h2", { id: "own-all" }, "All payslips"), el("ul", { class: "own-list" }, slips.map(row))),
-        slips.length > 0 && el("section", { class: "acc-block", "aria-labelledby": "own-year" }, el("h2", { id: "own-year" }, `Paid in ${year}`), facts([["Total pay", plain(totalOf(thisYear, "gross"))], ["SSS", plain(totalOf(thisYear, "sss"))], ["PhilHealth", plain(totalOf(thisYear, "philhealth"))],
-          ["Pag-IBIG", plain(totalOf(thisYear, "pagibig"))], ["Withholding tax", plain(totalOf(thisYear, "tax"))], ["Take-home pay", plain(totalOf(thisYear, "net"))]])),
+        slips.length > 0 && el("section", { class: "acc-block", "aria-labelledby": "own-year" }, el("h2", { id: "own-year" }, `Paid in ${year}`), facts([["Gross pay", plain(totalOf(thisYear, "gross"))], ["SSS", plain(totalOf(thisYear, "sss"))], ["PhilHealth", plain(totalOf(thisYear, "philhealth"))],
+          ["Pag-IBIG", plain(totalOf(thisYear, "pagibig"))], ["Withholding tax", plain(totalOf(thisYear, "tax"))], ["Net pay", plain(totalOf(thisYear, "net"))]])),
         el("section", { class: "acc-block", "aria-labelledby": "own-file" }, el("h2", { id: "own-file" }, "On file at the school"), facts([["Monthly salary", plain(e.monthly_salary)], ["SSS number", e.sss_no || "None"], ["PhilHealth number", e.philhealth_no || "None"], ["Pag-IBIG number", e.pagibig_no || "None"], ["TIN", e.tin || "None"]])))),
     el("p", { class: "own-help" }, "Is something wrong or missing? Tell the school's office", contact && `, or contact ${contact}`, ". ", el("a", { href: "terms.html#privacy" }, "Privacy notice")));
   document.title = `My payslips, ${school.name}`;

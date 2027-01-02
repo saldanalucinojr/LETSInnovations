@@ -4,7 +4,7 @@
 import { iconUrl } from "./charts.js";
 
 const BUTTONS = ".btn, .row-actions .link, .head-actions .link, .trail .link, .acc-waiting .link";
-const WORDS = ".dlg-actions, .note-actions, .an-form, .last-actions, .reg-form, .pw-line"; // the words stay here, and on .btn-big
+const WORDS = ".dlg-actions, .note-actions, .pay-actions, .pay-foot, .an-form, .last-actions, .reg-form, .pw-line"; // the words stay here, and on .btn-big
 const LEAVE = ".child-tabs, .dl-types, .rail"; // names and file types, which have their own look
 
 // [words, drawing, colour]: the first that fits. Words with no line here keep their plain button.
