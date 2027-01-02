@@ -14,7 +14,6 @@ from accounts.permissions import IsAccountingAdmin, IsAccountingUser, IsEmployee
 from accounts.selectors import recent_events_of_school
 from accounts.serializers import AuditEventSerializer, ChosenLoginSerializer, MeSerializer, PasswordSerializer, SchoolUserSerializer
 from accounts.views import set_auth_cookies
-from enrollment.selectors import is_open
 from enrollment.services import new_transaction_no
 from schools import services as school_services
 from schools.serializers import SchoolDetailsSerializer
@@ -214,7 +213,7 @@ class RegisterView(APIView):
     @extend_schema(responses=inline_serializer("RegisterSchool", {"school": serializers.CharField(), "open": serializers.BooleanField()}))
     def get(self, request, slug):
         school = selectors.school_of_link_or_404(slug)
-        return Response({"school": school.name, "open": is_open(school)})
+        return Response({"school": school.name, "open": school.accounting_forms_open})
 
     @extend_schema(request=RegistrationSubmitSerializer, responses={201: inline_serializer("RegisterSent", {"number": serializers.CharField()})})
     def post(self, request, slug):
@@ -225,17 +224,12 @@ class RegisterView(APIView):
         return Response({"number": registration.number}, status=201)
 
 
-class RegistrationLinkView(AdminWritesView):
-    """The school's own link. Only the accounting admin opens or closes the form."""
+class RegistrationLinkView(OfficeView):
+    """The school's own link. The form is always open."""
 
     @extend_schema(responses=RegistrationLinkSerializer)
     def get(self, request):
         return Response(RegistrationLinkSerializer(request.user.school).data)
-
-    @extend_schema(request=RegistrationLinkSerializer, responses=RegistrationLinkSerializer)
-    def patch(self, request):
-        is_open_now = _valid(RegistrationLinkSerializer, request.data)["registration_open"]
-        return Response(RegistrationLinkSerializer(school_services.set_registration_open(actor=request.user, school=request.user.school, is_open=is_open_now)).data)
 
 
 class RegistrationListView(OfficeView):

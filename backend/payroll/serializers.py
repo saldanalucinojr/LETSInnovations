@@ -116,7 +116,7 @@ class EmployeeRegistrationSerializer(serializers.ModelSerializer):
 class EmployeeLinkSerializer(serializers.Serializer):
     school = serializers.CharField(source="name", read_only=True)
     slug = serializers.CharField(read_only=True)
-    open = serializers.BooleanField(source="employee_registration_open")
+    open = serializers.BooleanField(source="accounting_forms_open")
 
 
 class PayslipSerializer(serializers.ModelSerializer):

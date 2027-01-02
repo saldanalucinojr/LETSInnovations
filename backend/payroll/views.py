@@ -6,7 +6,7 @@ from rest_framework.views import APIView
 
 from accounting.selectors import get_or_404, staff_of, school_of_link_or_404
 from accounting.serializers import ImportResultSerializer
-from accounting.views import LIST_LIMIT, AdminWritesView, OfficeView, StudentImportView, _apply, _valid
+from accounting.views import LIST_LIMIT, OfficeView, StudentImportView, _apply, _valid
 from accounts.permissions import IsAccountingAdmin, IsAccountingUser, IsEmployee, IsFinanceOfficer
 from accounts.serializers import ChosenLoginSerializer
 from enrollment.services import new_transaction_no
@@ -100,7 +100,7 @@ class RegisterEmployeeView(APIView):
     @extend_schema(responses=inline_serializer("RegisterEmployeeSchool", {"school": serializers.CharField(), "open": serializers.BooleanField()}))
     def get(self, request, slug):
         school = school_of_link_or_404(slug)
-        return Response({"school": school.name, "open": services.is_open(school)})
+        return Response({"school": school.name, "open": school.accounting_forms_open})
 
     @extend_schema(request=EmployeeSubmitSerializer, responses={201: inline_serializer("RegisterEmployeeSent", {"number": serializers.CharField()})})
     def post(self, request, slug):
@@ -111,17 +111,12 @@ class RegisterEmployeeView(APIView):
         return Response({"number": registration.number}, status=201)
 
 
-class EmployeeLinkView(AdminWritesView):
-    """The school's own link for employees. Only the accounting admin opens or closes the form."""
+class EmployeeLinkView(OfficeView):
+    """The school's own link for employees. The form is always open."""
 
     @extend_schema(responses=EmployeeLinkSerializer)
     def get(self, request):
         return Response(EmployeeLinkSerializer(request.user.school).data)
-
-    @extend_schema(request=EmployeeLinkSerializer, responses=EmployeeLinkSerializer)
-    def patch(self, request):
-        is_open = _valid(EmployeeLinkSerializer, request.data)["employee_registration_open"]
-        return Response(EmployeeLinkSerializer(services.set_registration_open(actor=request.user, school=request.user.school, is_open=is_open)).data)
 
 
 class EmployeeRegistrationListView(OfficeView):

@@ -292,18 +292,15 @@ const bringBack = async (c) => {
 };
 
 /* ---------- students and employees who register themselves ---------- */
-const STUDENT_LINK = { path: "registrations/link/", page: "register.html", opened: "Students or their parents scan this code and fill in their own details. Each one then waits on the Students page until you check and add it.", start: "registrations" };
+const STUDENT_LINK = { path: "registrations/link/", page: "register.html", opened: "Students or their parents scan this code and fill in their own details. Each one then waits on the Students page until you check and add it." };
 const EMPLOYEE_LINK = { path: "employee-registrations/link/", page: "register-employee.html", title: "Employee registration",
-  opened: "Employees scan this code and fill in their own details. Each one then waits on the Employees page until you check it and type the salary.", start: "employee registrations" };
+  opened: "Employees scan this code and fill in their own details. Each one then waits on the Employees page until you check it and type the salary." };
 /** The school's QR code and link. Closing the window reloads the page behind it, to show who registered meanwhile. */
-async function showQr({ path, page, title, opened, start }) {
+async function showQr({ path, page, title, opened }) {
   const said = el("p", { class: "acc-note", role: "status" }), say = (text) => { said.textContent = text; }; // the page's own messages are behind this window
   const panel = registrationLink({
     say, page, title, opened,
-    onToggle: me.role === ADMIN && (async (open) => {
-      try { panel.set(await call("PATCH", path, { open })); say(`${title ?? "Online registration"} ${open ? "opened" : "closed"}`); } catch (err) { say(problem(err)); }
-    }),
-    closed: `The form is closed. People who scan the code are sent to your office.${me.role === ADMIN ? ` Open it to start taking ${start}.` : " Your accounting admin can open it."}`,
+    closed: "The form is closed while the school's account is not active. People who scan the code are sent to your office.",
   });
   try { panel.set(await call("GET", path)); } catch (err) { return toast(problem(err)); }
   const dialog = el("dialog", { class: "wide", "aria-label": title ?? "Online registration", onclose: () => { dialog.remove(); route(); } }, panel.root);

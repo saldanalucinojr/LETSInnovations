@@ -138,7 +138,7 @@ class RegistrationApproveSerializer(ChosenLoginSerializer, CustomerSerializer):
 class RegistrationLinkSerializer(serializers.Serializer):
     school = serializers.CharField(source="name", read_only=True)
     slug = serializers.CharField(read_only=True)
-    open = serializers.BooleanField(source="registration_open")
+    open = serializers.BooleanField(source="accounting_forms_open")
 
 
 class StudentListSerializer(serializers.Serializer):

@@ -12,7 +12,6 @@ from accounts import roles, services as account_services
 from accounts.models import User
 from accounts.services import record_event
 from enrollment.models import NO_LRN_GRADES
-from enrollment.selectors import is_open
 from enrollment.services import MAX_PENDING, new_transaction_no
 from schools.models import School
 
@@ -182,7 +181,7 @@ def submit_registration(school, data):
     """From the public form. The school is the one in the link. It is not told whether the LRN is already on file."""
     school = School.objects.select_for_update().get(pk=school.pk)  # one at a time, so the limit below holds
     waiting = Registration.objects.filter(school=school)
-    if not is_open(school):
+    if not school.accounting_forms_open:
         raise RuleBroken("Online registration is closed. Contact the school.")
     if waiting.count() >= MAX_PENDING:
         raise RuleBroken("The school cannot take more online registrations right now. Contact the school.")

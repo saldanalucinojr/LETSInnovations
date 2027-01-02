@@ -517,14 +517,15 @@ class RegistrationTests(AccountingTestCase):
         self.assertEqual(self.send(grade="K-1", lrn="", phone="").status_code, 201)  # the phone is optional
         self.assertEqual(self.approve(self.waiting()[0]).json()["code"], "C-000001")
 
-    def test_only_the_admin_opens_and_closes_the_form(self):
+    def test_the_form_is_always_open_until_the_account_stops(self):
         link = f"{API}registrations/link/"
+        School.objects.filter(pk=self.shop.pk).update(registration_open=False)  # the old switch no longer counts here
         self.assertEqual(self.officer.get(link).json(), {"school": "Corner Shop", "slug": self.shop.slug, "open": True})
-        self.assertEqual(self.officer.patch(link, {"open": False}, format="json").status_code, 403)
-        self.assertEqual(self.mine.patch(link, {"open": False}, format="json").json()["open"], False)
+        self.assertEqual(self.mine.patch(link, {"open": False}, format="json").status_code, 405)
+        self.assertEqual(self.send().status_code, 201)
+        School.objects.filter(pk=self.shop.pk).update(status=School.Status.SUSPENDED)
         self.assertEqual(self.send().status_code, 400)
         self.assertEqual(APIClient().get(f"{API}register/{self.shop.slug}/").json(), {"school": "Corner Shop", "open": False})
-        self.assertEqual(self.send(self.other).status_code, 201)
 
     def test_registrations_stay_in_their_school(self):
         self.send()

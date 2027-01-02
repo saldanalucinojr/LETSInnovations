@@ -74,6 +74,11 @@ class School(models.Model):
         return self.limited and self.trial_ends_on is not None and timezone.localdate() > self.trial_ends_on
 
     @property
+    def accounting_forms_open(self):
+        """The online registration forms of the Accounting System have no switch: they stop only with the account."""
+        return self.usable and not self.trial_over
+
+    @property
     def trial_days_left(self):
         if not self.limited or self.trial_ends_on is None:
             return None

@@ -364,11 +364,13 @@ class EmployeeRegistrationTests(PayrollTestCase):
         self.assertEqual(self.send(website="http://spam.example").status_code, 201)  # a bot is not told
         self.assertEqual(self.waiting(), [])
 
-    def test_only_the_admin_opens_the_form_and_it_is_apart_from_the_student_form(self):
+    def test_the_form_is_always_open_until_the_account_stops(self):
         path = f"{API}employee-registrations/link/"
-        self.assertEqual(self.officer.patch(path, {"open": False}, format="json").status_code, 403)
-        self.assertEqual(self.mine.patch(path, {"open": False}, format="json").json()["open"], False)
-        School.objects.filter(pk=self.shop.pk).update(registration_open=True)
+        School.objects.filter(pk=self.shop.pk).update(employee_registration_open=False)  # the old switch no longer counts
+        self.assertIs(self.officer.get(path).json()["open"], True)
+        self.assertEqual(self.mine.patch(path, {"open": False}, format="json").status_code, 405)
+        self.assertEqual(self.send().status_code, 201)
+        School.objects.filter(pk=self.shop.pk).update(status=School.Status.SUSPENDED)
         self.assertEqual(self.send().status_code, 400)
         self.assertEqual(APIClient().get(f"{API}register-employee/{self.shop.slug}/").json(), {"school": "Corner Shop", "open": False})
 

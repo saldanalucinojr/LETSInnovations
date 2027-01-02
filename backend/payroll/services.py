@@ -197,24 +197,11 @@ def restore_employee(user, employee):
 
 # ---------- employees who register themselves ----------
 @transaction.atomic
-def set_registration_open(*, actor, school, is_open):
-    if school.employee_registration_open != is_open:
-        school.employee_registration_open = is_open
-        school.save(update_fields=["employee_registration_open"])
-        record_event(actor, f"Employee registration was {'opened' if is_open else 'closed'} at {school.name}", school)
-    return school
-
-
-def is_open(school):
-    return school.employee_registration_open and school.usable and not school.trial_over
-
-
-@transaction.atomic
 def submit_registration(school, data):
     """From the public form. The school is the one in the link."""
     school = School.objects.select_for_update().get(pk=school.pk)  # one at a time, so the limit below holds
     waiting = EmployeeRegistration.objects.filter(school=school)
-    if not is_open(school):
+    if not school.accounting_forms_open:
         raise RuleBroken("Employee registration is closed. Contact the school.")
     if waiting.count() >= MAX_PENDING:
         raise RuleBroken("The school cannot take more online registrations right now. Contact the school.")
