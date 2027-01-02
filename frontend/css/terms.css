@@ -13,5 +13,9 @@ h2 { font-size: 1.25rem; margin: 2rem 0 .5rem; font-weight: 600; }
 p, li { overflow-wrap: anywhere; }
 .draft { border: 1px solid #e3b04b; border-radius: 8px; padding: .75rem 1rem; }
 .legal-table { overflow-x: auto; }
+main { padding-bottom: 7.5rem; } /* the last lines stay clear of the jump buttons */
+.jump { position: fixed; right: max(.75rem, env(safe-area-inset-right)); bottom: max(.75rem, env(safe-area-inset-bottom)); flex-direction: column; gap: .5rem; }
+.jump a { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: var(--bg); }
+@media print { .jump { display: none; } }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; vertical-align: top; padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--line); }
